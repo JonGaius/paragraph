@@ -1,5 +1,5 @@
+small is tinyint = 127
 unsafe do
-  small is tinyint = 127
   small = small + 1
   show small
   byte is unsigned tinyint = 255

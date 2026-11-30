@@ -8,8 +8,11 @@ bof
 fin
 
 âge = 17
-si âge < 18 : montre "mineur"
-sinon : montre "majeur"
+si âge < 18 faire
+  montre "mineur"
+sinon faire
+  montre "majeur"
+fin
 
 notes = [12, 7, 15]
 pour_chaque n dans notes : montre "- {n}"

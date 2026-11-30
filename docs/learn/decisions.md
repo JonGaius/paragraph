@@ -44,22 +44,6 @@ Error at decide.parag, line 1, column 15: after ":", write the instruction on th
 
 ```paragraph
 age = 15
-if age < 13: show "child"
-but if age < 18: show "teenager"
-else: show "adult"
-```
-
-```text
-teenager
-```
-
-- `but if` ajoute un cas (autant que tu veux) ;
-- `else` est le dernier cas, quand aucun autre ne marche ;
-- **un seul** cas s'exécute : le premier qui est vrai.
-
-La même chose avec des blocs :
-
-```paragraph
 if age < 13 do
   show "child"
 but if age < 18 do
@@ -69,7 +53,27 @@ else do
 end
 ```
 
-Dans un même `if`, tous les cas utilisent la même forme : soit `:` partout (et pas de `end`), soit `do` partout (et un seul `end` à la fin).
+```text
+teenager
+```
+
+- `but if` ajoute un cas (autant que tu veux) ;
+- `else` est le dernier cas, quand aucun autre ne marche ;
+- **un seul** cas s'exécute : le premier qui est vrai ;
+- tous les cas s'écrivent avec `do`, et un seul `end` ferme le tout.
+
+Un `if` d'une ligne (`if …: …`) est **seul** : il n'a ni `but if` ni `else`. Pour d'autres cas, écris le `if` avec `do … end` :
+
+```paragraph
+if age < 13: show "child"
+else: show "not a child"
+```
+
+```text
+Error at decide.parag, line 2, column 1: a one-line "if …:" cannot have an "else": write the "if" with "do … end"
+```
+
+Ainsi, un `else` appartient toujours au `if … do` qui l'entoure, sans hésitation possible.
 
 ## Un `if` dans un `if`
 
@@ -77,8 +81,11 @@ Dans un même `if`, tous les cas utilisent la même forme : soit `:` partout (et
 age = 20
 has_ticket = true
 if age >= 18 do
-  if has_ticket: show "welcome"
-  else: show "buy a ticket first"
+  if has_ticket do
+    show "welcome"
+  else do
+    show "buy a ticket first"
+  end
 end
 ```
 
@@ -140,18 +147,39 @@ show status
 Error at decide.parag, line 3, column 6: "status" may have no value here: it only gets one inside the "if" at line 2
 ```
 
-Donne-lui une valeur dans **tous** les cas (avec un `else`), ou avant le `if` :
+Une variable créée dans un bloc n'existe que dans ce bloc. Donne-lui une valeur dans **tous** les cas (avec un `else`), ou avant le `if` :
 
 ```paragraph
 age = 15
-if age >= 18: status = "adult"
-else: status = "minor"
+if age >= 18 do
+  status = "adult"
+else do
+  status = "minor"
+end
 show status
 ```
 
+Comme une variable vit dans son bloc, deux blocs peuvent avoir chacun la leur, du même nom :
+
+```paragraph
+if true do
+  label = "first"
+  show label
+end
+if true do
+  label = 2
+  show label
+end
+```
+
+```text
+first
+2
+```
+
 ::: tip À retenir
-- `if condition: instruction`, ou `if condition do … end`.
-- `but if` pour d'autres cas, `else` pour le dernier.
+- `if condition: instruction` (seul), ou `if condition do … end`.
+- `but if` pour d'autres cas, `else` pour le dernier, avec `do`.
 - La règle `:` / `do … end` vaut pour tous les blocs.
 - `depending_on valeur do`, avec des branches `is …:` et `otherwise:`.
 - La condition est toujours vraie ou fausse : `if x do` est refusé si `x` est un nombre.
@@ -164,10 +192,15 @@ Avec une note `grade = 14` sur 20, affiche `excellent` à partir de 16, `good` �
 ::: details Solution
 ```paragraph
 grade = 14
-if grade >= 16: show "excellent"
-but if grade >= 12: show "good"
-but if grade >= 10: show "ok"
-else: show "not yet"
+if grade >= 16 do
+  show "excellent"
+but if grade >= 12 do
+  show "good"
+but if grade >= 10 do
+  show "ok"
+else do
+  show "not yet"
+end
 
 depending_on grade do
   is 16 to 20: show "excellent"

@@ -514,6 +514,7 @@ export function check(program, options = {}) {
       if (type !== 'Duration') fail(`"every" needs a duration, like "every 1 seconds", found ${article(type)}`, node.interval);
     }
     // The body runs later, zero or many times: like a loop, but "end_here", "skip" and "retry" do not reach outside.
+    const known = new Set(scope.symbols.keys());
     const before = new Set(scope.assigned);
     const saved = { loopDepth: scope.loopDepth, wrongStack: scope.wrongStack };
     scope.loopDepth = 0;
@@ -537,6 +538,7 @@ export function check(program, options = {}) {
       if (!before.has(name) && !scope.onlyInside.has(name)) scope.onlyInside.set(name, where);
     }
     scope.assigned = before;
+    forgetCreated(known);
     node.label = `L_task_${tasks.length}`;
     tasks.push(node);
     node.valueType = node.type === 'When' ? 'Reaction' : 'Timer';
@@ -640,6 +642,20 @@ export function check(program, options = {}) {
     scope.symbols.delete(name);
     scope.symbols.set(`#hidden${scope.hiddenCount++}`, { ...symbol, kind: 'hidden' });
     scope.assigned.delete(name);
+  }
+
+  /**
+   * Variables live in their block (v1.5): at the end of a block, the variables created inside it are
+   * forgotten, except those that surely have a value after it (given one in every case of an if … else).
+   * Their cases stay reserved, under hidden names.
+   */
+  function forgetCreated(known, keep = scope.assigned) {
+    for (const name of [...scope.symbols.keys()]) {
+      if (known.has(name) || name.startsWith('#') || keep.has(name)) continue;
+      const symbol = scope.symbols.get(name);
+      scope.symbols.delete(name);
+      scope.symbols.set(`#hidden${scope.hiddenCount++}`, { ...symbol, kind: 'hidden' });
+    }
   }
 
   /** Reserves a case that no Paragraph name can reach (loop counters, limits…). */
@@ -948,6 +964,8 @@ export function check(program, options = {}) {
             return node.valueType;
           }
           if (node.name === 'it') fail('"it" only exists inside a "where" condition, where it is the item looked at', node);
+          const inside = scope.onlyInside.get(node.name);
+          if (inside) fail(`"${node.name}" may have no value here: it only gets one inside ${inside}`, node);
           fail(`unknown variable "${node.name}"${didYouMean(node.name, [...scope.symbols.keys(), ...globalByName.keys()])}`, node);
         }
         if (symbol.storage.kind !== 'global' && !scope.assigned.has(node.name)) {
@@ -1540,6 +1558,8 @@ export function check(program, options = {}) {
       if (scope !== mainScope && mainScope.symbols.has(target.name)) {
         fail(`a function cannot change the variables of the program: give "${target.name}" with "&" to change it`, target);
       }
+      const inside = scope.onlyInside.get(target.name);
+      if (inside) fail(`"${target.name}" may have no value here: it only gets one inside ${inside}`, target);
       fail(`unknown variable "${target.name}"${didYouMean(target.name, [...scope.symbols.keys(), ...globalByName.keys()])}`, target);
     }
     if (symbol.kind === 'constant') fail(`"${target.name}" is a constant ("always", line ${symbol.line}), "${verb}" cannot change it`, target);
@@ -3213,14 +3233,17 @@ export function check(program, options = {}) {
         return;
       }
 
-      case 'Unsafe':
+      case 'Unsafe': {
+        const known = new Set(scope.symbols.keys());
         scope.unsafe++;
         try {
           node.body.forEach(statement);
         } finally {
           scope.unsafe--;
         }
+        forgetCreated(known, new Set()); // a variable created inside "unsafe" lives there only
         return;
+      }
 
       case 'Bof': {
         if (scope !== mainScope) fail('"bof" is the header of the file', node);
@@ -3598,6 +3621,7 @@ export function check(program, options = {}) {
   }
 
   function tryParts(node) {
+    const known = new Set(scope.symbols.keys());
     const before = new Set(scope.assigned);
     node.body.forEach(statement);
     if (node.goodBody) node.goodBody.forEach(statement);
@@ -3628,7 +3652,13 @@ export function check(program, options = {}) {
       if (!before.has(name) && !sure.has(name) && !scope.onlyInside.has(name)) scope.onlyInside.set(name, `the "try_it" at line ${node.line}`);
     }
     scope.assigned = sure;
-    if (node.anywayBody) node.anywayBody.forEach(statement);
+    // try_it, if_good and anyway are one block: what they surely create lives on (if_wrong has its own)
+    forgetCreated(known);
+    if (node.anywayBody) {
+      const beforeAnyway = new Set(scope.symbols.keys());
+      node.anywayBody.forEach(statement);
+      forgetCreated(beforeAnyway, new Set());
+    }
   }
 
   function checkTest(node) {
@@ -3655,6 +3685,7 @@ export function check(program, options = {}) {
 
   /** A loop body may run zero times. */
   function loop(where, checkBody) {
+    const known = new Set(scope.symbols.keys());
     const before = new Set(scope.assigned);
     const savedNarrow = new Map(scope.narrow);
     scope.loopDepth++;
@@ -3667,6 +3698,7 @@ export function check(program, options = {}) {
     }
     scope.assigned = before;
     scope.narrow = savedNarrow;
+    forgetCreated(known);
   }
 
   function forEach(node) {
@@ -3743,6 +3775,7 @@ export function check(program, options = {}) {
   }
 
   function branches(bodies, lastBody, where, facts = null) {
+    const known = new Set(scope.symbols.keys());
     const before = new Set(scope.assigned);
     const outcomes = [];
     const all = [...bodies, lastBody ?? []];
@@ -3763,6 +3796,7 @@ export function check(program, options = {}) {
       }
     }
     scope.assigned = sure;
+    forgetCreated(known);
   }
 
   // ---------- the program ----------

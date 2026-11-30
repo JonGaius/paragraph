@@ -40,8 +40,11 @@ Une fois vérifié, `x` est un `int` :
 ```paragraph
 tab = [10, 20, 30]
 x = safe pick 2 of tab
-if x != nothing: show x + 1
-else: show "no item"
+if x != nothing do
+  show x + 1
+else do
+  show "no item"
+end
 
 y = safe pick 7 of tab
 if y == nothing: show "no item 7"

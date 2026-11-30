@@ -9,25 +9,32 @@
 import { ParagraphError } from './errors.js';
 import { FRENCH, languageOf } from './french.js';
 
-/** Words reserved by the language (the "core", spec 3.0), as of v1.0. */
+/** Words reserved by the language (the "core", spec 3.0), as of v1.5. */
 export const KEYWORDS = new Set([
   'show', 'is', 'always', 'mod',
   'true', 'false', 'if', 'but', 'else', 'do', 'end', 'and', 'or', 'not',
-  'repeat', 'times', 'while', 'until', 'for_each', 'in', 'to', 'step',
+  'repeat', 'times', 'while', 'until', 'for_each', 'in',
   'end_here', 'skip', 'depending_on', 'otherwise',
   'define', 'with', 'to_do', 'return', 'do_it',
-  'add', 'remove', 'all', 'from', 'replace', 'clear', 'cut', 'truncate', 'sort', 'descending',
-  'reverse', 'put', 'pick', 'of', 'at', 'by', 'where', 'it', 'contains', 'empty', 'join', 'split',
-  'hum', 'oops', 'check', 'try_it', 'if_wrong', 'if_good', 'anyway', 'retry', 'test',
+  'add', 'remove', 'all', 'replace', 'clear', 'cut', 'truncate', 'sort',
+  'reverse', 'put', 'pick', 'of', 'at', 'it', 'contains', 'empty', 'join', 'split',
+  'hum', 'oops', 'try_it', 'if_wrong', 'if_good', 'anyway', 'retry', 'test',
   'this', 'class', 'object', 'choice', 'ability', 'close_class', 'close_object', 'close_choice', 'close_ability',
   'between', 'new', 'has', 'my', 'private', 'readonly', 'public', 'can', 'as',
   'round', 'shuffle', 'wait', 'swap', 'ask', 'convert', 'starts_with', 'ends_with', 'matches',
   'bof', 'authorize', 'unauthorize', 'read', 'get', 'use', 'launch', 'quit', 'exists',
-  'when', 'every', 'pause', 'resume', 'stop', 'unsafe',
+  'when', 'every', 'pause', 'resume', 'unsafe',
   'nothing', 'safe',
   'unlink', 'lock', 'unlock',
   'each', 'in_background',
 ]);
+
+/**
+ * Words that act as keywords only at their place in a sentence (v1.5), and can be names elsewhere:
+ * "for_each i in 1 to 10 step 2", "sort t by age descending", "check x > 0", "stop clock"… but also
+ * "step = 2", "define f with from, to".
+ */
+export const CONTEXT_WORDS = new Set(['to', 'step', 'from', 'by', 'where', 'descending', 'check', 'stop']);
 
 /** Units of time, written after a number: 3 days, 1 hour, 90 minutes. Not reserved. */
 export const UNITS = {

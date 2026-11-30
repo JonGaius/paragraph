@@ -24,6 +24,7 @@ COUNTABLE is always ["first", "last", "top", "bottom"]
 # library words that accept "where": first of books where … #
 WITH_WHERE is always ["first", "last", "count"]
 # the words that close a block, and cannot start an instruction #
+CONTEXT_WORDS is always ["to", "step", "from", "by", "where", "descending", "check", "stop"]
 CLOSING_WORDS is always ["end", "else", "but", "otherwise", "if_wrong", "if_good", "anyway"]
 UNITS is always {
   "millisecond": 0, "milliseconds": 0, "second": 1, "seconds": 1, "minute": 2, "minutes": 2, "hour": 3, "hours": 3,
@@ -41,6 +42,7 @@ this is class Node with :
   role is text = "",
   value is text = "",
   kids is array of Node = [],
+  one_line is bool = false,
 
   # a field that holds a node (or a leaf, a list…) #
   define attach with role, child to_do
@@ -166,7 +168,11 @@ this is class Parser with :
 
   define sees with kind gives bool: return my peek().kind == kind
 
-  define is_keyword with t, word gives bool: return t.kind == "KEYWORD" and t.value == word
+  # a context word (to, step, from, by, where, descending, check, stop) is a WORD, a keyword at its place #
+  define is_keyword with t, word gives bool to_do
+    if t.value != word: return false
+    return t.kind == "KEYWORD" or t.kind == "WORD" and CONTEXT_WORDS contains word
+  end
 
   define check_keyword with word gives bool: return my is_keyword(my peek(), word)
 
@@ -237,6 +243,14 @@ this is class Parser with :
       end
       if t.kind == "KEYWORD" and closers contains t.value: end_here
       if t.kind == "KEYWORD" and CLOSING_WORDS contains t.value do
+        if (t.value == "else" or t.value == "but") and size of body > 0 do
+          before has last of body
+          if before.one_line do
+            what = "a {quote}but if{quote}"
+            if t.value == "else": what = "an {quote}else{quote}"
+            my fail_token("a one-line {quote}if …:{quote} cannot have {what}: write the {quote}if{quote} with {quote}do … end{quote}", t)
+          end
+        end
         owner = "an {quote}if{quote}"
         if t.value == "otherwise": owner = "a {quote}depending_on{quote}"
         if t.value == "end": owner = "a block"
@@ -488,7 +502,9 @@ this is class Parser with :
       n.attach("task", my background())
       return n
     end
-    if my is_keyword(t, "pause") or my is_keyword(t, "resume") or my is_keyword(t, "stop") do
+    # "check" and "stop" start an instruction, unless they are used as names: check = 3 #
+    as_name = t.kind == "WORD" and (after.kind == "EQUAL" or after.kind == "COMMA" or after.kind == "DOT" or after.kind == "LBRACKET" or my is_keyword(after, "is") or my is_keyword(after, "has") or my is_keyword(after, "can"))
+    if not as_name and (my is_keyword(t, "pause") or my is_keyword(t, "resume") or my is_keyword(t, "stop")) do
       my advance()
       if my at_instruction_end() do
         if t.value == "pause": return node_at("Pause", t)
@@ -568,7 +584,7 @@ this is class Parser with :
       n.attach("message", my expression())
       return n
     end
-    if my is_keyword(t, "check") do
+    if not as_name and my is_keyword(t, "check") do
       my advance()
       if my at_instruction_end(): my fail("expected a condition after {quote}check{quote}, like {quote}check age >= 0{quote}")
       start = my current
@@ -1339,48 +1355,68 @@ this is class Parser with :
   end
 
   # if … do … but if … do … else do … end  (or the same with ":") #
+  # if … do … but if … do … else do … end, or a one-line "if …: …" that stands alone (no "else") #
   define if_statement gives Node to_do
-    saved_form = my form
-    my form = ""
     if_token has my advance()
     branches is array of Node = []
-    add my if_branch(if_token, "if", if_token) to branches
-    my next_case_on_next_line(["but", "else"])
-    has_else = false
-    else_body has null_node()
+    first has my if_condition("if")
+    if my sees("COLON") do
+      r has node_at("", if_token)
+      r.attach("condition", first)
+      r.attach("body", my colon_statement())
+      n has node_at("If", if_token)
+      n.set_list("branches", [r])
+      n.set_null("elseBody")
+      n.one_line = true
+      return n
+    end
+    if not my check_keyword("do"): my fail("expected {quote}do{quote} or {quote}:{quote} after the condition of the {quote}if{quote}, found {my describe_next()}")
+    r has node_at("", if_token)
+    r.attach("condition", first)
+    r.attach("body", my if_body("if", if_token))
+    add r to branches
     while my check_keyword("but") do
       but_token has my advance()
       if not my check_keyword("if"): my fail("expected {quote}if{quote} after {quote}but{quote}, found {my describe_next()}")
       my advance()
-      add my if_branch(but_token, "but if", if_token) to branches
-      my next_case_on_next_line(["but", "else"])
+      condition has my if_condition("but if")
+      case_node has node_at("", but_token)
+      case_node.attach("condition", condition)
+      case_node.attach("body", my if_body("but if", if_token))
+      add case_node to branches
     end
+    else_body has null_node()
     if my check_keyword("else") do
       my advance()
-      else_body has my case_body("else", if_token, "an {quote}if{quote}", ["end", "else", "but"])
-      if my form == "colon": my next_case_on_next_line(["but", "else"])
+      else_body has my if_body("else", if_token)
       if my check_keyword("else"): my fail("an {quote}if{quote} can only have one {quote}else{quote}")
       if my check_keyword("but"): my fail("{quote}but if{quote} cannot come after {quote}else{quote}: {quote}else{quote} is always the last case")
     end
-    if my form == "block" do
-      if not my check_keyword("end"): my fail("the {quote}if{quote} opened at line {if_token.line} has no {quote}end{quote}")
-      my advance()
-    end
-    my form = saved_form
+    if not my check_keyword("end"): my fail("the {quote}if{quote} opened at line {if_token.line} has no {quote}end{quote}")
+    my advance()
     n has node_at("If", if_token)
     n.set_list("branches", branches)
     n.attach("elseBody", else_body)
     return n
   end
 
-  define if_branch with keyword_token, label, if_token gives Node to_do
+  define if_condition with label gives Node to_do
     if my at_instruction_end() or my check_keyword("do") or my sees("COLON"): my fail("expected a condition after {quote}{label}{quote}")
     condition has my expression()
     if my sees("QUESTION"): my fail("no {quote}?{quote} in an {quote}{label}{quote}: write {quote}{label} … do{quote}, as you would write it in a sentence")
-    r has node_at("", keyword_token)
-    r.attach("condition", condition)
-    r.attach("body", my case_body(label, if_token, "an {quote}if{quote}", ["end", "else", "but"]))
-    return r
+    return condition
+  end
+
+  define if_body with label, if_token gives Node to_do
+    if my sees("COLON") do
+      written = "{label} … do"
+      if label == "else": written = "else do"
+      my fail("this {quote}if{quote} uses {quote}do … end{quote}: write {quote}{written}{quote} here too")
+    end
+    if not my check_keyword("do"): my fail("expected {quote}do{quote} after the condition of the {quote}{label}{quote}, found {my describe_next()}")
+    my advance()
+    closers = ["end", "else", "but"]
+    return my block(closers, if_token)
   end
 
   # the body of a case of an if or a try_it: all the cases use ":" or all use "do … end" #

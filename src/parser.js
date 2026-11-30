@@ -69,8 +69,8 @@
 //
 //   body        = ":" statement                 one instruction, on the same line
 //               | "do" block "end"              several instructions
-//   if          = "if" expression body { "but" "if" expression body } [ "else" body ]
-//                 (with ":", no "end"; all the cases use the same form)
+//   if          = "if" expression ":" statement                    one line, no "but if" / "else" (v1.5)
+//               | "if" expression "do" block { "but" "if" expression "do" block } [ "else" "do" block ] "end"
 //   repeat      = "repeat" expression "times" body
 //   until       = "repeat" "until" expression body
 //   while       = "while" expression body
@@ -115,7 +115,7 @@
 // A comparison compares two values only: `1 < x < 5` is an error.
 
 import { ParagraphError } from './errors.js';
-import { FUTURE_TYPES, LIBRARY, UNITS } from './lexer.js';
+import { FUTURE_TYPES, LIBRARY, UNITS, CONTEXT_WORDS } from './lexer.js';
 
 /** Library words that can take a number before "of": first 3 of tab. */
 const COUNTABLE = new Set(['first', 'last', 'top', 'bottom']);
@@ -223,11 +223,13 @@ export function parse(tokens) {
  */
 function createParser(tokens) {
   let current = 0;
+  const oneLineIfs = new WeakSet(); // the "if …: …" written on one line, which have no "else"
 
   const peek = (offset = 0) => tokens[Math.min(current + offset, tokens.length - 1)];
   const previous = () => tokens[current - 1];
   const check = (type) => peek().type === type;
-  const isKeyword = (token, word) => token.type === 'KEYWORD' && token.value === word;
+  // a context word (to, step, from, by, where, descending, check, stop) is a WORD, a keyword at its place
+  const isKeyword = (token, word) => token.value === word && (token.type === 'KEYWORD' || (token.type === 'WORD' && CONTEXT_WORDS.has(word)));
   const checkKeyword = (word) => isKeyword(peek(), word);
   const advance = () => tokens[current++];
 
@@ -273,6 +275,9 @@ function createParser(tokens) {
       }
       if (token.type === 'KEYWORD' && closers.includes(token.value)) return body;
       if (token.type === 'KEYWORD' && CLOSING_WORDS.includes(token.value)) {
+        if ((token.value === 'else' || token.value === 'but') && oneLineIfs.has(body.at(-1))) {
+          fail(`a one-line "if …:" cannot have ${token.value === 'else' ? 'an "else"' : 'a "but if"'}: write the "if" with "do … end"`, token);
+        }
         const owner = token.value === 'otherwise' ? 'a "depending_on"'
           : token.value === 'end' ? 'a block'
           : ['if_wrong', 'if_good', 'anyway'].includes(token.value) ? 'a "try_it"' : 'an "if"';
@@ -458,7 +463,9 @@ function createParser(tokens) {
       return { type: 'Shuffle', target: target(), ...at(token) };
     }
     if (isKeyword(token, 'when') || isKeyword(token, 'every')) return { type: 'BackgroundStatement', task: background(), ...at(token) };
-    if (isKeyword(token, 'pause') || isKeyword(token, 'resume') || isKeyword(token, 'stop')) {
+    // "check" and "stop" start an instruction, unless they are used as names: check = 3, stop.x = 1
+    const asName = token.type === 'WORD' && (['EQUAL', 'COMMA', 'DOT', 'LBRACKET'].includes(next.type) || ['is', 'has', 'can'].some((w) => isKeyword(next, w)));
+    if (!asName && (isKeyword(token, 'pause') || isKeyword(token, 'resume') || isKeyword(token, 'stop'))) {
       advance();
       if (isInstructionEnd(peek())) {
         if (token.value === 'pause') return { type: 'Pause', ...at(token) };
@@ -514,7 +521,7 @@ function createParser(tokens) {
       if (isInstructionEnd(peek())) fail(`expected a message after "${token.value}", like ${token.value} "something is wrong"`);
       return { type: token.value === 'hum' ? 'Hum' : 'Oops', message: expression(), ...at(token) };
     }
-    if (isKeyword(token, 'check')) {
+    if (!asName && isKeyword(token, 'check')) {
       advance();
       if (isInstructionEnd(peek())) fail('expected a condition after "check", like "check age >= 0"');
       const start = current;
@@ -1097,27 +1104,19 @@ function createParser(tokens) {
     return { type: 'ChoiceDef', name: name.value, values, ...at(token) };
   }
 
-  // if = "if" expression body { "but" "if" expression body } [ "else" body ]
-  // Either every case uses ":" (one instruction, no "end"), or every case uses "do … end".
+  // if = "if" expression ":" statement  |  "if" expression "do" block { "but" "if" … } [ "else" "do" block ] "end"
+  // A one-line "if …:" stands alone (v1.5): it has no "but if" or "else", so an "else" on the next line
+  // belongs to the block around it.
   function ifStatement() {
     const ifToken = advance();
     const branches = [];
     let elseBody = null;
-    let form = null; // 'colon' | 'block'
 
     function body(label) {
-      if (check('COLON')) {
-        if (form === 'block') fail(`this "if" uses "do … end": write "${label === 'else' ? 'else do' : `${label} … do`}" here too, or use ":" everywhere`);
-        form = 'colon';
-        return [colonStatement()];
-      }
-      if (checkKeyword('do')) {
-        if (form === 'colon') fail(`this "if" uses ":": write "${label === 'else' ? 'else:' : `${label} …:`}" here too, or use "do … end" everywhere`);
-        form = 'block';
-        advance();
-        return block(['end', 'else', 'but'], ifToken);
-      }
-      fail(`expected "do" or ":" after the condition of the "${label}", found ${describe(peek())}`);
+      if (check('COLON')) fail(`this "if" uses "do … end": write "${label === 'else' ? 'else do' : `${label} … do`}" here too`);
+      if (!checkKeyword('do')) fail(`expected "do" after the condition of the "${label}", found ${describe(peek())}`);
+      advance();
+      return block(['end', 'else', 'but'], ifToken);
     }
 
     function condition(keywordToken, label) {
@@ -1126,41 +1125,37 @@ function createParser(tokens) {
       if (check('QUESTION')) {
         fail(`no "?" in an "${label}": write "${label} … do", as you would write it in a sentence`);
       }
-      branches.push({ condition: expr, body: body(label), ...at(keywordToken) });
+      return expr;
     }
 
-    // With ":", the next case ("but if", "else") is on the next line.
-    function continueOnNextLine() {
-      if (form !== 'colon') return;
-      let k = 0;
-      while (peek(k).type === 'NEWLINE') k++;
-      if (isKeyword(peek(k), 'but') || isKeyword(peek(k), 'else')) for (; k > 0; k--) advance();
+    const first = condition(ifToken, 'if');
+    if (check('COLON')) {
+      branches.push({ condition: first, body: [colonStatement()], ...at(ifToken) });
+      const node = { type: 'If', branches, elseBody, ...at(ifToken) };
+      oneLineIfs.add(node);
+      return node;
     }
-
-    condition(ifToken, 'if');
-    continueOnNextLine();
+    if (!checkKeyword('do')) fail(`expected "do" or ":" after the condition of the "if", found ${describe(peek())}`);
+    branches.push({ condition: first, body: body('if'), ...at(ifToken) });
 
     while (checkKeyword('but')) {
       const butToken = advance();
       if (elseBody) fail('"but if" cannot come after "else": "else" is always the last case', butToken);
       if (!checkKeyword('if')) fail(`expected "if" after "but", found ${describe(peek())}`);
       advance();
-      condition(butToken, 'but if');
-      continueOnNextLine();
+      const expr = condition(butToken, 'but if');
+      branches.push({ condition: expr, body: body('but if'), ...at(butToken) });
     }
 
     if (checkKeyword('else')) {
       advance();
       elseBody = body('else');
-      if (form === 'colon') continueOnNextLine();
       if (checkKeyword('else')) fail('an "if" can only have one "else"');
       if (checkKeyword('but')) fail('"but if" cannot come after "else": "else" is always the last case');
     }
 
-    if (form === 'block') {
-      if (!checkKeyword('end')) fail(`the "if" opened at line ${ifToken.line} has no "end"`);
-      advance();
-    }
+    if (!checkKeyword('end')) fail(`the "if" opened at line ${ifToken.line} has no "end"`);
+    advance();
     return { type: 'If', branches, elseBody, ...at(ifToken) };
   }
 

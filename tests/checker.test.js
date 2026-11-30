@@ -142,6 +142,13 @@ test('a for_each counter is decimal when the range has decimals', () => {
   assert.equal(counterOf(checkSource('for_each x in 0 to 1 step 0.5: show x').symbols).type, 'decimal');
 });
 
+test('variables live in their block (v1.5)', () => {
+  assert.doesNotThrow(() => checkSource('if true do\n  names is array of int = []\nend\nif true do\n  names is array of text = []\nend'));
+  assert.doesNotThrow(() => checkSource('if true do\n  s = "a"\nelse do\n  s = "b"\nend\nshow s'));
+  assert.doesNotThrow(() => checkSource('repeat 2 times do\n  x = 1\nend\nx = "now a text"\nshow x'));
+  assertError('if true do\n  s = "a"\nend\nshow s', '"s" may have no value here: it only gets one inside the "if" at line 1', 4, 6);
+});
+
 test('the same counter name can be used by several for_each', () => {
   assert.doesNotThrow(() => checkSource('for_each i in 1 to 3: show i\nfor_each i in 4 to 6: show i'));
 });
@@ -277,7 +284,9 @@ test('try_it, retry and tests are checked', () => {
     'try_it do', '  x = 1 / 0', 'if_wrong with problem do', '  show problem', '  retry 2 times', 'end',
     'test "works": check 1 == 1',
   ].join('\n'));
-  assert.equal(result.symbols.get('problem').type, 'text');
+  // "problem" lives in its "if_wrong" (v1.5): after it, its case stays, under a hidden name
+  assert.equal(result.symbols.has('problem'), false);
+  assert.ok([...result.symbols.values()].some((s) => s.kind === 'hidden' && s.type === 'text' && s.line === 3));
   assert.equal(result.tests.length, 1);
   assert.equal(result.tests[0].title, 'works');
 });

@@ -64,11 +64,11 @@ Tout ce que Paragraph sait faire aujourd'hui (version 1.5), sur une page.
 
 ## Blocs
 
-Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`to_do … end` pour les fonctions).
+Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`to_do … end` pour les fonctions). Un `if …:` d'une ligne est seul (pas de `else`). Une variable créée dans un bloc n'existe que dans ce bloc, sauf si elle reçoit une valeur dans tous les cas d'un `if … else`.
 
 | Bloc | Exemple |
 |---|---|
-| `if` / `but if` / `else` | `if a > 2: show a` |
+| `if` / `but if` / `else` | `if a > 2: show a`, ou `if … do … but if … do … else do … end` |
 | `depending_on` | `depending_on day do` · `is "sat", "sun": …` · `is 1 to 5: …` · `otherwise: …` · `end` |
 | `repeat … times` | `repeat 3 times: show "hi"` |
 | `while`, `repeat until` | `while x < 10: x = x + 1` |
@@ -246,7 +246,9 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 
 Ces mots ne peuvent pas servir de nom de variable ou de fonction :
 
-`ability` `add` `all` `always` `and` `anyway` `as` `ask` `at` `authorize` `between` `bof` `but` `by` `can` `check` `choice` `class` `clear` `close_ability` `close_choice` `close_class` `close_object` `contains` `convert` `cut` `define` `depending_on` `descending` `do` `do_it` `each` `else` `empty` `end` `end_here` `ends_with` `every` `exists` `false` `for_each` `from` `get` `has` `hum` `if` `if_good` `if_wrong` `in` `is` `it` `join` `launch` `lock` `matches` `mod` `my` `new` `not` `nothing` `object` `of` `oops` `or` `otherwise` `pause` `pick` `private` `public` `put` `quit` `read` `readonly` `remove` `repeat` `replace` `resume` `retry` `return` `reverse` `round` `safe` `show` `shuffle` `skip` `sort` `split` `starts_with` `step` `stop` `swap` `test` `this` `times` `to` `to_do` `true` `truncate` `try_it` `unauthorize` `unlink` `unlock` `unsafe` `until` `use` `wait` `when` `where` `while` `with`
+`ability` `add` `all` `always` `and` `anyway` `as` `ask` `at` `authorize` `between` `bof` `but` `can` `choice` `class` `clear` `close_ability` `close_choice` `close_class` `close_object` `contains` `convert` `cut` `define` `depending_on` `do` `do_it` `each` `else` `empty` `end` `end_here` `ends_with` `every` `exists` `false` `for_each` `get` `has` `hum` `if` `if_good` `if_wrong` `in` `is` `it` `join` `launch` `lock` `matches` `mod` `my` `new` `not` `nothing` `object` `of` `oops` `or` `otherwise` `pause` `pick` `private` `public` `put` `quit` `read` `readonly` `remove` `repeat` `replace` `resume` `retry` `return` `reverse` `round` `safe` `show` `shuffle` `skip` `sort` `split` `starts_with` `swap` `test` `this` `times` `to_do` `true` `truncate` `try_it` `unauthorize` `unlink` `unlock` `unsafe` `until` `use` `wait` `when` `while` `with`
+
+`to`, `step`, `from`, `by`, `where`, `descending`, `check` et `stop` ne sont pas réservés : ils ne comptent qu'à leur place dans la phrase (`for_each i in 1 to 9 step 2`, `check x > 0`), et peuvent servir de noms ailleurs (`step = 2`).
 
 Et les types : `int` `tinyint` `smallint` `bigint` `unsigned` `float` `decimal` `exact` `bool` `text` `letter` `array` `map`.
 

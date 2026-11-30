@@ -54,7 +54,7 @@ Un commentaire non fermé est une erreur : `Unclosed comment, opened at line 3`.
   - objets uniques en minuscules (`settings`) ;
   - constantes en majuscules (`PI`).
 - Les mots-clés composés s'écrivent avec `_` : `to_do`, `for_each`, `close_class`.
-- Les mots-clés (section 3) sont réservés.
+- Les mots-clés (section 3) sont réservés, sauf les **mots de contexte** (v1.5) : `to`, `step`, `from`, `by`, `where`, `descending`, `check`, `stop`. Ils ne comptent qu'à leur place dans la phrase (`for_each i in 1 to 9 step 2`, `sort t by age`, `check x > 0`, `stop clock`) et peuvent servir de noms ailleurs (`step = 2`, `define f with from, to`). De même pour `take`, `gives`, `becomes`, `done`…
 
 ### 2.4 Littéraux
 
@@ -949,15 +949,12 @@ end
 
 Un `:` en **fin de ligne** ouvre au contraire un bloc qui a sa propre fin : l'en-tête d'une classe (`with :` … `close_class`) ou une branche de `depending_on` (jusqu'à la branche suivante).
 
-Un `if` écrit avec `:` n'a pas de `end`, même avec `but if` et `else` :
+Un `if` écrit avec `:` tient sur **une** ligne et reste seul : il n'a ni `but if` ni `else` (décision v1.5). Pour plusieurs cas, on écrit le `if` avec `do … end`. Ainsi, un `else` appartient toujours au `if … do` qui l'entoure : pas de « else qui pend ».
 
 ```
 if age < 13: show "child"
-but if age < 18: show "teenager"
-else: show "adult"
+else: show "adult"            #erreur : a one-line "if …:" cannot have an "else"#
 ```
-
-Dans un même `if`, on choisit **une** forme pour tous les cas : soit `:` partout, soit `do … end`.
 
 ### 8.1 Condition
 
@@ -971,7 +968,22 @@ else do
 end
 ```
 
-Les `but if` et le `else` sont facultatifs.
+Les `but if` et le `else` sont facultatifs. Tous les cas s'écrivent avec `do`, et un seul `end` ferme le tout.
+
+### 8.1b Une variable vit dans son bloc
+
+Décision (v1.5) : une variable créée dans un bloc (`if`, une boucle, `try_it`, `unsafe`, `when`, `every`) n'existe que dans ce bloc. Deux blocs peuvent donc avoir chacun leur variable du même nom, même de types différents. Une variable qui reçoit une valeur dans **tous** les cas d'un `if … else` (ou d'un `depending_on … otherwise`), avec le même type, existe après :
+
+```
+if member do
+  status = "member"
+else do
+  status = "guest"
+end
+show status              #status existe : elle a une valeur dans tous les cas#
+```
+
+Dans un `try_it`, ce que crée `try_it` se lit dans `if_good` ; `if_wrong` a son propre bloc (avec `problem`).
 
 ### 8.2 Boucles
 `while` répète **tant que** la condition est vraie, `repeat until` **jusqu'à ce qu'elle** le devienne.

@@ -94,7 +94,7 @@ define cheapest_and_dearest with prices to_do
   return bottom of prices, top of prices
 end
 
-define restock with &count, amount = 5: count = count + amount
+define restock with &count, by = 5: count = count + by
 
 define stars with n to_do
   if n <= 0: return ""
@@ -116,7 +116,7 @@ greet = to_do with name: return "Hello, {name}!"
 show greet("Ana")
 
 define make_counter with start to_do
-  return to_do with extra: return start + extra
+  return to_do with step: return start + step
 end
 from_ten = make_counter(10)
 show from_ten(5)

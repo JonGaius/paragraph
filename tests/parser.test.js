@@ -239,12 +239,12 @@ test('":" for one instruction, "do … end" for several', () => {
   assert.equal(tree('repeat n times do\n  show 1\n  show 2\nend'), '(repeat n (show 1) (show 2))');
 });
 
-test('if with ":" has no end, even with but if and else', () => {
-  assert.equal(
-    tree('if a < 13: show 1\nbut if a < 18: show 2\nelse: show 3\nshow 4'),
-    '(if [(< a 13) (show 1)] [(< a 18) (show 2)] else [(show 3)]) (show 4)',
-  );
+test('a one-line if has no end, and stands alone: an else after it belongs to the block around it', () => {
   assert.equal(tree('if a: show 1\nshow 2'), '(if [a (show 1)]) (show 2)');
+  assert.equal(
+    tree('if a do\n  if b: show 1\nelse do\n  show 2\nend'),
+    '(if [a (if [b (show 1)])] else [(show 2)])',
+  );
 });
 
 test('while, repeat until, for_each', () => {
@@ -265,8 +265,16 @@ test('error: ":" needs the instruction on the same line', () => {
   assertError('repeat 3 times:\n  show 1', 'after ":", write the instruction on the same line, or use "do … end" for several lines', 1, 15);
 });
 
-test('error: mixing ":" and "do" in one if', () => {
-  assertError('if a: show 1\nelse do\n  show 2\nend', 'this "if" uses ":": write "else:" here too, or use "do … end" everywhere', 2, 6);
+test('error: a one-line if has no else, and the cases of an if all use "do"', () => {
+  assertError('if a: show 1\nelse do\n  show 2\nend', 'a one-line "if …:" cannot have an "else": write the "if" with "do … end"', 2, 1);
+  assertError('if a: show 1\nbut if b: show 2', 'a one-line "if …:" cannot have a "but if": write the "if" with "do … end"', 2, 1);
+  assertError('if a do\n  show 1\nelse: show 2', 'this "if" uses "do … end": write "else do" here too', 3, 5);
+});
+
+test('to, step, from, by, where, descending, check and stop can be names (v1.5)', () => {
+  assert.doesNotThrow(() => parseSource('step = 2\nfor_each i in 1 to 9 step step: show i'));
+  assert.doesNotThrow(() => parseSource('define f with from, to, by: return from + to + by\ncheck = 3\nstop = check\ncheck stop > 0'));
+  assert.doesNotThrow(() => parseSource('where = 1\nshow all of [1, 2] where it > where'));
 });
 
 test('error: loops', () => {

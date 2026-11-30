@@ -71,9 +71,7 @@ Ce qui reste à voir pour la suite :
 - pas de caractère spécial pour le retour chariot : on écrit `13 as letter` ;
 - pas de test « est une lettre » pour toutes les langues : `is_letter` reconnaît les lettres latines, grecques, cyrilliques, chinoises, japonaises et coréennes ;
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
-- un `if …: …` sur une ligne prend le `else` de la ligne suivante, même quand ce `else` appartient à un bloc plus haut : écrire alors le `if` avec `do … end` ;
-- les variables d'une fonction valent pour toute la fonction : deux blocs ne peuvent pas déclarer chacun leur `names is array of …` ;
-- des mots réservés courants gênent comme noms : `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by`.
+- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés.
 
 ## La suite
 

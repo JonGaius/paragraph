@@ -9,8 +9,11 @@ if y != nothing: show y + 1
 n = safe "abc" as int
 show n
 m = safe "42" as int
-if m == nothing: show "not a number"
-else: show m * 2
+if m == nothing do
+  show "not a number"
+else do
+  show m * 2
+end
 
 answer can be int or nothing
 show answer

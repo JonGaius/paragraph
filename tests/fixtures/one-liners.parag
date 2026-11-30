@@ -1,6 +1,6 @@
 age = 15
 if age < 13: show "child"
-but if age < 18: show "teenager"
-else: show "adult"
+if age >= 13 and age < 18: show "teenager"
+if age >= 18: show "adult"
 if age > 10: show "older than 10"
 show "done"

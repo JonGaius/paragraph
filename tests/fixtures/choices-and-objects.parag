@@ -7,8 +7,11 @@ this is object settings with :
   theme is text = "dark",
   size is Size = Size.medium,
   define toggle to_do
-    if my theme == "dark": my theme = "light"
-    else: my theme = "dark"
+    if my theme == "dark" do
+      my theme = "light"
+    else do
+      my theme = "dark"
+    end
   end
 close_object
 c = Color.red

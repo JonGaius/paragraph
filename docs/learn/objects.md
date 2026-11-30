@@ -255,8 +255,11 @@ Quand il n'y a besoin que d'**un seul** objet (la configuration, l'étagère de 
 this is object settings with :
   theme is text = "dark",
   define toggle to_do
-    if my theme == "dark": my theme = "light"
-    else: my theme = "dark"
+    if my theme == "dark" do
+      my theme = "light"
+    else do
+      my theme = "dark"
+    end
   end
 close_object
 
