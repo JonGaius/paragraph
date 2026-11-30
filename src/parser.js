@@ -1,7 +1,7 @@
 // Stage 2: the parser.
 // Checks that tokens form valid sentences and builds a tree (the AST).
 //
-// Grammar of v1.0 (one function per rule below, "recursive descent"):
+// Grammar of v1.1 (one function per rule below, "recursive descent"):
 //
 //   program     = block(until EOF)
 //   block       = { separator } { statement ( separator { separator } | <end of block> ) }
@@ -45,6 +45,7 @@
 //   items that can be several types: "array of (int or nothing)", "map of text to (int or text)"
 //   a field that can be several types: "boss can be Person or nothing [= value]"
 //   each        = "each" NAME "of" unary "becomes" or      a new array: each x of tab becomes x * 2
+//   action      = "to_do" [ "with" NAME { "," NAME } ] ( ":" statement | block "end" )     (v1.1: parameters)
 //   class header: "this" "is" "class" NAME [ "from" NAME ] [ "can" NAME { "," NAME } ] "with" ":"
 //   background  = "when" NAME "changes" body | "every" expression body
 //               | "public" ( define | NAME "is" "always" expression )
@@ -1870,6 +1871,15 @@ function createParser(tokens) {
     }
     if (checkKeyword('to_do')) {
       const token = advance();
+      const params = [];
+      if (checkKeyword('with')) {
+        advance();
+        do {
+          if (!check('WORD')) fail(`expected the name of a parameter, found ${describe(peek())}`);
+          const p = advance();
+          params.push({ name: p.value, byRef: false, defaultValue: null, ...at(p) });
+        } while (match('COMMA'));
+      }
       let body;
       if (check('COLON')) {
         body = [colonStatement()];
@@ -1877,7 +1887,7 @@ function createParser(tokens) {
         body = block(['end'], token);
         advance(); // end
       }
-      return { type: 'Action', body, ...at(token) };
+      return { type: 'Action', params, body, ...at(token) };
     }
     if (match('LPAREN')) {
       const open = previous();

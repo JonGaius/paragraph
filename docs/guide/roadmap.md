@@ -21,6 +21,7 @@
 | **v0.17** | Vrais entiers 64 bits, `launch` sans Node, plusieurs erreurs à la fois, Linux | ✅ Fait |
 | **v0.18** | Le shell (`paragraph shell`) et `pause` | ✅ Fait |
 | **v1.0** | `can be` dans les tableaux et les champs, `each … becomes`, `65 as letter` / `code of` : Paragraph complet, compilé en natif | ✅ Fait |
+| **v1.1** | Les fonctions : actions avec paramètres et résultats, copies des variables autour, fonctions données en valeur | ✅ Fait |
 
 ## Ce que fait le compilateur aujourd'hui
 

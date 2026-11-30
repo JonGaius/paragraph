@@ -54,6 +54,10 @@
 // v1.0: the items of an array (or the values of a map) and the fields of a class can "be" several types.
 // Inside a container type, such a union is written between parentheses: "array of (int or nothing)", so
 // that "array of int or nothing" keeps meaning "an array, or nothing". "each x of t becomes …" makes a new array.
+// Functions as values (v1.1): each "to_do" has its own type, "action#N", and a function named without
+// parentheses has the type "function#name". A function that receives an action is specialized for it, so
+// the call inside is a direct call. An action can have parameters and give values; it reads the variables
+// around it as COPIES made when the action is made (its "environment": the hidden first argument).
 // Files used with "use" are merged into the program before this stage (see modules.js): their functions
 // are named "math.double_it", and only the "public" ones can be called from outside.
 //
@@ -205,13 +209,16 @@ const mapParts = (type) => {
   return { key: rest.slice(0, cut), value: unwrap(rest.slice(cut + 4)) };
 };
 const article = (type) => (isUnion(type) && type !== 'anything' ? `${article(unionMembers(type)[0])} or ${unionMembers(type).slice(1).join(' or ')}`
-  : type === 'anything' ? 'anything' : type === 'nothing' ? 'nothing' : type === 'int' ? 'an int' : type === 'action' ? 'an action' : type === 'address' ? 'an address'
+  : type === 'anything' ? 'anything' : type === 'nothing' ? 'nothing' : type === 'int' ? 'an int' : isCallable(type) ? (type.startsWith('function#') ? `the function ${type.slice(9)}` : 'an action') : type === 'address' ? 'an address'
   : isPlainArray(type) ? `an ${type}` : /^[AEIOUaeiou]/.test(type) ? `an ${type}` : `a ${type}`);
 
 /** The code the runtime uses to compare and show items: 0 number, 1 text, 2 letter, 3 bool. */
 export const kindOf = (type) => ({ text: 1, letter: 2, bool: 3 })[type] ?? (/^[A-Z]/.test(type) ? 4 : 0);
 
 /** The common type of two values that must go in the same place, or null. */
+/** An action (to_do, v1.1) or a function used as a value. */
+const isCallable = (type) => typeof type === 'string' && (type === 'action' || type.startsWith('action#') || type.startsWith('function#'));
+
 /** Set by check(): the common type of two classes or abilities (Student and Teacher → Person), or null. */
 let commonObjectType = null;
 
@@ -295,11 +302,11 @@ export function check(program, options = {}) {
   };
   const isChoice = (type) => choices.has(type);
   /** What can go in an array or as the value of a map. */
-  const isItem = (type) => (isUnion(type) && (type === 'anything' || unionMembers(type).every((m) => m === 'nothing' || isItem(m)))) || isSimple(type) || isObjectType(type) || isChoice(type) || isMoment(type) || type === 'Duration' || type === 'Document' || isPath(type) || isPlainArray(type) || isMap(type);
+  const isItem = (type) => isCallable(type) || (isUnion(type) && (type === 'anything' || unionMembers(type).every((m) => m === 'nothing' || isItem(m)))) || isSimple(type) || isObjectType(type) || isChoice(type) || isMoment(type) || type === 'Duration' || type === 'Document' || isPath(type) || isPlainArray(type) || isMap(type);
   /** Shared with "has": objects of classes, Lists, Sets, Documents, Files and Folders. */
   const isShared = (type) => isObjectType(type) || isList(type) || isSet(type) || type === 'Document' || isPath(type) || isTask(type);
   /** The runtime "kind" used to compare items: choices are numbers, objects are compared by identity, paths as texts. */
-  const kindFor = (type) => (isUnion(type) || isArray(type) || isMap(type) ? `desc:${type}` : type === 'bigint' ? 5 : type === 'unsigned bigint' ? 6 : type === 'exact' ? 7 : isObjectType(type) ? 4 : isPath(type) ? 1 : isChoice(type) || isMoment(type) ? 0 : kindOf(type));
+  const kindFor = (type) => (isUnion(type) || isArray(type) || isMap(type) ? `desc:${type}` : isCallable(type) ? 4 : type === 'bigint' ? 5 : type === 'unsigned bigint' ? 6 : type === 'exact' ? 7 : isObjectType(type) ? 4 : isPath(type) ? 1 : isChoice(type) || isMoment(type) ? 0 : kindOf(type));
   /** A collection read from somewhere (a variable, an item, a field): "=" must copy it. */
   const readsCollection = (node) => isCollection(node.valueType ?? '') && ['Variable', 'Index', 'Field'].includes(node.type);
   /** Marks a value that goes into a collection, so that it is copied ([a, b], add a to t, t[1] = a). */
@@ -622,7 +629,7 @@ export function check(program, options = {}) {
         return;
       }
       if (isUnion(valueType)) fail(`"${name}" can be ${article(target)}: it cannot receive a value that can be ${article(valueType)}`, node);
-      if (valueType === 'action' || valueType === 'void') fail(`"${name}" cannot receive ${article(valueType)}`, node);
+      if (isCallable(valueType) || valueType === 'void') fail(`"${name}" cannot receive ${article(valueType)}`, node);
       if (target === 'anything') {
         if (node && typeof node === 'object') node.store = { box: valueType };
         return;
@@ -708,6 +715,9 @@ export function check(program, options = {}) {
       }
     }
     if (symbol.type === valueType) return;
+    if (isCallable(symbol.type) && isCallable(valueType)) {
+      fail(`"${name}" holds another action (line ${symbol.line}): a variable keeps the same action, or copies of it made by the same "to_do"`, node);
+    }
     if (isObjectType(symbol.type) && isObjectType(valueType) && subtype(valueType, symbol.type)) return; // a Student is a Person
     if (symbol.type === 'decimal' && valueType === 'int') return; // 2 is also 2.0
     if (symbol.type === 'text' && valueType === 'letter') return; // 'a' is also "a"
@@ -773,6 +783,7 @@ export function check(program, options = {}) {
     } else {
       if (symbol.kind === 'constant') fail(`"${name}" is a constant ("always", line ${symbol.line}), it cannot change`, node);
       if (symbol.kind === 'counter') fail(`"${name}" is the counter of a "for_each" (line ${symbol.line}), it cannot be changed`, node);
+      if (symbol.kind === 'captured') fail(`"${name}" comes from outside the action: it was copied when the action was made, it can be read but not changed`, node);
       checkFits(name, symbol, valueType, valueNode);
     }
     scope.assigned.add(name);
@@ -862,7 +873,7 @@ export function check(program, options = {}) {
       case 'Text':
         for (const part of node.parts) {
           if (typeof part === 'string') continue;
-          if (value(part, { allowUnion: true }) === 'action') fail('an action cannot be written in a text', part);
+          if (isCallable(value(part, { allowUnion: true }))) fail('an action cannot be written in a text', part);
         }
         node.valueType = 'text';
         return node.valueType;
@@ -888,7 +899,13 @@ export function check(program, options = {}) {
             const who = scope.kind === 'action' ? 'an action' : `"${scope.name}"`;
             fail(`${who} only sees its parameters, its own variables and the constants: give "${node.name}" as a parameter`, node);
           }
-          if (functions.has(node.name)) fail(`"${node.name}" is a function: write "${node.name}(…)" to use it`, node);
+          if (functions.has(node.name) || aliases.has(node.name)) {
+            // double_it without "(…)": the function itself, as a value (v1.1)
+            const name = functions.has(node.name) ? node.name : aliases.get(node.name);
+            node.functionRef = name;
+            node.valueType = `function#${name}`;
+            return node.valueType;
+          }
           if (node.name === 'it') fail('"it" only exists inside a "where" condition, where it is the item looked at', node);
           fail(`unknown variable "${node.name}"${didYouMean(node.name, [...scope.symbols.keys(), ...globalByName.keys()])}`, node);
         }
@@ -940,7 +957,7 @@ export function check(program, options = {}) {
         return call(node);
 
       case 'Action':
-        return action(node);
+        return makeAction(node);
 
       case 'ArrayLiteral':
         return arrayLiteral(node);
@@ -1019,7 +1036,7 @@ export function check(program, options = {}) {
 
       case 'Safe': {
         const type = value(node.expression, { allowUnion: true });
-        if (type === 'action') fail('"safe" gives a value or nothing, not an action', node.expression);
+        if (isCallable(type)) fail('"safe" gives a value or nothing, not an action', node.expression);
         node.slot = hiddenSlot();
         node.valueType = isUnion(type) ? (type === 'anything' || type.endsWith('nothing') ? type : null) : makeUnion([type, 'nothing']);
         if (!node.valueType) fail(`"safe" cannot add nothing to ${article(type)}`, node);
@@ -1358,7 +1375,7 @@ export function check(program, options = {}) {
 
       case '==':
       case '!=':
-        if (left === 'action' || right === 'action') fail('actions cannot be compared', node);
+        if (isCallable(left) || isCallable(right)) fail('actions cannot be compared', node);
         if (unify(left, right)) return 'bool';
         fail(`cannot compare ${article(left)} with ${article(right)}`, node);
         break;
@@ -1449,6 +1466,7 @@ export function check(program, options = {}) {
     }
     if (symbol.kind === 'constant') fail(`"${target.name}" is a constant ("always", line ${symbol.line}), "${verb}" cannot change it`, target);
     if (symbol.kind === 'counter' || symbol.kind === 'it') fail(`"${target.name}" cannot be changed here`, target);
+    if (symbol.kind === 'captured') fail(`"${target.name}" comes from outside the action: it was copied when the action was made, it can be read but not changed`, target);
     if (symbol.storage.kind !== 'global' && !scope.assigned.has(target.name)) {
       fail(`"${target.name}" has no value yet (declared at line ${symbol.line})`, target);
     }
@@ -1456,7 +1474,7 @@ export function check(program, options = {}) {
   }
 
   /** Can a value of type `type` go where `target` (a union) is expected? */
-  const fitsUnion = (target, type) => target === 'anything' ? type !== 'action'
+  const fitsUnion = (target, type) => target === 'anything' ? !isCallable(type)
     : unionMembers(target).some((m) => m === type || (isNumber(m) && isNumber(type) && unify(m, type) === m) || (m === 'text' && type === 'letter'));
 
   function arrayLiteral(node) {
@@ -1783,7 +1801,7 @@ export function check(program, options = {}) {
         }
         if (type === 'File') {
           const v = value(node.value);
-          if (v === 'action') fail('an action cannot be written in a file', node.value);
+          if (isCallable(v)) fail('an action cannot be written in a file', node.value);
           node.mode = 'file';
           node.valueType = v;
           needs('files', node, '"add … to" a file');
@@ -2436,7 +2454,7 @@ export function check(program, options = {}) {
       return to;
     }
     const modes = {
-      text: () => (from === 'action' ? null : 'text'),
+      text: () => (isCallable(from) ? null : 'text'),
       int: () => (isNumber(from) ? 'whole' : isText(from) ? 'parse_whole' : from === 'Document' ? 'doc_whole' : null),
       decimal: () => (isNumber(from) ? 'same' : isText(from) ? 'parse_number' : from === 'Document' ? 'doc_number' : null),
       bool: () => (isText(from) ? 'parse_bool' : from === 'Document' ? 'doc_bool' : null),
@@ -2517,6 +2535,9 @@ export function check(program, options = {}) {
   function call(node) {
     if (!functions.has(node.name) && aliases.has(node.name)) node.name = aliases.get(node.name);
     const fn = functions.get(node.name);
+    if (!fn && lookup(node.name) && isCallable(lookup(node.name).type)) {
+      return callValue(node, { type: 'Variable', name: node.name, line: node.line, column: node.column });
+    }
     if (!fn) {
       if (lookup(node.name)) fail(`"${node.name}" is a variable, not a function`, node);
       fail(`unknown function "${node.name}"${didYouMean(node.name, [...functions.keys()].filter((f) => !f.includes('.')))}`, node);
@@ -2534,7 +2555,7 @@ export function check(program, options = {}) {
       if (arg.byRef) {
         const symbol = lookup(arg.value.name);
         if (!symbol) fail(`unknown variable "${arg.value.name}"`, arg.value);
-        if (symbol.kind === 'constant' || symbol.kind === 'counter') {
+        if (symbol.kind === 'constant' || symbol.kind === 'counter' || symbol.kind === 'captured') {
           fail(`"${arg.value.name}" cannot be changed, so it cannot be given with "&"`, arg.value);
         }
         if (symbol.storage.lockable) fail(`"${arg.value.name}" can be locked: it cannot be given with "&"`, arg.value);
@@ -2604,9 +2625,9 @@ export function check(program, options = {}) {
     spec = {
       id: specializations.length,
       name: fn.node.name,
-      label: (selfType ? `L_method_${specializations.length}_${selfType}_${fn.node.name}` : `L_fn_${specializations.length}_${fn.node.name}`).replace(/\W/g, '_'),
-      name: selfType ? `${selfType}.${fn.node.name}` : fn.node.name,
-      paramTypes: selfType ? [selfType, ...types] : types,
+      label: (fn.actionId ? `L_action_${fn.actionId}_${specializations.length}` : selfType ? `L_method_${specializations.length}_${selfType}_${fn.node.name}` : `L_fn_${specializations.length}_${fn.node.name}`).replace(/\W/g, '_'),
+      name: fn.actionId ? `to_do (line ${fn.node.line})` : selfType ? `${selfType}.${fn.node.name}` : fn.node.name,
+      paramTypes: fn.actionId ? ['environment', ...types] : selfType ? [selfType, ...types] : types,
       refs,
       checking: true,
       guess: null,
@@ -2626,6 +2647,19 @@ export function check(program, options = {}) {
       scope.spec = spec;
       try {
         if (selfType) scope.self = { type: selfType, storage: { kind: 'frame', slot: scope.slotCount++ } };
+        if (fn.actionId) {
+          // the hidden first argument: the copies taken when the action was made
+          const envSlot = scope.slotCount++;
+          actionsById.get(fn.actionId).captures.forEach((c, i) => {
+            const storage = { kind: 'env', slot: envSlot, index: i };
+            if (c.name === '#my') {
+              scope.self = { type: c.type, storage };
+              return;
+            }
+            define(c.name, 'captured', c.type, c.node, { inferred: false, storage });
+            scope.assigned.add(c.name);
+          });
+        }
         fn.node.params.forEach((param, i) => {
           const storage = { kind: refs[i] ? 'ref' : 'frame', slot: scope.slotCount++ };
           define(param.name, 'parameter', types[i], param, { inferred: false, storage });
@@ -2671,19 +2705,88 @@ export function check(program, options = {}) {
     fail(`cannot work out what "${fn.node.name}" gives: make every "return" give the same kind of value`, fn.node);
   }
 
-  function action(node) {
-    const saved = scope;
-    scope = createScope('action', 'to_do');
-    try {
-      node.body.forEach(statement);
-      node.slots = scope.slotCount;
-    } finally {
-      scope = saved;
+  // ---------- actions and functions as values (v1.1) ----------
+  const actionsById = new Map(); // id → { fn, captures }
+
+  /** The names read in a piece of program (to find what an action takes from around it). */
+  function namesRead(tree, out = new Set()) {
+    if (Array.isArray(tree)) {
+      tree.forEach((t) => namesRead(t, out));
+      return out;
     }
-    node.label = `L_action_${actions.length}`;
-    actions.push(node);
-    node.valueType = 'action';
-    return 'action';
+    if (!tree || typeof tree !== 'object') return out;
+    if (tree.type === 'Variable') out.add(tree.name);
+    if (tree.type === 'My') out.add('#my');
+    if (tree.type === 'Call') out.add(tree.name);
+    for (const key of Object.keys(tree)) if (tree[key] && typeof tree[key] === 'object') namesRead(tree[key], out);
+    return out;
+  }
+
+  /** to_do [with a, b] … end: an action value. Its body is checked when it is called. */
+  function makeAction(node) {
+    const id = actionsById.size + 1;
+    const params = new Set(node.params.map((p) => p.name));
+    const captures = [];
+    // the names read, and the outside names it tries to change (to say clearly that it cannot)
+    for (const name of new Set([...namesRead(node.body), ...assignedNames(node.body)])) {
+      if (params.has(name)) continue;
+      if (name === '#my') {
+        if (scope.self) {
+          const me = { type: 'My', line: node.line, column: node.column };
+          captures.push({ name, type: value(me), node: me });
+        }
+        continue;
+      }
+      const symbol = scope.symbols.get(name);
+      if (!symbol || symbol.storage.kind === 'global' || name.startsWith('#')) continue; // constants are seen anyway
+      if (!scope.assigned.has(name) && symbol.kind !== 'captured') continue; // created inside the action, or not ready
+      const read = { type: 'Variable', name, line: node.line, column: node.column };
+      const type = value(read, { allowUnion: true, allowEmpty: true });
+      read.copy = readsCollection(read); // "=" copies: the action keeps its own copy of a list
+      captures.push({ name, type, node: read });
+    }
+    const fn = { node: { name: 'to_do', params: node.params, body: node.body, line: node.line, column: node.column }, specs: new Map(), used: true, actionId: id };
+    actionsById.set(id, { fn, captures });
+    node.actionId = id;
+    node.captures = captures;
+    if (captures.length) node.envSlot = hiddenSlot();
+    node.valueType = `action#${id}`;
+    return node.valueType;
+  }
+
+  /** f(3), do_it f: a call through a value that is an action or a function. */
+  function callValue(node, callee) {
+    const type = value(callee);
+    if (!isCallable(type)) fail(`"${callee.name ?? 'this'}" is ${article(type)}, not an action or a function`, callee);
+    const info = type.startsWith('action#') ? actionsById.get(Number(type.slice(7))) : null;
+    const fn = info ? info.fn : functions.get(type.slice(9));
+    fn.used = true;
+    const shown = { ...node, name: callee.name ?? node.name };
+    const args = resolveArguments(fn, shown);
+    const types = [];
+    const refs = [];
+    args.forEach((arg, i) => {
+      const param = fn.node.params[i];
+      if (param.byRef !== Boolean(arg.byRef)) fail(param.byRef ? `the parameter "${param.name}" is written "&${param.name}": give a variable with "&"` : `"${shown.name}" does not change "${param.name}": remove the "&"`, arg);
+      if (arg.byRef) expression(arg.value);
+      else {
+        value(arg.value, { allowUnion: true });
+        arg.copy = readsCollection(arg.value);
+      }
+      types.push(arg.value.valueType);
+      refs.push(Boolean(arg.byRef));
+    });
+    const spec = specialize(fn, types, refs, node);
+    node.spec = spec;
+    node.resolvedArgs = info ? [{ name: 'environment', byRef: false, value: callee }, ...args] : args;
+    const results = spec.checking ? spec.assumed : spec.returnTypes;
+    if (results.length === 0) node.valueType = 'void';
+    else if (results.length === 1) node.valueType = results[0];
+    else {
+      node.valueType = 'tuple';
+      node.valueTypes = results;
+    }
+    return node.valueType;
   }
 
   // ---------- statements ----------
@@ -2696,7 +2799,8 @@ export function check(program, options = {}) {
     switch (node.type) {
       case 'Show': {
         const type = value(node.expression, { allowUnion: true });
-        if (type === 'action') fail('an action cannot be shown: run it with "do_it"', node.expression);
+        if (type.startsWith('function#')) fail(`"${type.slice(9)}" is a function: write "${type.slice(9)}(…)" to use it`, node.expression);
+        if (isCallable(type)) fail('an action cannot be shown: run it with "do_it"', node.expression);
         checkQuestion(node.question, type, node.expression);
         if (node.table && !(isArray(type) && isItem(elementOf(type)))) fail(`"as table" shows an array (or a List) as a table, found ${article(type)}`, node.expression);
         if (node.color) {
@@ -2784,7 +2888,7 @@ export function check(program, options = {}) {
         for (const [name, symbol] of [...scope.symbols, ...globalByName]) {
           if (name.startsWith('#') || seen.has(name)) continue;
           if (symbol.storage.kind !== 'global' && !scope.assigned.has(name)) continue;
-          if (symbol.type === 'action') continue;
+          if (isCallable(symbol.type)) continue;
           seen.add(name);
           node.inspect.push({ name, type: symbol.type, storage: symbol.storage });
         }
@@ -2900,7 +3004,7 @@ export function check(program, options = {}) {
         textValue(node.path, '"launch"');
         for (const arg of node.args) {
           const t = value(arg);
-          if (t === 'action') fail('an action cannot be given to a program', arg);
+          if (isCallable(t)) fail('an action cannot be given to a program', arg);
         }
         node.argsSlot = hiddenSlot();
         if (node.path.type === 'Text' && node.path.parts.every((part) => typeof part === 'string') && options.exists) {
@@ -2913,7 +3017,7 @@ export function check(program, options = {}) {
       case 'Quit':
         if (node.message) {
           const t = value(node.message);
-          if (t === 'action') fail('an action cannot be shown', node.message);
+          if (isCallable(t)) fail('an action cannot be shown', node.message);
         }
         return;
 
@@ -2923,7 +3027,7 @@ export function check(program, options = {}) {
           fail(`"put … in" writes in a File${isMap(fileType) ? ', or in a map with "at": put value in ages at key' : ''}, found ${article(fileType)}`, node.file);
         }
         const v = value(node.value);
-        if (v === 'action') fail('an action cannot be written in a file', node.value);
+        if (isCallable(v)) fail('an action cannot be written in a file', node.value);
         node.valueType = v;
         needs('files', node, '"put … in" a file');
         return;
@@ -3111,7 +3215,6 @@ export function check(program, options = {}) {
         if (scope.kind === 'action' && node.values.length > 0) fail('a "to_do" action does not give a value: write "return" alone', node);
         const types = node.values.map((v) => {
           const t = value(v, { allowUnion: true });
-          if (t === 'action') fail('a function cannot give an action yet', v);
           return t;
         });
         if (scope.kind === 'action') return;
@@ -3156,7 +3259,9 @@ export function check(program, options = {}) {
 
       case 'DoIt': {
         const type = value(node.expression);
-        if (type !== 'action') fail(`"do_it" needs an action made with "to_do", found ${article(type)}`, node.expression);
+        if (!isCallable(type)) fail(`"do_it" needs an action made with "to_do", found ${article(type)}`, node.expression);
+        node.call = { type: 'Call', name: node.expression.name ?? 'the action', args: node.args ?? [], line: node.line, column: node.column };
+        callValue(node.call, node.expression);
         return;
       }
 

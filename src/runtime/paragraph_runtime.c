@@ -1076,6 +1076,8 @@ static char *describe(V v, const TypeDesc *t, int quoted) {
       return describe(v, (const TypeDesc *)t->a, quoted);
     case 23: // nothing
       return value_text(from_str("nothing"), KIND_TEXT, 0);
+    case 26: // an action (v1.1)
+      return value_text(from_str("an action"), KIND_TEXT, 0);
     case 19: // TYPE_TIMER
     case 20: // TYPE_REACTION
       return task_text(v);
@@ -3065,3 +3067,9 @@ V pg_letter_code(V text, V ctx) {
   else c = ((s[0] & 0x07) << 18) | ((s[1] & 0x3F) << 12) | ((s[2] & 0x3F) << 6) | (s[3] & 0x3F);
   return from_num((double)c);
 }
+
+
+// ---------- actions (v1.1) ----------
+
+/** The environment of an action: the copies of the variables it reads (scanned by the collector). */
+V pg_env_new(V count) { return from_ptr(calloc((size_t)count ? (size_t)count : 1, sizeof(V))); }

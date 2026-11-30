@@ -76,6 +76,11 @@
 // (an exact: millionths). Their calculations use rax / rcx (add, sub, imul, idiv) and "jo" to catch an
 // overflow; a multiplication or a division of two exact numbers is done by the runtime (128 bits).
 //
+// Actions (v1.1): an action value is the address of its environment (the copies of the variables it
+// reads, taken when it is made), or 0 when it reads none. Calling it calls the routine of its "to_do"
+// specialized for the arguments, with the environment as hidden first argument: a captured variable is
+// read at [environment + 8 × i]. A function named without parentheses is the value 0.
+//
 // How a calculation is compiled ("stack machine"):
 //   - the result of every expression ends up in register xmm0;
 //   - for `a + b`: compute a, save xmm0 on the stack, compute b,
@@ -271,6 +276,8 @@ export function generate(program, options = {}) {
     } else if (isMapType(type)) {
       const { key, value } = mapTypes(type);
       line = `    .quad 6, ${typeDesc(key)}, ${typeDesc(value)}`;
+    } else if (typeof type === 'string' && (type.startsWith('action#') || type.startsWith('function#'))) {
+      line = '    .quad 26, 0, 0'; // an action: shown as "an action"
     } else if (abilities.has(type)) {
       line = '    .quad 7, 0, 0'; // an object: its own class says what it is
     } else if (isClassType(type)) {
@@ -494,6 +501,10 @@ export function generate(program, options = {}) {
         return;
 
       case 'Variable':
+        if (node.functionRef) {
+          emit(`xorpd xmm0, xmm0              # the function ${node.functionRef}, as a value`);
+          return;
+        }
         load(node.storage, node.name);
         if (node.unbox) {
           emit('movq rax, xmm0');
@@ -506,8 +517,20 @@ export function generate(program, options = {}) {
         return;
 
       case 'Action':
-        emit(`lea rax, [rip + ${node.label}]       # the address of the action`);
-        emit('movq xmm0, rax');
+        if (!node.captures.length) {
+          emit('xorpd xmm0, xmm0              # an action that reads nothing around it');
+          return;
+        }
+        // the environment: a copy of each variable the action reads
+        runtime('pg_env_new', [raw(node.captures.length)]);
+        emit(`mov ${slotAddress(node.envSlot)}, rax`);
+        node.captures.forEach((c, i) => {
+          expression(c.node);
+          copyIfNeeded(c.node.copy, c.node.valueType);
+          emit(`mov rax, ${slotAddress(node.envSlot)}`);
+          emit(`movsd qword ptr [rax + ${8 * i}], xmm0    # ${c.name === '#my' ? 'my' : c.name}`);
+        });
+        emit(`movsd xmm0, ${slotAddress(node.envSlot)}`);
         return;
 
       case 'ArrayLiteral':
@@ -1489,6 +1512,10 @@ export function generate(program, options = {}) {
   /** Reads a value into xmm0, wherever it lives. */
   function load(storage, name) {
     switch (storage.kind) {
+      case 'env':
+        emit(`mov rax, ${slotAddress(storage.slot)}    # the environment of the action`);
+        emit(`movsd xmm0, qword ptr [rax + ${8 * storage.index}]    # ${name} (copied when the action was made)`);
+        return;
       case 'global':
         emit(`movsd xmm0, qword ptr [rip + ${storage.label}]    # ${name}`);
         return;
@@ -1567,6 +1594,10 @@ export function generate(program, options = {}) {
   /** Puts in rax the address of a variable (for "&x"). */
   function addressOf(storage) {
     switch (storage.kind) {
+      case 'env':
+        emit(`mov rax, ${slotAddress(storage.slot)}`);
+        emit(`lea rax, [rax + ${8 * storage.index}]`);
+        return;
       case 'global':
         emit(`lea rax, [rip + ${storage.label}]`);
         return;
@@ -2078,16 +2109,10 @@ export function generate(program, options = {}) {
         return;
       }
 
-      case 'DoIt': {
+      case 'DoIt':
         comment(`line ${node.line}: do_it`);
-        expression(node.expression);
-        emit('movq rax, xmm0                # the address of the action');
-        const misaligned = depth % 2 === 1;
-        if (misaligned) emit('sub rsp, 8');
-        emit('call rax');
-        if (misaligned) emit('add rsp, 8');
+        callFunction(node.call);
         return;
-      }
 
       default:
         throw new ParagraphError(`cannot compile "${node.type}" yet`, node);

@@ -553,3 +553,12 @@ test('unions in containers and fields, each … becomes', () => {
   assert.equal(each.name, 'x');
   assert.throws(() => parseSource('d = each x of tab'), /expected "becomes"/);
 });
+
+// ---------- v1.1 ----------
+
+test('actions with parameters', () => {
+  const action = parseSource('f = to_do with a, b: return a + b').body[0].expression;
+  assert.equal(action.type, 'Action');
+  assert.deepEqual(action.params.map((p) => p.name), ['a', 'b']);
+  assert.equal(parseSource('g = to_do\n  show 1\nend').body[0].expression.params.length, 0);
+});

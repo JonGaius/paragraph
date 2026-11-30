@@ -1,0 +1,61 @@
+hello = to_do: show "Hi"
+do_it hello
+
+double = to_do with n: return n * 2
+show double(21)
+show double(1.5)
+
+limit = 10
+big_enough = to_do with x: return x > limit
+show big_enough(12)
+limit = 100
+show big_enough(12)
+
+define make_adder with n to_do
+  return to_do with x: return x + n
+end
+add5 = make_adder(5)
+add10 = make_adder(10)
+show add5(3)
+show add10(3)
+adders = [add5, add10]
+for_each a in adders: show a(1)
+
+define apply_twice with f, x to_do
+  return f(f(x))
+end
+show apply_twice(double, 3)
+show apply_twice(add5, 0)
+
+define triple with n: return n * 3
+f = triple
+show f(4)
+show apply_twice(triple, 2)
+show each v of [1, 2, 3] becomes double(v)
+
+names = ["Ana", "Tom"]
+greet = to_do
+  for_each n in names: show "Hello {n}"
+end
+add "Lea" to names
+do_it greet
+
+this is class Counter with :
+  count is int = 0,
+  define step_action: return to_do: my count = my count + 1
+close_class
+c has new Counter()
+s = c.step_action()
+do_it s
+do_it s
+show c.count
+
+define keep with items, rule to_do
+  out is array of int = []
+  for_each item in items do
+    if rule(item): add item to out
+  end
+  return out
+end
+show keep([3, 8, 12, 1], big_enough)
+show keep([3, 8, 12, 1], to_do with v: return v mod 2 == 0)

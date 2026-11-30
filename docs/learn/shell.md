@@ -11,7 +11,7 @@ node bin/paragraph.js shell
 On tape une instruction, Paragraph répond tout de suite. Une valeur seule est affichée :
 
 ```text
-Paragraph 1.0 shell. Type Paragraph, or :help.
+Paragraph 1.1 shell. Type Paragraph, or :help.
 > total = 0
 > for_each n in [1, 2, 3]: total = total + n
 > total

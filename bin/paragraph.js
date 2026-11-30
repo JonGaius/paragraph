@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { basename, extname, dirname, resolve } from 'node:path';
 import { compile, assemble, run, launch, describe, ParagraphError, formatError, RUNTIME_PATH } from '../src/index.js';
 
-const HELP = `Paragraph 1.0
+const HELP = `Paragraph 1.1
 
 Usage:
   paragraph launch <file.parag> [args…]     compile and run (the program finds args in $args)
@@ -34,7 +34,7 @@ const [command, file, ...rest] = process.argv.slice(2);
 
 if (command === 'shell') {
   const { startShell } = await import('../src/shell.js');
-  await startShell({ version: '1.0' });
+  await startShell({ version: '1.1' });
   process.exit(0);
 }
 

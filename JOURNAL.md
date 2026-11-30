@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-11-30 — v1.1
+
+- **Fait** : les fonctions. `to_do with a, b: return …` (une action prend des valeurs et donne des résultats, appelée `f(3)`), les actions qui lisent les variables autour d'elles (des copies faites à leur création), les fonctions données en valeur (`apply_twice(triple, 2)`, le nom sans parenthèses), les fonctions qui fabriquent des actions (`make_adder(5)`). Le dépôt est sur GitHub. 426 tests, et tout passe aussi sous Linux.
+- **Où on en est** : chaque `to_do` a son type (`action#N`) ; une fonction qui reçoit une action est spécialisée pour elle, donc l'appel est direct. Une action est l'adresse de son environnement (les copies), passé en premier argument caché ; une variable copiée se lit à `[environnement + 8 × i]`.
+- **Prochaine étape** : à choisir (mots-clés en français, unités, cœur / bibliothèque, tâches en parallèle, *bootstrap*).
+
 ## 2026-11-30 — Linux, pour de vrai
 
 - **Fait** : les programmes de test lancés sur un vrai Linux x86-64 (Docker, image `gcc:13`). Un seul problème : `mergesort` n'existe que sur macOS ; le runtime a maintenant son propre tri stable (`stable_sort`). Ensuite, les 61 programmes donnent exactement la même sortie que sur Mac, aussi en collectant à chaque réservation, et le runtime compile sans aucun avertissement (`gcc -Wall`). Nouvelle commande : `npm run test:linux`.

@@ -1,6 +1,6 @@
 # Aide-mémoire
 
-Tout ce que Paragraph sait faire aujourd'hui (version 1.0), sur une page.
+Tout ce que Paragraph sait faire aujourd'hui (version 1.1), sur une page.
 
 ## Les types
 
@@ -86,6 +86,8 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `f(1, b: 2)` | appel, avec une valeur nommée |
 | `"Description."` en première ligne | lue par la commande `help` |
 | `g = to_do: …` puis `do_it g` | une action, lancée plus tard |
+| `f = to_do with x: return x * 2` puis `f(3)` | une action qui prend des valeurs et donne un résultat |
+| `apply_twice(triple, 2)` | une fonction donnée à une fonction (son nom, sans parenthèses) |
 
 ## Listes
 
@@ -237,7 +239,7 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 
 Ces mots ne peuvent pas servir de nom de variable ou de fonction :
 
-`ability` `add` `all` `always` `and` `anyway` `as` `ask` `at` `authorize` `between` `bof` `but` `by` `can` `check` `choice` `class` `clear` `close_ability` `close_choice` `close_class` `close_object` `contains` `convert` `cut` `define` `depending_on` `descending` `do` `do_it` `else` `empty` `end` `end_here` `ends_with` `every` `exists` `false` `for_each` `from` `get` `has` `hum` `if` `if_good` `if_wrong` `in` `is` `it` `join` `launch` `lock` `matches` `mod` `my` `new` `not` `nothing` `object` `of` `oops` `or` `otherwise` `pause` `pick` `private` `public` `put` `quit` `read` `readonly` `remove` `repeat` `replace` `resume` `retry` `return` `reverse` `round` `safe` `show` `shuffle` `skip` `sort` `split` `starts_with` `step` `stop` `swap` `test` `this` `times` `to` `to_do` `true` `truncate` `try_it` `unauthorize` `unlink` `unlock` `unsafe` `until` `use` `wait` `when` `where` `while` `with`
+`ability` `add` `all` `always` `and` `anyway` `as` `ask` `at` `authorize` `between` `bof` `but` `by` `can` `check` `choice` `class` `clear` `close_ability` `close_choice` `close_class` `close_object` `contains` `convert` `cut` `define` `depending_on` `descending` `do` `do_it` `each` `else` `empty` `end` `end_here` `ends_with` `every` `exists` `false` `for_each` `from` `get` `has` `hum` `if` `if_good` `if_wrong` `in` `is` `it` `join` `launch` `lock` `matches` `mod` `my` `new` `not` `nothing` `object` `of` `oops` `or` `otherwise` `pause` `pick` `private` `public` `put` `quit` `read` `readonly` `remove` `repeat` `replace` `resume` `retry` `return` `reverse` `round` `safe` `show` `shuffle` `skip` `sort` `split` `starts_with` `step` `stop` `swap` `test` `this` `times` `to` `to_do` `true` `truncate` `try_it` `unauthorize` `unlink` `unlock` `unsafe` `until` `use` `wait` `when` `where` `while` `with`
 
 Et les types : `int` `tinyint` `smallint` `bigint` `unsigned` `float` `decimal` `exact` `bool` `text` `letter` `array` `map`.
 

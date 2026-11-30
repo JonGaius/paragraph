@@ -203,7 +203,104 @@ if score > 10: do_it celebrate
 🎉 Well done!
 ```
 
-Comme une fonction, une action ne voit que ses propres variables et les constantes.
+## Une action qui prend des valeurs
+
+Une action peut avoir des paramètres (`with`) et donner un résultat (`return`), comme une fonction. Elle s'appelle alors avec des parenthèses :
+
+```paragraph
+double = to_do with n: return n * 2
+show double(21)
+show each v of [1, 2, 3] becomes double(v)
+```
+
+```text
+42
+[2, 4, 6]
+```
+
+## Une action se souvient de ce qui l'entoure
+
+Une action peut lire les variables qui l'entourent. Elle en garde une **copie**, faite au moment où elle est créée :
+
+```paragraph
+limit = 10
+big_enough = to_do with x: return x > limit
+show big_enough(12)
+limit = 100
+show big_enough(12)
+```
+
+```text
+true
+true
+```
+
+`big_enough` a gardé `limit = 10`. C'est la règle de Paragraph : `=` copie. Une action peut lire ces copies, mais pas les changer. Un objet, lui, est partagé (avec `has`) : une action peut changer ses champs.
+
+Grâce à ces copies, une fonction peut **fabriquer** des actions :
+
+```paragraph
+define make_adder with n to_do
+  return to_do with x: return x + n
+end
+
+add5 = make_adder(5)
+add10 = make_adder(10)
+show add5(3)
+show add10(3)
+```
+
+```text
+8
+13
+```
+
+## Donner une fonction à une fonction
+
+Une action, ou le nom d'une fonction écrit **sans parenthèses**, peut être donné à une autre fonction :
+
+```paragraph
+define apply_twice with f, x to_do
+  return f(f(x))
+end
+
+define triple with n: return n * 3
+add_one = to_do with n: return n + 1
+
+show apply_twice(triple, 2)
+show apply_twice(add_one, 0)
+```
+
+```text
+18
+2
+```
+
+Une fonction qui choisit les éléments d'une liste selon une règle donnée :
+
+```paragraph
+define keep with items, rule to_do
+  out is array of int = []
+  for_each item in items do
+    if rule(item): add item to out
+  end
+  return out
+end
+
+show keep([3, 8, 12, 1], to_do with v: return v > 5)
+show keep([3, 8, 12, 1], to_do with v: return v mod 2 == 0)
+```
+
+```text
+[8, 12]
+[8, 12]
+```
+
+Écrite directement dans un appel, une action d'une ligne se met **en dernier** : dans `to_do with v: return v > 5`, tout ce qui suit `return` (virgules comprises) fait partie de ce qu'elle donne.
+
+::: tip Une variable, une action
+Une variable garde toujours la même action (ou des copies faites par le même `to_do`, comme `add5` et `add10`). Une liste peut contenir de telles copies : `adders = [add5, add10]`.
+:::
 
 ## Où écrire les fonctions
 
@@ -217,7 +314,8 @@ Comme une fonction, une action ne voit que ses propres variables et les constant
 - Valeurs par défaut (`n = 1`) et valeurs nommées (`count: 2`).
 - Une fonction voit ses paramètres, ses variables et les constantes.
 - `&` pour modifier une variable : `add_points(&score)`.
-- `to_do` range une action, `do_it` la lance.
+- `to_do` range une action, `do_it` la lance ; `to_do with x: return …` en fait une petite fonction, `f(3)`.
+- Une action garde une copie des variables qu'elle lit ; une fonction s'écrit sans parenthèses pour être donnée : `apply_twice(triple, 2)`.
 :::
 
 ## Essaie

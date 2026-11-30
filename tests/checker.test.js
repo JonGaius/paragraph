@@ -229,7 +229,7 @@ test('error: where functions are defined', () => {
 
 test('actions', () => {
   assert.doesNotThrow(() => checkSource('hello = to_do: show "hi"\ndo_it hello'));
-  assertError('g = to_do: return 3', 'a "to_do" action does not give a value: write "return" alone', 1, 12);
+  assert.doesNotThrow(() => checkSource('g = to_do: return 3\nshow g()'));
   assertError('do_it 3', '"do_it" needs an action made with "to_do", found an int', 1, 7);
   assertError('h = to_do: show 1\nshow h', 'an action cannot be shown: run it with "do_it"', 2, 6);
 });
@@ -476,4 +476,23 @@ test('error: unions in containers and fields', () => {
   assertError('s is array of (int or nothing) = [1]\nshow s[1] + 1', 'this value can be an int or nothing: give it to a variable, then check it (like "if x != nothing")', 2, 7);
   assertError('s is array of (int or text) = [1]\nadd true to s', '"s" is an array of (int or text), it cannot receive a bool', 2, 5);
   assertError('this is class P with :\n  n can be int or text,\nclose_class\np has new P()', '"new P" needs a value for "n" (it has no default value)', 4, 7);
+});
+
+// ---------- v1.1 ----------
+
+test('actions with parameters, closures, functions as values', () => {
+  const { symbols } = checkSource([
+    'double = to_do with n: return n * 2', 'a = double(4)', 'b = double(1.5)',
+    'define make_adder with n: return to_do with x: return x + n', 'add5 = make_adder(5)', 'c = add5(1)',
+    'define twice with f, x: return f(f(x))', 'define inc with n: return n + 1', 'd = twice(inc, 1)', 'g = inc',
+  ].join('\n'));
+  const expect = { a: 'int', b: 'decimal', c: 'int', d: 'int', g: 'function#inc' };
+  for (const [name, type] of Object.entries(expect)) assert.equal(symbols.get(name).type, type, name);
+});
+
+test('error: actions', () => {
+  assertError('x = 1\nf = to_do: x = 2\ndo_it f', '"x" comes from outside the action: it was copied when the action was made, it can be read but not changed', 2, 12);
+  assertError('f = to_do with n: return n\nshow f()', '"f" needs a value for "n"', 2, 6);
+  assertError('f = to_do: show 1\nf = to_do: show 2', '"f" holds another action (line 1): a variable keeps the same action, or copies of it made by the same "to_do"', 2, 5);
+  assertError('n = 3\nshow n(2)', '"n" is a variable, not a function', 2, 6);
 });
