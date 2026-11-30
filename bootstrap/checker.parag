@@ -176,6 +176,10 @@ define wrap with t gives text to_do
   return t
 end
 define is_collection with t gives bool: return is_plain_array(t) or is_map(t)
+define is_list with t gives bool: return not is_union(t) and t starts_with "List of "
+define is_set with t gives bool: return not is_union(t) and t starts_with "Set of "
+define is_moment with t gives bool: return t == "Date" or t == "Time" or t == "DateTime"
+define is_path with t gives bool: return t == "File" or t == "Folder"
 define is_item with t gives bool: return is_simple(t) or is_plain_array(t) or is_map(t)
 
 # "array of int" → "array"; the item of "array of int" → "int" #
@@ -516,7 +520,7 @@ this is class Checker with :
   end
 
   # shared with "has": the objects, the timers, the reactions and the tasks #
-  define is_shared with t gives bool: return my is_object(t) or t == "Timer" or t == "Reaction" or is_job(t)
+  define is_shared with t gives bool: return my is_object(t) or is_list(t) or is_set(t) or t == "Document" or is_path(t) or t == "Timer" or t == "Reaction" or is_job(t)
 
   define item_type with t gives bool to_do
     if is_union(t) do
@@ -526,7 +530,7 @@ this is class Checker with :
       end
       return true
     end
-    return is_item(t) or my is_object(t) or my is_choice(t) or t == "Duration" or is_callable(t)
+    return is_item(t) or my is_object(t) or my is_choice(t) or t == "Duration" or is_callable(t) or is_moment(t) or t == "Document" or is_path(t)
   end
 
   # the class and its parents: Student, Person #
@@ -820,6 +824,7 @@ this is class Checker with :
     if kind == "Join" do
       t = my value(n.field("array"))
       if not is_array(t): my fail("{quote}join{quote} needs an array, found {article(t)}", n.field("array"))
+      if my is_class(element_of(t)): my fail("{quote}join{quote} writes simple values; for objects, go through them with {quote}for_each{quote}", n.field("array"))
       my text_value(n.field("separator"), "the separator of {quote}join{quote}")
       return "text"
     end
@@ -893,6 +898,34 @@ this is class Checker with :
       return "bool"
     end
     if kind == "LinkTest": return my link_test(n)
+    if kind == "Between" do
+      a = my value(n.field("from"))
+      b = my value(n.field("to"))
+      unit_name = n.field("unitName").value
+      unit = n.field("unit").value as int
+      if not is_moment(a) or a != b: my fail("{quote}{unit_name} between{quote} compares two Dates, two Times or two DateTimes, found {article(a)} and {article(b)}", n)
+      if a == "Time" and unit >= 4: my fail("a Time has no {unit_name}: use a Date or a DateTime", n)
+      if a == "Date" and unit < 4: my fail("a Date counts whole days: {quote}{unit_name} between{quote} needs DateTimes", n)
+      if a == "Date" or unit >= 6: return "int"
+      return "decimal"
+    end
+    if kind == "Under" do
+      t = my value(n.field("arg"))
+      what = n.field("what").value
+      if what == "keys" do
+        if t != "Document": my fail("{quote}all keys under{quote} goes through a Document, found {article(t)}", n.field("arg"))
+        return "array of text"
+      end
+      if t != "Folder": my fail("{quote}all {what} under{quote} goes through a Folder, found {article(t)}", n.field("arg"))
+      my needs("files", n, "{quote}all {what} under{quote}")
+      if what == "files": return "array of File"
+      return "array of Folder"
+    end
+    if kind == "Above" do
+      t = my value(n.field("arg"))
+      if not is_path(t): my fail("{quote}folder above{quote} works on a File or a Folder, found {article(t)}", n.field("arg"))
+      return "Folder"
+    end
     if kind == "Duration" do
       amount has n.field("amount")
       t = my value(amount)
@@ -957,7 +990,7 @@ this is class Checker with :
     if operator == "-" and not is_number(t): my fail("{quote}-{quote} needs a number, found {article(t)}", n)
     if operator == "not" and t != "bool": my fail("{quote}not{quote} needs true or false, found {article(t)}", n)
     if operator == "empty" do
-      if not is_array(t) and not is_map(t) and not is_text(t): my fail("{quote}is empty{quote} works on an array, a map or a text, found {article(t)}", n)
+      if not is_array(t) and not is_map(t) and not is_text(t) and t != "Document": my fail("{quote}is empty{quote} works on an array, a map or a text, found {article(t)}", n)
       return "bool"
     end
     return t
@@ -1078,18 +1111,29 @@ this is class Checker with :
       return "exact"
     end
 
-    # durations (and later dates) #
+    # dates and durations #
     time_like = ["Date", "Time", "DateTime", "Duration"]
     if time_like contains left or time_like contains right do
       if ["<", ">", "<=", ">=", "==", "!="] contains op do
         if left != right: my fail("cannot compare {article(left)} with {article(right)}", n)
         return "bool"
       end
+      if op == "+" and is_moment(left) and right == "Duration": return left
+      if op == "+" and left == "Duration" and is_moment(right): return right
+      if op == "-" and is_moment(left) and right == "Duration": return left
+      if op == "-" and is_moment(left) and left == right: return "Duration"
       if (op == "+" or op == "-") and left == "Duration" and right == "Duration": return "Duration"
       if op == "*" and left == "Duration" and is_number(right): return "Duration"
       if op == "*" and is_number(left) and right == "Duration": return "Duration"
-      if left != "Duration" or right != "Duration": my not_yet("dates")
       my fail("{quote}{op}{quote} cannot be used between {article(left)} and {article(right)}", n)
+    end
+    if left == "Document" or right == "Document" do
+      if op == "contains" and left == "Document" do
+        if not is_text(right): my fail("a document contains fields, written as texts, not {article(right)}", n.field("right"))
+        return "bool"
+      end
+      if (op == "==" or op == "!=") and left == right: return "bool"
+      my fail("{quote}{op}{quote} cannot be used with a Document: convert it first, like {quote}… as int{quote} or {quote}… as text{quote}", n)
     end
     if my is_object(left) or my is_object(right) or left == "address" or right == "address" do
       common = left
@@ -1559,6 +1603,10 @@ this is class Checker with :
     if to == "decimal" and (is_number(from) or is_text(from)): ok = true
     if to == "bool" and is_text(from): ok = true
     if to == "letter" and (is_text(from) or is_whole(from)): ok = true
+    if (to == "int" or to == "decimal" or to == "bool") and from == "Document": ok = true
+    if to == "Document" and is_text(from): ok = true
+    if (to == "Date" or to == "Time") and (is_text(from) or from == "DateTime" or from == "Document"): ok = true
+    if (to == "DateTime" or to == "Duration") and (is_text(from) or from == "Document"): ok = true
     if not ok: my fail("cannot convert {article(from)} into {article(to)}", n)
     return to
   end
@@ -1818,7 +1866,7 @@ this is class Checker with :
     if name == "next" or name == "previous" do
       spot = my value(n.field("arg"))
       what = my value(n.field("value"))
-      if not is_array(spot) or spot starts_with "Set of ": my fail("{quote}{name} of … in{quote} works on an array or a List, found {article(spot)}", n.field("arg"))
+      if not is_array(spot) or is_set(spot): my fail("{quote}{name} of … in{quote} works on an array or a List, found {article(spot)}", n.field("arg"))
       if my unify(element_of(spot), what) == "": my fail("{article(spot)} cannot contain {article(what)}", n.field("value"))
       return element_of(spot)
     end
@@ -1882,7 +1930,7 @@ this is class Checker with :
       return element_of(t)
     end
     if name == "size" do
-      if not is_array(t) and not is_map(t) and not is_text(t): my fail("{quote}size of{quote} works on an array, a map or a text, found {article(t)}", arg)
+      if not is_array(t) and not is_map(t) and not is_text(t) and t != "Document": my fail("{quote}size of{quote} works on an array, a map or a text, found {article(t)}", arg)
       return "int"
     end
     if name == "first" or name == "last" do
@@ -1925,16 +1973,27 @@ this is class Checker with :
       return t
     end
     if name == "copy" do
+      if t == "Document": my fail("{quote}copy of{quote} a Document is not available yet", arg)
       if my is_class(t): return t
       if not is_array(t) and not is_map(t): my fail("{quote}copy of{quote} works on an array, a map or an object, found {article(t)}", arg)
       return t
     end
     if name == "keys" or name == "values" do
+      if name == "keys" and t == "Document": return "array of text"
       if not is_map(t): my fail("{quote}{name} of{quote} works on a map, found {article(t)}", arg)
       if name == "keys": return "array of {map_key(t)}"
       return "array of {map_value(t)}"
     end
-    if name == "files" or name == "folders" or name == "name" or name == "path": my not_yet("files")
+    if name == "files" or name == "folders" do
+      if t != "Folder": my fail("{quote}{name} of{quote} lists what a Folder contains, found {article(t)}", arg)
+      my needs("files", n, "{quote}{name} of{quote}")
+      if name == "files": return "array of File"
+      return "array of Folder"
+    end
+    if name == "name" or name == "path" do
+      if not is_path(t): my fail("{quote}{name} of{quote} works on a File or a Folder, found {article(t)}", arg)
+      return "text"
+    end
     return my fail("{quote}{name} of{quote} is not available yet", n)
   end
 
@@ -1952,6 +2011,7 @@ this is class Checker with :
       return map_value(t)
     end
     if not is_array(t) and not is_text(t): my fail("{quote}[…]{quote} and {quote}pick{quote} work on an array, a map or a text, found {article(t)}", n.field("collection"))
+    if is_set(t): my fail("a Set has no positions: use {quote}contains{quote}, or go through it with {quote}for_each{quote}", n)
     for_each role in ["from", "to"] do
       part has n.field(role)
       if part.kind != "#null" do
@@ -2078,6 +2138,7 @@ this is class Checker with :
     if s.kind == "object": my fail("{quote}{name}{quote} is a unique object (line {s.line}), it cannot be replaced", n)
     if s.kind == "none" and t == "nothing": my fail("{quote}nothing{quote} alone has no type: declare {quote}{name}{quote} first, like {quote}{name} can be int or nothing{quote}", value_node)
     if s.kind == "none" and t contains "?" do
+      if is_list(t) or is_set(t): my fail("an empty {container_of(t)} needs the type of its items: write {quote}{name} has new {container_of(t)} of int{quote}", value_node)
       if is_map(t): my fail("an empty map needs its type: write {quote}{name} is map of text to int = {{}}{quote}", value_node)
       my fail("an empty array needs its type: write {quote}{name} is array of int = []{quote}", value_node)
     end
@@ -2168,7 +2229,7 @@ this is class Checker with :
     return make_union(members)
   end
 
-  # a declared type: a class or a choice must exist; the types this part does not know yet stop it #
+  # a declared type: the classes, choices and abilities must exist #
   define check_declared with t, n to_do
     inner = ""
     if is_array(t): inner = element_of(t)
@@ -2182,15 +2243,20 @@ this is class Checker with :
       if is_map(t): my check_declared("map of {map_key(t)} to int", n)
       return
     end
-    base = t
-    if is_plain_array(t): base = element_of(t)
-    if is_map(t): base = map_value(t)
     if is_union(t): my not_yet("the type {t}")
-    if base != "" and base[1] >= "A" and base[1] <= "Z" and not my is_object(base) and not my is_choice(base) do
-      if BUILT_IN contains base or base starts_with "List" or base starts_with "Set": my not_yet("the type {t}")
-      my fail("unknown type {quote}{base}{quote}: no class, ability or choice has this name", n)
+    base = t
+    if is_array(t): base = element_of(t)
+    if is_map(t): base = map_value(t)
+    if base == "List" or base == "Set": my fail("a {base} needs the type of its items, like {quote}{base} of int{quote}", n)
+    if base != "" and base[1] >= "A" and base[1] <= "Z" and not my is_object(base) and not my is_choice(base) and not (BUILT_IN contains base): my fail("unknown type {quote}{base}{quote}: no class, ability or choice has this name", n)
+    if base != "" and base[1] >= "a" and base[1] <= "z" and not is_simple(base) and my is_class(base): my fail("{quote}{base}{quote} is a unique object, not a type", n)
+    if is_array(t) and not my item_type(element_of(t)): my fail("an array cannot contain {article(element_of(t))}", n)
+    if (is_list(t) or is_set(t)) and is_collection(element_of(t)): my fail("a {container_of(t)} contains simple values or objects; for arrays of arrays, write {quote}array of {element_of(t)}{quote}", n)
+    if is_map(t) do
+      k = map_key(t)
+      if not is_whole(k) and k != "text" and k != "letter": my fail("the keys of a map are whole numbers, text or letter", n)
+      if not my item_type(map_value(t)): my fail("the values of a map are simple values, choices or objects for now", n)
     end
-    if not my known_type(t): my not_yet("the type {t}")
   end
 
   # ---------- classes ---------- #
@@ -2325,7 +2391,7 @@ this is class Checker with :
 
   define new_object with n, internal gives text to_do
     class_name = n.field("className").value
-    if BUILT_IN contains class_name: my not_yet("new {class_name}")
+    if BUILT_IN contains class_name: return my new_built_in(n)
     info has my find_class(class_name)
     if info.name == "" do
       if my is_choice(class_name): my fail("{quote}{class_name}{quote} is a choice, not a class: write {quote}{class_name}.{my find_choice(class_name).field("values").kids[1].value}{quote}", n)
@@ -2403,6 +2469,115 @@ this is class Checker with :
     return class_name
   end
 
+  # doc.a.b = value: the value becomes a leaf of the document #
+  define document_assign with n to_do
+    target has n.field("target")
+    e has n.field("expression")
+    t = my value(e)
+    if n.field("share").value == "true" and t != "Document": my fail("{quote}has{quote} shares an object; for {article(t)}, write {quote}….{target.field("field").value} = …{quote}", e)
+    ok = ["int", "decimal", "text", "letter", "bool", "Document"] contains t or is_number(t) or is_moment(t) or t == "Duration" or is_path(t) or my is_choice(t)
+    if not ok and is_array(t) and is_simple(element_of(t)): ok = true
+    if not ok: my fail("a document holds numbers, texts, true or false, lists of them, and other documents, not {article(t)}", e)
+  end
+
+  define new_built_in with n gives text to_do
+    name = n.field("className").value
+    args has n.field("args")
+    for_each arg in args.kids do
+      if arg.field("name").kind != "#null" or arg.field("byRef").value == "true": my fail("{quote}new {name}{quote} takes plain values, without names or {quote}&{quote}", arg)
+    end
+    of_type has n.field("ofType")
+    if name == "List" or name == "Set" do
+      if of_type.kind != "#null": my check_declared("array of {of_type.value}", n)
+      item = "?"
+      if of_type.kind != "#null": item = of_type.value
+      for_each arg in args.kids do
+        t = my value(arg.field("value"))
+        merged = t
+        if item != "?": merged = my unify(item, t)
+        if merged == "" or of_type.kind != "#null" and merged != of_type.value: my fail("all the items of a {name} have the same type: found {article(item)} and {article(t)}", n)
+        item = merged
+      end
+      if item != "?" and not my item_type(item): my fail("a {name} contains simple values, choices, dates or objects", n)
+      if is_collection(item): my fail("a {name} contains simple values or objects; for arrays of arrays, write {quote}array of {item}{quote}", n)
+      return "{name} of {wrap(item)}"
+    end
+    if is_path(name) do
+      if of_type.kind != "#null": my fail("{quote}of{quote} is only for List and Set", n)
+      types is array of text = []
+      for_each arg in args.kids: add my value(arg.field("value")) to types
+      example = "docs"
+      if name == "File": example = "notes.txt"
+      if size of types != 1 or not is_text(types[1]): my fail("{quote}new {name}{quote} takes the path of the {lower of name}, like new {name}({quote}{example}{quote})", n)
+      return name
+    end
+    if size of args.kids > 0 and name == "Document": my fail("{quote}new Document{quote} takes no value: add the fields afterwards, like {quote}doc.name = …{quote}", n)
+    if name == "Document": return "Document"
+    if size of args.kids > 0 and of_type.kind != "#null": my fail("{quote}of{quote} is only for List and Set", n)
+    types is array of text = []
+    for_each arg in args.kids: add my value(arg.field("value")) to types
+    shapes is array of text = []
+    for_each t in types do
+      shape = t
+      if is_number(t): shape = "number"
+      if is_text(t): shape = "text"
+      add shape to shapes
+    end
+    written = join shapes with ","
+    ok = false
+    help = ""
+    if name == "Date" do
+      ok = written == "text" or written == "number,number,number"
+      help = "new Date(2026, 11, 29) or new Date({quote}2026-11-29{quote})"
+    end
+    if name == "Time" do
+      ok = written == "text" or written == "number,number" or written == "number,number,number"
+      help = "new Time(14, 30) or new Time({quote}14:30{quote})"
+    end
+    if name == "DateTime" do
+      ok = written == "text" or written == "Date,Time"
+      help = "new DateTime({quote}2026-11-29 14:30{quote}) or new DateTime(a_date, a_time)"
+    end
+    if name == "Duration" do
+      ok = written == "text"
+      help = "new Duration({quote}2h 30m{quote}), or simply 2 hours + 30 minutes"
+    end
+    if not ok: my fail("{quote}new {name}{quote} is written {help}", n)
+    return name
+  end
+
+  # the fields of the built-in values: d.year, t.hour, dt.date, break_time.minutes… ("" if none) #
+  define built_in_field with n, t gives text to_do
+    if t == "Document": return "Document"
+    field_name = n.field("field").value
+    if is_moment(t) do
+      names is array of text = []
+      types is array of text = []
+      if t == "Date" or t == "DateTime" do
+        names = names + ["year", "month", "day", "weekday"]
+        types = types + ["int", "int", "int", "text"]
+      end
+      if t == "Time" or t == "DateTime" do
+        names = names + ["hour", "minute", "second"]
+        types = types + ["int", "int", "decimal"]
+      end
+      if t == "DateTime" do
+        names = names + ["date", "time"]
+        types = types + ["Date", "Time"]
+      end
+      for_each k in 1 to size of names do
+        if names[k] == field_name: return types[k]
+      end
+      my fail("{article(t)} has no field {quote}{field_name}{quote} (fields: {join names with ", "})", n)
+    end
+    if t == "Duration" do
+      units = ["milliseconds", "seconds", "minutes", "hours", "days", "weeks", "months", "years"]
+      if not (units contains field_name): my fail("a Duration has no field {quote}{field_name}{quote} (fields: {join units with ", "})", n)
+      return "decimal"
+    end
+    return ""
+  end
+
   define member_of with n gives text to_do
     receiver has n.field("object")
     t = my value(receiver)
@@ -2422,7 +2597,9 @@ this is class Checker with :
       n.kind = "ChoiceValue"
       return choice_name
     end
-    my value(receiver)
+    object_type = my value(receiver)
+    built_in = my built_in_field(n, object_type)
+    if built_in != "": return built_in
     t = my member_of(n)
     if my is_ability(t): my fail("{t} is an ability: it has functions, not fields (check first, like {quote}if x is Book{quote})", n)
     f has my find_field(t, field_name)
@@ -2857,6 +3034,10 @@ this is class Checker with :
     end
     if kind == "FieldAssign" do
       target has n.field("target")
+      if my value(target.field("object")) == "Document" do
+        my document_assign(n)
+        return
+      end
       object_type = my member_of(target)
       field_name = target.field("field").value
       f has my find_field(object_type, field_name)
@@ -3013,7 +3194,7 @@ this is class Checker with :
     if kind == "Shuffle" do
       target has n.field("target")
       s has my mutable_target(target, "shuffle")
-      if not is_array(s.vtype) or s.vtype starts_with "Set of ": my fail("{quote}shuffle{quote} works on an array or a List, found {article(s.vtype)}", target)
+      if not is_array(s.vtype) or is_set(s.vtype): my fail("{quote}shuffle{quote} works on an array or a List, found {article(s.vtype)}", target)
       return
     end
     if kind == "Wait" do
@@ -3213,15 +3394,22 @@ this is class Checker with :
     for_this = ""
     if is_text(t): for_this = " for now"
     not_for = "{quote}{verb}{quote} does not work on {article(t)}{for_this}"
+    if is_set(t) and ["RemovePick", "Replace", "IndexAssign", "Sort", "Reverse", "Truncate"] contains kind: my fail("a Set has no positions and no order: {quote}{verb}{quote} does not work on it", target)
+    if is_set(t) and kind == "Add" and n.field("at").kind != "#null": my fail("a Set has no positions: write {quote}add x to the_set{quote}", n.field("at"))
     if kind == "Add" do
       if n.field("near").kind != "#null" do
         near_word = "behind"
         if n.field("near").value == "ahead": near_word = "ahead of"
-        if not is_array(t): my fail("{quote}add … {near_word}{quote} works on an array or a List, found {article(t)}", target)
+        if not is_array(t) or is_set(t): my fail("{quote}add … {near_word}{quote} works on an array or a List, found {article(t)}", target)
         v = my value(n.field("value"))
         r = my value(n.field("reference"))
         if my unify(element_of(t), v) != element_of(t): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
         if my unify(element_of(t), r) == "": my fail("{article(t)} cannot contain {article(r)}", n.field("reference"))
+        return
+      end
+      if t == "File" do
+        if is_callable(my value(n.field("value"))): my fail("an action cannot be written in a file", n.field("value"))
+        my needs("files", n, "{quote}add … to{quote} a file")
         return
       end
       v = my value(n.field("value"), allow_empty: true, allow_union: true)
