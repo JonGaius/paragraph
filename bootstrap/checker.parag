@@ -38,6 +38,14 @@ this is class Fn with :
   declared_ready is bool = false
 close_class
 
+# an action written with to_do: its function, and what it copies from around it #
+this is class ActionInfo with :
+  id is int,
+  fn is Fn,
+  capture_names is array of text = [],
+  capture_types is array of text = []
+close_class
+
 this is class Spec with :
   fn_name is text,
   key is text,
@@ -282,8 +290,22 @@ define unify with a, b gives text to_do
   return ""
 end
 
+# an action (to_do) or a function used as a value: action number 1, the function triple, or several of them #
+define is_callable with t gives bool: return t == "action" or t starts_with "action#" or t starts_with "function#"
+define callable_members with t gives array of text: return split t by "|"
+define mix_callables with a, b gives text to_do
+  members is array of text = []
+  for_each m in callable_members(a) + callable_members(b) do
+    if not (members contains m): add m to members
+  end
+  sort members
+  return join members with "|"
+end
+
 # "an int", "a text", "an array of int" #
 define article with t gives text to_do
+  if t starts_with "function#": return "the function {t[10 to size of t]}"
+  if is_callable(t): return "an action"
   if t == "anything": return "anything"
   if t == "address": return "an address"
   if t == "nothing": return "nothing"
@@ -375,6 +397,11 @@ this is class Checker with :
   needed_permissions is array of text = [],
   needed_what is array of text = [],
   needed_nodes is array of Node = [],
+  actions is array of ActionInfo = [],
+  next_action is int = 1,
+  callable_names is array of text = [],
+  callable_kinds is array of text = [],
+  function_values is array of Fn = [],
 
   define create to_do
     nobody has new Spec("", "")
@@ -472,7 +499,7 @@ this is class Checker with :
       end
       return true
     end
-    return is_item(t) or my is_class(t) or my is_choice(t) or t == "Duration"
+    return is_item(t) or my is_class(t) or my is_choice(t) or t == "Duration" or is_callable(t)
   end
 
   # the class and its parents: Student, Person #
@@ -505,6 +532,7 @@ this is class Checker with :
 
   define unify with a, b gives text to_do
     if a == b: return a
+    if is_callable(a) and is_callable(b): return mix_callables(a, b)
     common = my common_object(a, b)
     if common != "": return common
     if a == "nothing" and not is_union(b) and b != "void": return make_union([b, "nothing"])
@@ -674,7 +702,9 @@ this is class Checker with :
     if kind == "Letter": return "letter"
     if kind == "Text" do
       for_each part in n.field("parts").kids do
-        if not (part.kind starts_with "#"): my value(part, allow_union: true)
+        if not (part.kind starts_with "#") do
+          if is_callable(my value(part, allow_union: true)): my fail("an action cannot be written in a text", part)
+        end
       end
       return "text"
     end
@@ -691,6 +721,8 @@ this is class Checker with :
     if kind == "MapLiteral": return my map_literal(n)
     if kind == "Index": return my index(n)
     if kind == "Call": return my call(n)
+    if kind == "Action": return my make_action(n)
+    if kind == "CallValue": return my call_value(n, n.field("callee"))
     if kind == "Library": return my library(n)
     if kind == "New": return my new_object(n, false)
     if kind == "Field": return my field_access(n)
@@ -798,7 +830,10 @@ this is class Checker with :
       who = "{quote}{my scope_name}{quote}"
       if my scope_kind == "action": who = "an action"
       if my scope_kind != "main" and my main_has(name): my fail("{who} only sees its parameters, its own variables and the constants: give {quote}{name}{quote} as a parameter", n)
-      if my find_function(name).name != "": my not_yet("a function as a value")
+      if my find_function(name).name != "" do
+        my function_value(name)
+        return "function#{name}"
+      end
       if name == "it": my fail("{quote}it{quote} only exists inside a {quote}where{quote} condition, where it is the item looked at", n)
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
       candidates = my names()
@@ -999,6 +1034,7 @@ this is class Checker with :
     end
 
     if op == "==" or op == "!=" do
+      if is_callable(left) or is_callable(right): my fail("actions cannot be compared", n)
       if my unify(left, right) != "": return "bool"
       my fail("cannot compare {article(left)} with {article(right)}", n)
     end
@@ -1118,6 +1154,232 @@ this is class Checker with :
       if my find(to.field("name").value).vtype != s.vtype and my common_object(s.vtype, to.vtype) == "": my fail("{quote}{operand.field("name").value}{quote} and {quote}{to.field("name").value}{quote} cannot hold the same object", n)
     end
     return "bool"
+  end
+
+  # every to_do gets its number before the program is checked, in the order of the tree #
+  define prepare_actions with n to_do
+    if n.kind == "Action" and n.value == "" do
+      n.value = "{my next_action}"
+      my next_action = my next_action + 1
+    end
+    for_each k in n.kids: my prepare_actions(k)
+    if n.kind == "Assign" do
+      e has n.field("expression")
+      kind_name = ""
+      if e.kind == "Action": kind_name = "action#{e.value}"
+      if e.kind == "Variable" and my find_function(e.field("name").value).name != "": kind_name = "function#{e.field("name").value}"
+      if kind_name != "" do
+        add n.field("name").value to my callable_names
+        add kind_name to my callable_kinds
+      end
+    end
+  end
+
+  # the names read in a part of the program (to find what an action takes from around it) #
+  define names_read with n, &out to_do
+    if n.kind == "Variable" and not (out contains n.field("name").value): add n.field("name").value to out
+    if n.kind == "My" and not (out contains "#my"): add "#my" to out
+    if n.kind == "Call" and not (out contains n.field("name").value): add n.field("name").value to out
+    target has n.field("target")
+    if target.kind == "" and target.field("name").kind == "#text" and target.field("path").kind == "#null" do
+      if not (out contains target.field("name").value): add target.field("name").value to out
+    end
+    for_each k in n.kids: my names_read(k, &out)
+  end
+
+  # to_do [with a, b] … end: an action value; its body is checked when it is called #
+  define make_action with n gives text to_do
+    if n.value == "" do
+      n.value = "{my next_action}"
+      my next_action = my next_action + 1
+    end
+    id = n.value as int
+    params is array of text = []
+    for_each p in n.field("params").kids: add p.field("name").value to params
+    seen_names is array of text = []
+    my names_read(n.field("body"), &seen_names)
+    for_each w in my assigned_names(n.field("body")) do
+      if not (seen_names contains w): add w to seen_names
+    end
+    capture_names is array of text = []
+    capture_types is array of text = []
+    for_each name in seen_names do
+      if params contains name: skip
+      if name == "#my" do
+        if my self_type != "" do
+          add "#my" to capture_names
+          add my self_type to capture_types
+        end
+        skip
+      end
+      s has new Symbol("", "none", "", 0, 0)
+      for_each x in my symbols do
+        if x.name == name: s has x
+      end
+      if s.kind == "none" or s.global or name starts_with "#": skip
+      if not (my assigned contains name) and s.kind != "captured": skip
+      read_node has new Node("Variable", line: n.line, column: n.column, placed: true)
+      read_node.set_text("name", name)
+      add name to capture_names
+      add my value(read_node, allow_empty: true, allow_union: true) to capture_types
+    end
+    f has new Fn("to_do", n, used: true, owner: "#action{id}")
+    info has new ActionInfo(id, f)
+    info.capture_names = capture_names
+    info.capture_types = capture_types
+    add info to my actions
+    return "action#{id}"
+  end
+
+  define find_action with id gives ActionInfo to_do
+    for_each a in my actions do
+      if a.id == id: return a
+    end
+    return my not_yet_action()
+  end
+
+  define not_yet_action gives ActionInfo: oops "NOT YET: an action not made yet"
+
+  # a function used as a value: checked like an action that takes nothing from around it #
+  define function_value with name gives Fn to_do
+    my find_function(name).used = true
+    for_each f in my function_values do
+      if f.name == name: return f
+    end
+    f has new Fn(name, my find_function(name).node, used: true, owner: "#value")
+    add f to my function_values
+    return f
+  end
+
+  # f(3), do_it f: a call through a value that is an action or a function #
+  define call_value with n, callee gives text to_do
+    t = my value(callee)
+    callee_name = ""
+    if callee.field("name").kind == "#text": callee_name = callee.field("name").value
+    if not is_callable(t) do
+      shown = callee_name
+      if shown == "": shown = "this"
+      my fail("{quote}{shown}{quote} is {article(t)}, not an action or a function", callee)
+    end
+    entries is array of Fn = []
+    for_each m in callable_members(t) do
+      if m starts_with "action#" do
+        add my find_action(m[8 to size of m] as int).fn to entries
+      else do
+        add my function_value(m[10 to size of m]) to entries
+      end
+    end
+    first_fn has entries[1]
+    count = size of first_fn.node.field("params").kids
+    for_each e in entries do
+      e.used = true
+      other = size of e.node.field("params").kids
+      if other != count do
+        shown = callee_name
+        if shown == "": shown = "these actions"
+        my fail("{quote}{shown}{quote} can hold actions that take {count} and {other} values: they must take the same number", n)
+      end
+    end
+    shown_name = callee_name
+    if shown_name == "": shown_name = n.field("name").value
+    shown_node has new Node("Call", line: n.line, column: n.column, placed: true)
+    shown_node.set_text("name", shown_name)
+    shown_node.attach("args", n.field("args"))
+    args = my resolve_arguments(first_fn, shown_node)
+    types is array of text = []
+    refs is array of bool = []
+    k = 0
+    for_each arg in args do
+      k = k + 1
+      param has first_fn.node.field("params").kids[k]
+      param_ref = param.field("byRef").value == "true"
+      arg_ref = arg.field("byRef").value == "true"
+      param_name = param.field("name").value
+      if param_ref != arg_ref do
+        if param_ref: my fail("the parameter {quote}{param_name}{quote} is written {quote}&{param_name}{quote}: give a variable with {quote}&{quote}", arg)
+        my fail("{quote}{shown_name}{quote} does not change {quote}{param_name}{quote}: remove the {quote}&{quote}", arg)
+      end
+      given has arg.field("value")
+      if arg_ref do
+        my expression(given)
+      else do
+        my value(given, allow_union: true)
+      end
+      add given.vtype to types
+      add arg_ref to refs
+    end
+    results is array of text = []
+    started = false
+    holder = callee_name
+    if holder == "": holder = "this value"
+    for_each e in entries do
+      sp has my specialize(e, types, refs, n)
+      r = sp.return_types
+      if sp.checking: r = sp.assumed
+      if not started do
+        results = r
+        started = true
+      else do
+        if size of r != size of results: my fail("the actions held by {quote}{holder}{quote} do not give the same number of values", n)
+        merged is array of text = []
+        if size of r > 0 do
+          for_each j in 1 to size of r do
+            u = my unify(results[j], r[j])
+            if u == "": my fail("the actions held by {quote}{holder}{quote} give {article(results[j])} and {article(r[j])}", n)
+            add u to merged
+          end
+        end
+        results = merged
+      end
+    end
+    if size of results == 0: return "void"
+    if size of results == 1: return results[1]
+    n.vtypes = results
+    return "tuple"
+  end
+
+  # "by rule": a rule (an action or a function) gives the key of each item ("" if "by" names a field) #
+  define by_rule with n, by, item_type, collection gives text to_do
+    by_name = ""
+    if by.field("name").kind == "#text": by_name = by.field("name").value
+    if by_name != "" and my is_class(item_type) and my find_field(item_type, by_name).name != "": return ""
+    named = by_name != "" and (my find_function(by_name).name != "" or my find(by_name).kind != "none" and is_callable(my find(by_name).vtype))
+    if by.field("rule").kind == "#null" and not named: return ""
+    item = "#item{n.line}_{n.column}"
+    callee has by.field("rule")
+    if callee.kind == "#null" do
+      callee has new Node("Variable", line: by.line, column: by.column, placed: true)
+      callee.set_text("name", by_name)
+    end
+    keys has new Node("Each", line: by.line, column: by.column, placed: true)
+    keys.set_text("name", item)
+    keys.set_int("nameLine", by.line)
+    keys.set_int("nameColumn", by.column)
+    keys.attach("collection", collection)
+    rule_call has new Node("CallValue", line: by.line, column: by.column, placed: true)
+    rule_call.attach("callee", callee)
+    rule_name = by_name
+    if rule_name == "": rule_name = "the rule"
+    rule_call.set_text("name", rule_name)
+    item_read has new Node("Variable", line: by.line, column: by.column, placed: true)
+    item_read.set_text("name", item)
+    arg has new Node("", line: by.line, column: by.column, placed: true)
+    arg.set_null("name")
+    arg.set_flag("byRef", false)
+    arg.attach("value", item_read)
+    rule_call.set_list("args", [arg])
+    keys.attach("body", rule_call)
+    key = element_of(my value(keys))
+    if not is_number(key) and not is_text(key): my fail("a rule for {quote}by{quote} gives a number or a text for each item, not {article(key)}", by)
+    return key
+  end
+
+  define by_field with item_type, by to_do
+    if not my is_class(item_type): my fail("{quote}by{quote} sorts objects by one of their fields, but the items are {article(item_type)}s", by)
+    by_name = by.field("name").value
+    f has my find_field(item_type, by_name)
+    if f.name == "": my fail("{article(item_type)} has no field {quote}{by_name}{quote} (fields: {my field_names(item_type)})", by)
+    if not is_number(f.vtype) and not is_text(f.vtype): my fail("objects are sorted by a number or a text, but {quote}{by_name}{quote} is {article(f.vtype)}", by)
   end
 
   define conversion with n gives text to_do
@@ -1388,7 +1650,6 @@ this is class Checker with :
   # size of tab, first 3 of tab, all of tab where it > 2, position of x in tab… #
   define library with n gives text to_do
     name = n.field("name").value
-    if n.field("by").kind != "#null": my not_yet("by")
     if name == "next" or name == "previous" do
       spot = my value(n.field("arg"))
       what = my value(n.field("value"))
@@ -1469,6 +1730,11 @@ this is class Checker with :
     end
     if name == "top" or name == "bottom" do
       item = my need_array(name, t, arg)
+      if n.field("by").kind != "#null" do
+        if my by_rule(n, n.field("by"), item, arg) == "": my by_field(item, n.field("by"))
+        if counted: return t
+        return item
+      end
       if not is_number(item) and not is_text(item): my fail("{quote}{name} of{quote} compares numbers or texts, found {article(t)}", arg)
       if counted: return t
       return item
@@ -1481,6 +1747,10 @@ this is class Checker with :
     end
     if name == "sorted" do
       item = my need_array(name, t, arg)
+      if n.field("by").kind != "#null" do
+        if my by_rule(n, n.field("by"), item, arg) == "": my by_field(item, n.field("by"))
+        return t
+      end
       if item == "bool": my fail("true and false cannot be sorted", arg)
       if is_collection(item): my fail("arrays of arrays cannot be sorted: there is no natural order between two arrays", arg)
       return t
@@ -1546,7 +1816,7 @@ this is class Checker with :
         return
       end
       if is_union(t): my fail("{quote}{name}{quote} can be {article(target)}: it cannot receive a value that can be {article(t)}", n)
-      if t == "void": my fail("{quote}{name}{quote} cannot receive {article(t)}", n)
+      if t == "void" or is_callable(t): my fail("{quote}{name}{quote} cannot receive {article(t)}", n)
       if target == "anything": return
       if my member_for(target, t) == "": my fail("{quote}{name}{quote} can be {article(target)}, not {article(t)}", n)
       return
@@ -1585,6 +1855,12 @@ this is class Checker with :
       return
     end
     if target == t: return
+    if is_callable(target) and is_callable(t) do
+      for_each m in callable_members(t) do
+        if not (callable_members(target) contains m): my fail("{quote}{name}{quote} holds other actions (line {s.line}): it cannot receive this one here", n)
+      end
+      return
+    end
     if my is_class(target) and my is_class(t) and my subtype(t, target): return
     if target == "decimal" and t == "int": return
     if target == "text" and t == "letter": return
@@ -1624,10 +1900,24 @@ this is class Checker with :
     end
     if s.kind == "none" do
       if my scope_kind != "main" and my main_has(name): my fail("a function cannot change the variables of the program: give {quote}{name}{quote} with {quote}&{quote} (like {quote}&{name}{quote}) to change it", n)
-      my define_name(name, "variable", t, n.line, n.column, true)
+      kinds = t
+      if is_callable(t) do
+        found is array of text = []
+        if size of my callable_names > 0 do
+          for_each k in 1 to size of my callable_names do
+            if my callable_names[k] == name and not (found contains my callable_kinds[k]): add my callable_kinds[k] to found
+          end
+        end
+        if size of found > 1 do
+          sort found
+          kinds = join found with "|"
+        end
+      end
+      my define_name(name, "variable", kinds, n.line, n.column, true)
     else do
       if s.kind == "constant": my fail("{quote}{name}{quote} is a constant ({quote}always{quote}, line {s.line}), it cannot change", n)
       if s.kind == "counter": my fail("{quote}{name}{quote} is the counter of a {quote}for_each{quote} (line {s.line}), it cannot be changed", n)
+      if s.kind == "captured": my fail("{quote}{name}{quote} comes from outside the action: it was copied when the action was made, it can be read but not changed", n)
       my check_fits(name, s, t, value_node)
     end
     my assign_name(name)
@@ -2109,6 +2399,8 @@ this is class Checker with :
     if kind == "Show" do
       e has n.field("expression")
       t = my value(e, allow_union: true)
+      if t starts_with "function#": my fail("{quote}{t[10 to size of t]}{quote} is a function: write {quote}{t[10 to size of t]}(…){quote} to use it", e)
+      if is_callable(t): my fail("an action cannot be shown: run it with {quote}do_it{quote}", e)
       my check_question(n.field("question").value == "true", t, e)
       if n.field("table").value == "true" and not (is_array(t) and my item_type(element_of(t))) do
         my fail("{quote}as table{quote} shows an array (or a List) as a table, found {article(t)}", e)
@@ -2310,6 +2602,19 @@ this is class Checker with :
     end
     if kind == "ChoiceDef" do
       if my scope_kind != "main": my fail("a choice is defined at the top level of the program", n)
+      return
+    end
+    if kind == "DoIt" do
+      e has n.field("expression")
+      t = my value(e)
+      if not is_callable(t): my fail("{quote}do_it{quote} needs an action made with {quote}to_do{quote}, found {article(t)}", e)
+      shown = "the action"
+      if e.kind == "Variable": shown = e.field("name").value
+      fake has new Node("Call", line: n.line, column: n.column, placed: true)
+      fake.set_text("name", shown)
+      no_args is array of Node = []
+      fake.set_list("args", no_args)
+      my call_value(fake, e)
       return
     end
     if kind == "Unsafe" do
@@ -2585,6 +2890,7 @@ this is class Checker with :
     end
     if s.kind == "constant": my fail("{quote}{name}{quote} is a constant ({quote}always{quote}, line {s.line}), {quote}{verb}{quote} cannot change it", target)
     if s.kind == "counter" or s.kind == "it": my fail("{quote}{name}{quote} cannot be changed here", target)
+    if s.kind == "captured" and not my is_shared(s.vtype): my fail("{quote}{name}{quote} comes from outside the action: it was copied when the action was made, it can be read but not changed", target)
     if not s.global and not (my assigned contains name): my fail("{quote}{name}{quote} has no value yet (declared at line {s.line})", target)
     return s
   end
@@ -2713,8 +3019,17 @@ this is class Checker with :
     end
     if kind == "Sort" do
       if not is_array(t): my fail(not_for, target)
-      if n.field("by").kind != "#null": my not_yet("sort by")
       item = element_of(t)
+      if n.field("by").kind != "#null" do
+        collection has target.field("path")
+        if collection.kind == "#null" do
+          collection has new Node("Variable", line: target.line, column: target.column, placed: true)
+          collection.set_text("name", name)
+        end
+        my by_rule(n, n.field("by"), item, collection)
+        return
+      end
+      if my is_class(item): my fail("objects are sorted by one of their fields: write {quote}sort {name} by …{quote}", target)
       if item == "bool": my fail("true and false cannot be sorted", target)
       if is_collection(item): my fail("arrays of arrays cannot be sorted: there is no natural order between two arrays", target)
       return
@@ -2859,6 +3174,11 @@ this is class Checker with :
   define call with n gives text to_do
     name = n.field("name").value
     f has my find_function(name)
+    if f.name == "" and my find(name).kind != "none" and is_callable(my find(name).vtype) do
+      callee has new Node("Variable", line: n.line, column: n.column, placed: true)
+      callee.set_text("name", name)
+      return my call_value(n, callee)
+    end
     if f.name == "" do
       if my find(name).kind != "none": my fail("{quote}{name}{quote} is a variable, not a function", n)
       candidates is array of text = []
@@ -2976,6 +3296,7 @@ this is class Checker with :
     key = join keys with ","
     if self_type != "": key = "{self_type}|{key}"
     identity = "{f.owner}.{f.name}"
+    if f.owner starts_with "#": identity = f.owner + "." + f.name
     for_each sp in my specs do
       if sp.fn_name == identity and sp.key == key do
         if sp.checking do
@@ -3015,6 +3336,19 @@ this is class Checker with :
       my spec has sp
       my self_type = self_type
       try_it do
+        if f.owner starts_with "#action" do
+          info has my find_action(f.owner[8 to size of f.owner] as int)
+          if size of info.capture_names > 0 do
+            for_each k in 1 to size of info.capture_names do
+              if info.capture_names[k] == "#my" do
+                my self_type = info.capture_types[k]
+              else do
+                my define_name(info.capture_names[k], "captured", info.capture_types[k], f.node.line, f.node.column, false)
+                my assign_name(info.capture_names[k])
+              end
+            end
+          end
+        end
         if size of params.kids > 0 do
           for_each k in 1 to size of params.kids do
             param has params.kids[k]
@@ -3283,6 +3617,7 @@ this is class Checker with :
       if n.kind == "Use": my not_yet(n.kind)
     end
     my find_locks(root)
+    my prepare_actions(root)
     my collect_types(body)
     for_each n in body.kids do
       if n.kind == "Define": my collect_function(n)
@@ -3361,6 +3696,8 @@ this is class Checker with :
 
   define collect_node_types with n, &out to_do
     if n.vtype != "" and n.placed: add "{n.line}:{n.column} {n.kind} {n.vtype}" to out
+    # the body of an action is checked on a copy by the compiler: its types are not kept #
+    if n.kind == "Action": return
     for_each k in n.kids: my collect_node_types(k, &out)
   end
 close_class
