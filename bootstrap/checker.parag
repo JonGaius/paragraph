@@ -1,0 +1,802 @@
+#
+  The checker of Paragraph, written in Paragraph: the third step of the bootstrap (v1.5), first part.
+  It does what src/checker.js does, for a first set of the language: values, variables, constants,
+  declarations, calculations, texts, conditions, loops, arrays and maps. Anything else stops with
+  "NOT YET: …" (the test then skips the program).
+
+  Each expression it checks keeps its type in node.vtype; the errors are written "line:column: message",
+  up to 10 at once, as the compiler does.
+#
+
+use parse from "parser.parag"
+
+WHOLE is always ["tinyint", "smallint", "int", "bigint", "unsigned tinyint", "unsigned smallint", "unsigned int", "unsigned bigint"]
+COLORS is always ["red", "green", "yellow", "blue", "magenta", "cyan", "white", "gray"]
+
+this is class Symbol with :
+  name is text,
+  kind is text,
+  vtype is text,
+  line is int,
+  column is int,
+  inferred is bool = false,
+  global is bool = false,
+  percent is bool = false
+close_class
+
+# ---------- types, written as texts: "int", "array of text", "map of text to int" ---------- #
+
+define is_whole with t gives bool: return WHOLE contains t
+define is_number with t gives bool: return is_whole(t) or t == "float" or t == "decimal" or t == "exact"
+define is_text with t gives bool: return t == "text" or t == "letter"
+define is_simple with t gives bool: return is_number(t) or t == "bool" or t == "text" or t == "letter"
+define is_array with t gives bool: return t starts_with "array of " or t starts_with "List of " or t starts_with "Set of "
+define is_plain_array with t gives bool: return t starts_with "array of "
+define is_map with t gives bool: return t starts_with "map of "
+define is_collection with t gives bool: return is_plain_array(t) or is_map(t)
+define is_item with t gives bool: return is_simple(t) or is_plain_array(t) or is_map(t)
+
+# "array of int" → "array"; the item of "array of int" → "int" #
+define container_of with t gives text: return t[1 to position of " of " in t - 1]
+define element_of with t gives text to_do
+  start = position of " of " in t
+  return unwrap(t[start + 4 to size of t])
+end
+define unwrap with t gives text to_do
+  if t starts_with "(" and t ends_with ")": return t[2 to size of t - 1]
+  return t
+end
+define map_key with t gives text to_do
+  rest = t[8 to size of t]
+  return rest[1 to position of " to " in rest - 1]
+end
+define map_value with t gives text to_do
+  rest = t[8 to size of t]
+  return unwrap(rest[position of " to " in rest + 4 to size of rest])
+end
+
+# the type of a calculation between two numbers #
+define number_result with a, b gives text to_do
+  if a == "decimal" or b == "decimal": return "decimal"
+  return "int"
+end
+
+# the common type of two values that go in the same place, or "" #
+define unify with a, b gives text to_do
+  if a == b: return a
+  if is_number(a) and is_number(b): return number_result(a, b)
+  if is_text(a) and is_text(b): return "text"
+  if is_array(a) and is_array(b) do
+    if container_of(a) != container_of(b): return ""
+    if element_of(a) == "?": return b
+    if element_of(b) == "?": return a
+    item = unify(element_of(a), element_of(b))
+    if item == "": return ""
+    return "{container_of(a)} of {item}"
+  end
+  if is_map(a) and is_map(b) do
+    if a == "map of ? to ?": return b
+    if b == "map of ? to ?": return a
+  end
+  return ""
+end
+
+# "an int", "a text", "an array of int" #
+define article with t gives text to_do
+  if t == "int": return "an int"
+  if is_plain_array(t): return "an {t}"
+  c = t[1]
+  if "AEIOUaeiou" contains c: return "an {t}"
+  return "a {t}"
+end
+
+# ---------- names that are close: "did you mean …?" ---------- #
+
+define distance with a, b gives int to_do
+  row is array of int = []
+  for_each j in 0 to size of b: add j to row
+  for_each i in 1 to size of a do
+    before = row[1]
+    row[1] = i
+    for_each j in 1 to size of b do
+      saved = row[j + 1]
+      cost = 1
+      if a[i] == b[j]: cost = 0
+      best = row[j + 1] + 1
+      if row[j] + 1 < best: best = row[j] + 1
+      if before + cost < best: best = before + cost
+      row[j + 1] = best
+      before = saved
+    end
+  end
+  return row[size of b + 1]
+end
+
+define did_you_mean with name, candidates gives text to_do
+  best = ""
+  best_distance = 1000000
+  for_each c in candidates do
+    if c starts_with "#" or c == name: skip
+    d = distance(lower of name, lower of c)
+    if d < best_distance do
+      best = c
+      best_distance = d
+    end
+  end
+  if size of name < 3: return ""
+  limit = rounded of (size of name / 3)
+  if limit < 1: limit = 1
+  if best != "" and best_distance <= limit: return " (did you mean {quote}{best}{quote}?)"
+  return ""
+end
+
+
+this is class Checker with :
+  symbols is array of Symbol = [],
+  globals is array of Symbol = [],
+  assigned is array of text = [],
+  only_inside is map of text to text = {},
+  loop_depth is int = 0,
+  block_depth is int = 0,
+  hidden_count is int = 0,
+  warnings is array of text = [],
+  errors is array of text = [],
+  poisoned is array of text = [],
+
+  # ---------- errors ---------- #
+
+  define fail with message, n gives text: oops "{n.line}:{n.column}: {message}"
+  define fail_at with message, line, column gives text: oops "{line}:{column}: {message}"
+  define not_yet with what gives text: oops "NOT YET: {what}"
+
+  # ---------- names ---------- #
+
+  define find with name gives Symbol to_do
+    for_each s in my symbols do
+      if s.name == name: return s
+    end
+    for_each s in my globals do
+      if s.name == name: return s
+    end
+    none has new Symbol("", "none", "", 0, 0)
+    return none
+  end
+
+  define names gives array of text to_do
+    out is array of text = []
+    for_each s in my symbols: add s.name to out
+    return out
+  end
+
+  define define_name with name, kind, vtype, line, column, inferred gives Symbol to_do
+    existing has my find(name)
+    if existing.kind != "none" do
+      how = "declared"
+      if existing.inferred: how = "a variable"
+      if existing.kind == "parameter": how = "a parameter"
+      if existing.kind == "constant": how = "a constant"
+      my fail_at("{quote}{name}{quote} already exists ({how}, line {existing.line}), it cannot be declared again", line, column)
+    end
+    s has new Symbol(name, kind, vtype, line, column, inferred: inferred)
+    if kind == "constant" do
+      s.global = true
+      add s to my globals
+    else do
+      add s to my symbols
+    end
+    return s
+  end
+
+  # the variables created since "known" are forgotten, except those in "keep" (they live in their block) #
+  define forget_created with known, keep to_do
+    for_each s in my symbols do
+      if known contains s.name or s.name starts_with "#" or keep contains s.name: skip
+      s.name = "#hidden{my hidden_count}"
+      s.kind = "hidden"
+      my hidden_count = my hidden_count + 1
+    end
+  end
+
+  define release_counter with name to_do
+    for_each s in my symbols do
+      if s.name == name and s.kind == "counter" do
+        s.name = "#hidden{my hidden_count}"
+        s.kind = "hidden"
+        my hidden_count = my hidden_count + 1
+      end
+    end
+    remove all name from my assigned
+  end
+
+  define assign_name with name to_do
+    if not (my assigned contains name): add name to my assigned
+  end
+
+  # ---------- values ---------- #
+
+  define value with n, allow_empty = false gives text to_do
+    t = my expression(n)
+    if not allow_empty and t contains "?" do
+      if is_map(t): my fail("an empty map needs its type: declare it first, like {quote}x is map of text to int = {{}}{quote}", n)
+      my fail("an empty array needs its type: declare it first, like {quote}x is array of int = []{quote}", n)
+    end
+    return t
+  end
+
+  define expression with n gives text to_do
+    t = my expression_type(n)
+    n.vtype = t
+    return t
+  end
+
+  define expression_type with n gives text to_do
+    kind = n.kind
+    if kind == "Number" do
+      if n.field("isDecimal").value == "true": return "decimal"
+      raw = n.field("raw").value
+      if size of raw > 10 or size of raw == 10 and raw > "2147483647": my not_yet("bigint")
+      return "int"
+    end
+    if kind == "Percent": return "decimal"
+    if kind == "Boolean": return "bool"
+    if kind == "Letter": return "letter"
+    if kind == "Text" do
+      for_each part in n.field("parts").kids do
+        if not (part.kind starts_with "#"): my value(part)
+      end
+      return "text"
+    end
+    if kind == "Factorial" do
+      operand has n.field("operand")
+      t = my value(operand)
+      if not is_whole(t): my fail("the factorial {quote}!{quote} needs a whole number, found {article(t)}", operand)
+      return "int"
+    end
+    if kind == "Variable": return my variable(n)
+    if kind == "Unary": return my unary(n)
+    if kind == "Binary": return my binary(n)
+    if kind == "ArrayLiteral": return my array_literal(n)
+    if kind == "MapLiteral": return my map_literal(n)
+    if kind == "Index": return my index(n)
+    return my not_yet(kind)
+  end
+
+  define variable with n gives text to_do
+    name = n.field("name").value
+    s has my find(name)
+    if s.kind == "none" do
+      if name == "it": my fail("{quote}it{quote} only exists inside a {quote}where{quote} condition, where it is the item looked at", n)
+      if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
+      candidates = my names()
+      for_each g in my globals: add g.name to candidates
+      my fail("unknown variable {quote}{name}{quote}{did_you_mean(name, candidates)}", n)
+    end
+    if not s.global and not (my assigned contains name) do
+      if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
+      my fail("{quote}{name}{quote} has no value yet (declared at line {s.line})", n)
+    end
+    return s.vtype
+  end
+
+  define unary with n gives text to_do
+    operator = n.field("operator").value
+    if operator == "@": my not_yet("@")
+    t = my value(n.field("operand"))
+    if operator == "-" and not is_number(t): my fail("{quote}-{quote} needs a number, found {article(t)}", n)
+    if operator == "not" and t != "bool": my fail("{quote}not{quote} needs true or false, found {article(t)}", n)
+    if operator == "empty" do
+      if not is_array(t) and not is_map(t) and not is_text(t): my fail("{quote}is empty{quote} works on an array, a map or a text, found {article(t)}", n)
+      return "bool"
+    end
+    return t
+  end
+
+  # a percentage: 20%, or a constant made of one #
+  define is_percent with n gives bool to_do
+    if n.kind == "Percent": return true
+    if n.kind != "Variable": return false
+    return my find(n.field("name").value).percent
+  end
+
+  define binary with n gives text to_do
+    op = n.field("operator").value
+    left_node has n.field("left")
+    right_node has n.field("right")
+    if op == "starts_with" or op == "ends_with" or op == "matches" do
+      a = my value(left_node)
+      b = my value(right_node)
+      if not is_text(a) do
+        my fail("{quote}{op}{quote} works on texts, found {article(a)}", left_node)
+      end
+      if not is_text(b): my fail("{quote}{op}{quote} works on texts, found {article(b)}", right_node)
+      return "bool"
+    end
+    if op == "and" or op == "or" do
+      l = my value(left_node)
+      r = my value(right_node)
+      if l != "bool" or r != "bool" do
+        wrong = r
+        if l != "bool": wrong = l
+        my fail("{quote}{op}{quote} needs true or false on both sides, found {article(wrong)}", n)
+      end
+      return "bool"
+    end
+    if left_node.kind == "Nothing" or right_node.kind == "Nothing": my not_yet("nothing")
+    left = my value(left_node)
+    right = my value(right_node)
+
+    # price - 10% #
+    if my is_percent(right_node) and (op == "+" or op == "-") do
+      if not is_number(left): my fail("{quote}{op} …%{quote} needs a number on the left, found {article(left)}", left_node)
+      if is_whole(left): return "decimal"
+      return left
+    end
+
+    if op == "contains" do
+      if is_array(left) do
+        if unify(element_of(left), right) == "": my fail("{article(left)} cannot contain {article(right)}", n)
+      but if is_map(left) do
+        if unify(map_key(left), right) == "": my fail("the keys of {article(left)} are not {article(right)}s", n)
+      but if is_text(left) do
+        if not is_text(right): my fail("a text contains a text or a letter, not {article(right)}", n)
+      else do
+        my fail("{quote}contains{quote} works on an array, a map or a text, found {article(left)}", n)
+      end
+      return "bool"
+    end
+    if is_collection(left) or is_collection(right) do
+      common = unify(left, right)
+      if (op == "==" or op == "!=") and is_array(left) and common != "": return "bool"
+      if op == "+" and is_array(left) and common != "": return common
+      shown = right
+      if is_collection(left): shown = left
+      my fail("{quote}{op}{quote} cannot be used with {article(shown)}", n)
+    end
+
+    if op == "==" or op == "!=" do
+      if unify(left, right) != "": return "bool"
+      my fail("cannot compare {article(left)} with {article(right)}", n)
+    end
+    if op == "+" do
+      if is_text(left) and is_text(right): return "text"
+      if is_text(left): my fail("{quote}+{quote} cannot join a text and {article(right)}: write the value inside the text, like {quote}Total: {{x}}{quote}", n)
+      if is_text(right): my fail("{quote}+{quote} cannot join a text and {article(left)}: write the value inside the text, like {quote}Total: {{x}}{quote}", n)
+    end
+    if op == "<" or op == ">" or op == "<=" or op == ">=" or op == "~" do
+      if op != "~" and is_text(left) and is_text(right): return "bool"
+      if not is_number(left): my fail("{quote}{op}{quote} compares numbers, found {article(left)}", n)
+      if not is_number(right): my fail("{quote}{op}{quote} compares numbers, found {article(right)}", n)
+      return "bool"
+    end
+
+    # + - * / mod ^ between numbers #
+    if not is_number(left): my fail("{quote}{op}{quote} needs numbers, found {article(left)}", n)
+    if not is_number(right): my fail("{quote}{op}{quote} needs numbers, found {article(right)}", n)
+    if op == "/": return "decimal"
+    if op == "^" do
+      if is_whole(left) and right_node.kind == "Number" and right_node.vtype == "int": return number_result(left, "int")
+      return "decimal"
+    end
+    return number_result(left, right)
+  end
+
+  define array_literal with n gives text to_do
+    item = "?"
+    for_each element in n.field("items").kids do
+      t = my value(element, allow_empty: true)
+      if not is_item(t): my fail("an array cannot contain {article(t)}", element)
+      merged = t
+      if item != "?": merged = unify(item, t)
+      if merged == "": my fail("all the items of an array have the same type: found {article(item)} and {article(t)}", element)
+      item = merged
+    end
+    return "array of {item}"
+  end
+
+  define map_literal with n gives text to_do
+    key = "?"
+    val = "?"
+    for_each entry in n.field("entries").kids do
+      k = my value(entry.field("key"))
+      v = my value(entry.field("value"), allow_empty: true)
+      if not is_whole(k) and k != "text" and k != "letter": my fail("the keys of a map are whole numbers, text or letter, found {article(k)}", entry.field("key"))
+      if not is_item(v): my fail("the values of a map are simple values, choices or objects for now", entry.field("value"))
+      mk = k
+      if key != "?": mk = unify(key, k)
+      mv = v
+      if val != "?": mv = unify(val, v)
+      if mk == "": my fail("all the keys of a map have the same type: found {article(key)} and {article(k)}", entry.field("key"))
+      if mv == "": my fail("all the values of a map have the same type: found {article(val)} and {article(v)}", entry.field("value"))
+      key = mk
+      val = mv
+    end
+    return "map of {key} to {val}"
+  end
+
+  define index with n gives text to_do
+    t = my value(n.field("collection"))
+    if is_map(t) do
+      if n.field("to").kind != "#null": my fail("a map is read one key at a time: write ages[{quote}Ana{quote}]", n.field("to"))
+      k = my value(n.field("from"))
+      if unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("from"))
+      return map_value(t)
+    end
+    if not is_array(t) and not is_text(t): my fail("{quote}[…]{quote} and {quote}pick{quote} work on an array, a map or a text, found {article(t)}", n.field("collection"))
+    for_each role in ["from", "to"] do
+      part has n.field(role)
+      if part.kind != "#null" do
+        p = my value(part)
+        if not is_whole(p): my fail("a position must be a whole number, found {article(p)}", part)
+      end
+    end
+    ranged = n.field("to").kind != "#null"
+    if is_text(t) do
+      if ranged: return "text"
+      return "letter"
+    end
+    if ranged: return t
+    return element_of(t)
+  end
+
+  # ---------- storing ---------- #
+
+  # can a value of type t go into the symbol s? #
+  define check_fits with name, s, t, n to_do
+    target = s.vtype
+    origin = ""
+    if s.inferred: origin = " (from its first value, line {s.line})"
+    if is_number(target) and is_number(t) do
+      if is_whole(target) and not is_whole(t): my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
+      return
+    end
+    if target == t: return
+    if target == "decimal" and t == "int": return
+    if target == "text" and t == "letter": return
+    if n.kind == "ArrayLiteral" and is_array(target) do
+      fits = true
+      for_each item in n.field("items").kids do
+        if unify(element_of(target), item.vtype) != element_of(target): fits = false
+      end
+      if fits: return
+    end
+    if n.kind == "MapLiteral" and is_map(target) do
+      fits = true
+      for_each entry in n.field("entries").kids do
+        if unify(map_key(target), entry.field("key").vtype) != map_key(target): fits = false
+        if unify(map_value(target), entry.field("value").vtype) != map_value(target): fits = false
+      end
+      if fits: return
+    end
+    if (is_array(target) or is_map(target)) and unify(target, t) == target: return
+    my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
+  end
+
+  define check_question with question, t, n to_do
+    if question and t != "bool": my fail("{quote}?{quote} asks a question: it must follow a comparison (true or false), not {article(t)}", n)
+  end
+
+  define assign with name, t, n, value_node to_do
+    s has my find(name)
+    if s.kind == "none" and t contains "?" do
+      if is_map(t): my fail("an empty map needs its type: write {quote}{name} is map of text to int = {{}}{quote}", value_node)
+      my fail("an empty array needs its type: write {quote}{name} is array of int = []{quote}", value_node)
+    end
+    if s.kind == "none" do
+      my define_name(name, "variable", t, n.line, n.column, true)
+    else do
+      if s.kind == "constant": my fail("{quote}{name}{quote} is a constant ({quote}always{quote}, line {s.line}), it cannot change", n)
+      if s.kind == "counter": my fail("{quote}{name}{quote} is the counter of a {quote}for_each{quote} (line {s.line}), it cannot be changed", n)
+      my check_fits(name, s, t, value_node)
+    end
+    my assign_name(name)
+  end
+
+  # a declared type this first part knows: int, decimal, bool, text, letter, arrays and maps of them #
+  define known_type with t gives bool to_do
+    if t == "int" or t == "decimal" or t == "bool" or t == "text" or t == "letter": return true
+    if is_plain_array(t): return my known_type(element_of(t))
+    if is_map(t) do
+      k = map_key(t)
+      return (k == "int" or k == "text" or k == "letter") and my known_type(map_value(t))
+    end
+    return false
+  end
+
+  # ---------- blocks ---------- #
+
+  # the end of a block: what got a value only inside it is remembered, and its new variables forgotten #
+  define end_loop with place, known, before to_do
+    for_each name in my assigned do
+      if not (before contains name) and not (my only_inside contains name): put place in my only_inside at name
+    end
+    my assigned = before
+    my forget_created(known, my assigned)
+  end
+
+  define run with body to_do
+    for_each s in body.kids: my statement(s)
+  end
+
+  define loop_body with place, body, counter to_do
+    known = my names()
+    before = my assigned
+    my loop_depth = my loop_depth + 1
+    my block_depth = my block_depth + 1
+    if counter != "": my assign_name(counter)
+    my run(body)
+    my block_depth = my block_depth - 1
+    my loop_depth = my loop_depth - 1
+    my end_loop(place, known, before)
+  end
+
+  # several cases (if … but if … else): what gets a value in every case surely has one after #
+  define branches with bodies, last_body, place to_do
+    my block_depth = my block_depth + 1
+    known = my names()
+    before = my assigned
+    outcomes is array of array of text = []
+    for_each body in bodies do
+      my assigned = before
+      my run(body)
+      add my assigned to outcomes
+    end
+    my assigned = before
+    if last_body.kind != "#null": my run(last_body)
+    add my assigned to outcomes
+    sure is array of text = []
+    for_each name in outcomes[1] do
+      everywhere = true
+      for_each outcome in outcomes do
+        if not (outcome contains name): everywhere = false
+      end
+      if everywhere: add name to sure
+    end
+    for_each outcome in outcomes do
+      for_each name in outcome do
+        if not (sure contains name) and not (my only_inside contains name): put place in my only_inside at name
+      end
+    end
+    my assigned = sure
+    my forget_created(known, sure)
+    my block_depth = my block_depth - 1
+  end
+
+  # ---------- instructions ---------- #
+
+  define statement with n to_do
+    kind = n.kind
+    if kind == "Show" do
+      e has n.field("expression")
+      t = my value(e)
+      my check_question(n.field("question").value == "true", t, e)
+      if n.field("table").value == "true" and not (is_array(t) and is_item(element_of(t))) do
+        my fail("{quote}as table{quote} shows an array (or a List) as a table, found {article(t)}", e)
+      end
+      color has n.field("color")
+      if color.kind != "#null" and not (COLORS contains color.field("name").value) do
+        my fail("unknown color {quote}{color.field("name").value}{quote} (colors: {join COLORS with ", "})", color)
+      end
+      return
+    end
+    if kind == "Assign" do
+      e has n.field("expression")
+      t = my value(e, allow_empty: true)
+      my check_question(n.field("question").value == "true", t, e)
+      my assign(n.field("name").value, t, n, e)
+      return
+    end
+    if kind == "Constant" do
+      e has n.field("expression")
+      t = my value(e)
+      my check_question(n.field("question").value == "true", t, e)
+      s has my define_name(n.field("name").value, "constant", t, n.line, n.column, true)
+      if e.kind == "Percent": s.percent = true
+      my assign_name(n.field("name").value)
+      return
+    end
+    if kind == "Declare" do
+      for_each d in n.field("declarations").kids: my declaration(d)
+      return
+    end
+    if kind == "If" do
+      bodies is array of Node = []
+      for_each b in n.field("branches").kids do
+        condition has b.field("condition")
+        t = my value(condition)
+        if t != "bool" do
+          hint = "a comparison"
+          if is_number(t): hint = "x != 0"
+          if is_text(t): hint = "answer == {quote}yes{quote}"
+          my fail("the condition of an {quote}if{quote} must be true or false, found {article(t)} (write for example: {hint})", condition)
+        end
+        add b.field("body") to bodies
+      end
+      my branches(bodies, n.field("elseBody"), "the {quote}if{quote} at line {n.line}")
+      return
+    end
+    if kind == "Repeat" do
+      count has n.field("count")
+      t = my value(count)
+      if not is_whole(t): my fail("{quote}repeat{quote} needs a whole number of times, found {article(t)}", count)
+      my loop_body("the {quote}repeat{quote} at line {n.line}", n.field("body"), "")
+      return
+    end
+    if kind == "While" do
+      word = "while"
+      if n.field("until").value == "true": word = "repeat until"
+      condition has n.field("condition")
+      t = my value(condition)
+      if t != "bool": my fail("the condition of {quote}{word}{quote} must be true or false, found {article(t)}", condition)
+      my loop_body("the {quote}{word}{quote} at line {n.line}", n.field("body"), "")
+      return
+    end
+    if kind == "ForEach" do
+      my for_each_range(n)
+      return
+    end
+    if kind == "ForEachItem" do
+      my for_each_item(n)
+      return
+    end
+    if kind == "EndHere" or kind == "Skip" do
+      if my loop_depth == 0 do
+        word = "end_here"
+        if kind == "Skip": word = "skip"
+        my fail("{quote}{word}{quote} can only be used inside a loop (repeat, while, for_each)", n)
+      end
+      return
+    end
+    my not_yet(kind)
+  end
+
+  define declaration with d to_do
+    var_type = d.field("varType").value
+    if not my known_type(var_type): my not_yet("the type {var_type}")
+    e has d.field("expression")
+    t = ""
+    if e.kind != "#null" do
+      t = my value(e, allow_empty: true)
+      my check_question(d.field("question").value == "true", t, e)
+    end
+    name = d.field("name").value
+    s has my define_name(name, "variable", var_type, d.line, d.column, false)
+    if t != "" do
+      my check_fits(name, s, t, e)
+      my assign_name(name)
+    end
+  end
+
+  define counter_symbol with n, vtype, what to_do
+    name = n.field("name").value
+    line = n.field("nameLine").value as int
+    column = n.field("nameColumn").value as int
+    found = false
+    for_each s in my symbols do
+      if s.name == name do
+        found = true
+        if s.kind != "counter" or s.vtype != vtype: my fail_at("{quote}{name}{quote} already exists (line {s.line}): choose another name for the {what} of the {quote}for_each{quote}", line, column)
+      end
+    end
+    if not found do
+      for_each g in my globals do
+        if g.name == name: my fail_at("{quote}{name}{quote} already exists (a constant): choose another name for the counter of the {quote}for_each{quote}", line, column)
+      end
+      my define_name(name, "counter", vtype, line, column, true)
+    end
+  end
+
+  define for_each_range with n to_do
+    all_whole = true
+    for_each role in ["from", "to", "step"] do
+      part has n.field(role)
+      if part.kind != "#null" do
+        t = my value(part)
+        if not is_number(t): my fail("a range goes from a number to a number, found {article(t)}", part)
+        if not is_whole(t): all_whole = false
+      end
+    end
+    vtype = "decimal"
+    if all_whole: vtype = "int"
+    my counter_symbol(n, vtype, "counter")
+    my loop_body("the {quote}for_each{quote} at line {n.line}", n.field("body"), n.field("name").value)
+    my release_counter(n.field("name").value)
+  end
+
+  define for_each_item with n to_do
+    collection has n.field("collection")
+    t = my value(collection)
+    if not is_array(t) and not is_text(t) do
+      extra = ""
+      if is_map(t): extra = " (use {quote}keys of{quote})"
+      my fail("{quote}for_each{quote} goes through an array, a text or a range, found {article(t)}{extra}", collection)
+    end
+    item = "letter"
+    if is_array(t): item = element_of(t)
+    my counter_symbol(n, item, "item")
+    my loop_body("the {quote}for_each{quote} at line {n.line}", n.field("body"), n.field("name").value)
+    my release_counter(n.field("name").value)
+  end
+
+  # ---------- the program ---------- #
+
+  # the names an instruction gives a value to (after an error, the errors they cause are not shown) #
+  define assigned_names with n gives array of text to_do
+    out is array of text = []
+    if n.kind == "Assign" or n.kind == "Constant" or n.kind == "HasAssign": add n.field("name").value to out
+    if n.kind == "MultiAssign" do
+      for_each w in n.field("names").kids: add w.value to out
+    end
+    if n.kind == "Declare" do
+      for_each d in n.field("declarations").kids: add d.field("name").value to out
+    end
+    for_each k in n.kids do
+      for_each w in my assigned_names(k): add w to out
+    end
+    return out
+  end
+
+  # each instruction is checked on its own: up to 10 errors at once #
+  define guarded with n to_do
+    saved_loop = my loop_depth
+    saved_block = my block_depth
+    try_it do
+      my statement(n)
+    if_wrong with problem do
+      if problem starts_with "NOT YET": oops problem
+      my loop_depth = saved_loop
+      my block_depth = saved_block
+      cascade = false
+      for_each name in my poisoned do
+        if problem contains "{quote}{name}{quote}": cascade = true
+      end
+      if not cascade and not (my errors contains problem): add problem to my errors
+      for_each name in my assigned_names(n): add name to my poisoned
+      if size of my errors >= 10: oops "#errors"
+    end
+  end
+
+  define check_program with root gives array of text to_do
+    body has root.field("body")
+    for_each n in body.kids do
+      if n.kind == "Define" or n.kind == "Use" or n.kind == "Test" or n.kind == "Bof" or n.kind == "ClassDef" or n.kind == "ChoiceDef" or n.kind == "AbilityDef": my not_yet(n.kind)
+    end
+    try_it do
+      for_each n in body.kids: my guarded(n)
+    if_wrong with problem do
+      if problem != "#errors": oops problem
+    end
+    lines is array of text = []
+    if size of my errors > 0 do
+      for_each e in my errors: add "error {e}" to lines
+      return lines
+    end
+    types is array of text = []
+    for_each n in body.kids: my collect_types(n, &types)
+    sort types
+    for_each t in types: add t to lines
+    for_each w in my warnings: add "warning: {w}" to lines
+    return lines
+  end
+
+  define collect_types with n, &out to_do
+    if n.vtype != "" and n.placed: add "{n.line}:{n.column} {n.kind} {n.vtype}" to out
+    for_each k in n.kids: my collect_types(k, &out)
+  end
+close_class
+
+#
+  What the checker says about a program: its errors ("error line:column: message"), or the type of each
+  expression ("line:column Kind type", in order) and its warnings. "skip …" if it is not covered yet.
+#
+public define check_source with source gives array of text to_do
+  checker has new Checker
+  lines is array of text = []
+  try_it do
+    root has parse(source)
+    lines = checker.check_program(root)
+  if_wrong with problem do
+    if problem starts_with "NOT YET": lines = ["skip {problem}"]
+    if not (problem starts_with "NOT YET"): lines = ["error {problem}"]
+  end
+  return lines
+end

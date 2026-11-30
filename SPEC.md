@@ -2094,7 +2094,7 @@ Hello, I am Ana
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
 | v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
-| après | Le vérificateur en Paragraph, puis le générateur. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
+| après | La suite du vérificateur en Paragraph (première partie faite : valeurs, calculs, conditions, boucles, tableaux), puis le générateur. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
 
 ---
 

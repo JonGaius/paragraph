@@ -1,0 +1,12 @@
+#
+  Shows what the checker written in Paragraph says about a file: its errors, or the type of each
+  expression, as the compiler finds them:
+    paragraph bootstrap/types.parag examples/greetings.parag
+#
+bof
+  authorize files, system
+end
+use check_source from "checker.parag"
+
+check size of $args == 1, "give the file to read: paragraph bootstrap/types.parag file.parag"
+for_each line in check_source(read new File($args[1])): show line

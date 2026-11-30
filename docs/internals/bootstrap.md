@@ -6,7 +6,9 @@ Le but, à terme : que le compilateur de Paragraph soit écrit en Paragraph. On 
 bootstrap/lexer.parag     le lexer, en Paragraph (public define tokenize with source)
 bootstrap/parser.parag    le parser, en Paragraph (public define parse with source, dump)
 bootstrap/tokens.parag    montre les tokens d'un fichier, un par ligne
+bootstrap/checker.parag   le vérificateur, en Paragraph (première partie : public define check_source)
 bootstrap/tree.parag      montre l'arbre d'un fichier, une instruction par ligne
+bootstrap/types.parag     montre les erreurs d'un fichier, ou le type de chaque expression
 tests/bootstrap.test.js   compare avec src/lexer.js et src/parser.js : tous les fichiers .parag du projet,
                           et les 245 petits programmes (souvent faux) des tests unitaires
 ```
@@ -50,6 +52,22 @@ Program
 - Une erreur est `return my fail("…")` : `fail` finit par `oops`, et dit quand même ce qu'elle donnerait (`gives Node`).
 - Les deux parsers donnent le même arbre pour les 124 fichiers du projet (le parser en Paragraph compris), et la même erreur, au même endroit, pour les programmes faux. Le parser en Paragraph lit ses 2 500 lignes en 0,8 s (0,2 s pour celui en JavaScript, avec le démarrage de Node).
 
+## Le vérificateur (première partie)
+
+```sh
+paragraph bootstrap/types.parag tests/fixtures/several-errors.parag
+```
+
+```text
+error 2:6: unknown variable "y"
+error 3:9: "+" cannot join a text and an int: write the value inside the text, like "Total: {x}"
+error 5:8: "+" needs numbers, found a bool
+```
+
+- Une classe `Checker` parcourt l'arbre du parser. Pour chaque expression, elle range son type dans le nœud (`vtype`) ; `src/checker.js` range le sien dans `node.checkedType`. Le test compare, pour chaque programme, les erreurs (jusqu'à 10 à la fois, avec les mêmes règles pour taire les erreurs en cascade), ou le type de chaque expression et les avertissements.
+- Cette première partie couvre les valeurs, les variables (et leurs blocs), les constantes, les déclarations, les calculs, les textes, les conditions, les boucles, les tableaux et les dictionnaires. Pour le reste, elle s'arrête avec « NOT YET : … » et le test passe ce programme : elle couvre aujourd'hui **154 programmes sur 380**, avec exactement les mêmes résultats.
+- Les morceaux suivants : les fonctions (et leurs spécialisations), la bibliothèque, `nothing` et les types « peut être », les classes, puis le reste.
+
 ## Ce que le bootstrap a appris au langage
 
 Écrire le lexer en Paragraph a montré ce qui manquait. Ce qui a été ajouté au langage (v1.5) :
@@ -71,6 +89,8 @@ Ce qui reste à voir pour la suite :
 - pas de caractère spécial pour le retour chariot : on écrit `13 as letter` ;
 - pas de test « est une lettre » pour toutes les langues : `is_letter` reconnaît les lettres latines, grecques, cyrilliques, chinoises, japonaises et coréennes ;
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
+- `first (size of t) - 1 of t` ne se lit pas : le nombre devant `of` ne peut pas être un calcul (écrire `t[1 to size of t - 1]`, ou passer par une variable) ;
+- un tableau donné à une fonction est copié : pour qu'elle le remplisse, il faut `&` (`define collect with n, &out`) ;
 - ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés.
 
 ## La suite

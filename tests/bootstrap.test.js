@@ -13,6 +13,8 @@ import { join, relative } from 'node:path';
 import { compile, assemble, ParagraphError } from '../src/index.js';
 import { tokenize } from '../src/lexer.js';
 import { parse } from '../src/parser.js';
+import { linkModules } from '../src/modules.js';
+import { check } from '../src/checker.js';
 
 const root = join(import.meta.dirname, '..');
 const escape = (value) => value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
@@ -72,6 +74,39 @@ export function treeDump(source) {
   }
 }
 
+/**
+ * What the checker of the compiler says about a program, written as bootstrap/types.parag writes it: the
+ * errors, or the type of each expression ("line:column Kind type", sorted) and the warnings. The standard
+ * library is left out (the checker in Paragraph does not link it yet).
+ */
+export function typesDump(source) {
+  let program;
+  try {
+    program = parse(tokenize(source));
+    linkModules(program, { dir: root, sources: new Map() });
+  } catch (error) {
+    if (!(error instanceof ParagraphError)) throw error;
+    return `error ${error.line}:${error.column}: ${error.message}\n`;
+  }
+  try {
+    const { warnings } = check(program, { exists: () => true });
+    const types = [];
+    const seen = new WeakSet();
+    (function walk(n) {
+      if (!n || typeof n !== 'object' || seen.has(n)) return;
+      seen.add(n);
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (n.type === 'Define') return;
+      if (n.checkedType !== undefined && n.line !== undefined) types.push(`${n.line}:${n.column} ${n.type} ${n.checkedType}`);
+      for (const k of Object.keys(n)) if (!['spec', 'keys', 'storage'].includes(k)) walk(n[k]);
+    })(program.body);
+    return [...types.sort(), ...warnings.map((w) => `warning: ${w}`)].map((l) => `${l}\n`).join('');
+  } catch (error) {
+    if (!(error instanceof ParagraphError)) throw error;
+    return [error, ...(error.others ?? [])].map((e) => `error ${e.line}:${e.column}: ${e.message}\n`).join('');
+  }
+}
+
 const folders = ['tests/fixtures', 'tests/fixtures/modules', 'examples', 'src/library', 'bootstrap'];
 const files = folders.flatMap((folder) => readdirSync(join(root, folder)).filter((f) => f.endsWith('.parag')).map((f) => join(root, folder, f)));
 
@@ -84,6 +119,7 @@ const build = (name) => {
 };
 const exe = build('tokens');
 const treeExe = build('tree');
+const typesExe = build('types');
 test.after(() => rmSync(work, { recursive: true, force: true }));
 
 for (const file of files) {
@@ -118,4 +154,29 @@ test(`bootstrap parser: the ${snippets.size} programs of the unit tests`, () => 
     const result = spawnSync(treeExe, [file], { encoding: 'utf8' });
     assert.equal(result.stdout, treeDump(source), `for the program: ${JSON.stringify(source)}`);
   }
+});
+
+// The checker in Paragraph covers a part of the language for now: it skips ("skip NOT YET: …") the
+// programs that use more. Every program it does not skip must get the same errors, types and warnings.
+test('bootstrap checker: the programs it covers', () => {
+  let covered = 0;
+  const wrong = [];
+  const sources = [...files.map((f) => readFileSync(f, 'utf8')), ...snippets];
+  sources.forEach((source, k) => {
+    const file = join(work, `checked${k}.parag`);
+    writeFileSync(file, source);
+    const result = spawnSync(typesExe, [file], { encoding: 'utf8' });
+    if (result.stdout.startsWith('skip ')) return;
+    covered++;
+    const expected = typesDump(source);
+    if (result.stdout !== expected) {
+      const a = result.stdout.split('\n');
+      const b = expected.split('\n');
+      const i = a.findIndex((line, j) => line !== b[j]);
+      wrong.push(`${k < files.length ? relative(root, files[k]) : JSON.stringify(source)}\n    got:      ${a[i]}\n    expected: ${b[i]}`);
+    }
+  });
+  console.log(`# the checker in Paragraph covers ${covered} of ${sources.length} programs`);
+  assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
+  assert.ok(covered >= 150, `only ${covered} programs covered`);
 });

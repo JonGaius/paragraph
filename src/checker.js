@@ -875,7 +875,14 @@ export function check(program, options = {}) {
     return type;
   }
 
+  /** The type of an expression; it is kept in node.checkedType (the bootstrap compares it, tests/bootstrap.test.js). */
   function expression(node) {
+    const type = expressionType(node);
+    node.checkedType = type;
+    return type;
+  }
+
+  function expressionType(node) {
     switch (node.type) {
       case 'Number':
         if (node.exactScaled) return 'exact';
