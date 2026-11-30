@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/public/logo.svg" width="112" alt="Paragraph"></p>
+
 # Paragraph
 
 **Paragraph** est un langage de programmation qui se lit comme un texte. Son compilateur, écrit en JavaScript (Node 22, sans aucune dépendance), produit de l'assembleur x86-64 pour macOS et Linux, assemblé par `clang` avec un petit runtime en C.
