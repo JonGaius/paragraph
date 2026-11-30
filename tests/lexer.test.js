@@ -152,3 +152,11 @@ test('a text inside braces', () => {
   const token = textOf('"Good: {join t with ", "}!"');
   assert.deepEqual(token.parts[1].tokens.map((t) => t.type), ['KEYWORD', 'WORD', 'KEYWORD', 'TEXT', 'EOF']);
 });
+
+test('French words (v1.3): with bof language = "fr", they become the English words', () => {
+  const tokens = tokenize('bof langue = "fr" fin\nsi âge < 18 : montre "mineur"');
+  const words = tokens.filter((t) => t.type === 'KEYWORD' || t.type === 'WORD').map((t) => `${t.type}:${t.value}`);
+  assert.deepEqual(words, ['KEYWORD:bof', 'WORD:langue', 'KEYWORD:end', 'KEYWORD:if', 'WORD:âge', 'KEYWORD:show']);
+  // without the header, French words are ordinary names
+  assert.equal(tokenize('si = 3')[0].type, 'WORD');
+});

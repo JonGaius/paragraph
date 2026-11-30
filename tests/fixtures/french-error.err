@@ -1,0 +1,3 @@
+Error at french-error.parag, line 2, column 10: expected "faire" or ":" after the condition of the "si", found "montre"
+  si 3 > 2 montre 1
+           ^

@@ -109,7 +109,7 @@
       "patterns": [
         {
           "name": "keyword.other.danger.paragraph",
-          "match": "\\b(unsafe|authorize|unauthorize)\\b"
+          "match": "\\b(unsafe|authorize|unauthorize|sans_protection|autorise|interdis)\\b"
         },
         {
           "name": "keyword.other.warning.paragraph",
@@ -117,7 +117,7 @@
         },
         {
           "name": "keyword.control.error.paragraph",
-          "match": "\\b(oops|check|try_it|if_wrong|if_good|anyway|retry|safe|test)\\b"
+          "match": "\\b(oops|check|try_it|if_wrong|if_good|anyway|retry|safe|test|oups|vérifie|essaie|si_erreur|si_ok|quand_même|réessaie|sûr)\\b"
         },
         {
           "name": "storage.type.paragraph",
@@ -129,7 +129,7 @@
         },
         {
           "name": "keyword.other.definition.paragraph",
-          "match": "\\b(close_class|close_object|close_choice|close_ability|define|to_do|return|with|can|from|between|bof)\\b"
+          "match": "\\b(close_class|close_object|close_choice|close_ability|define|to_do|return|with|can|from|between|bof|fin_classe|fin_objet|fin_choix|fin_capacité|définis|à_faire|rends|avec|peut|depuis|entre)\\b"
         },
         {
           "name": "keyword.control.paragraph",
@@ -137,15 +137,15 @@
         },
         {
           "name": "keyword.control.paragraph",
-          "match": "\\b(if|else|do|end|repeat|times|while|until|for_each|in|to|step|depending_on|otherwise|end_here|skip|do_it|when|changes|every|and|or|not|where|of|at|by|mod)\\b"
+          "match": "\\b(if|else|do|end|repeat|times|while|until|for_each|in|to|step|depending_on|otherwise|end_here|skip|do_it|when|changes|every|and|or|not|where|of|at|by|mod|si|sinon|faire|fin|répète|tant_que|jusqu_à|pour_chaque|dans|selon|autrement|arrête_ici|passe|fais|quand|tous_les|et|ou|où|par)\\b"
         },
         {
           "name": "storage.modifier.paragraph",
-          "match": "\\b(public|private|readonly|unsigned)\\b"
+          "match": "\\b(public|private|readonly|unsigned|privé|lecture_seule|non_signé)\\b"
         },
         {
           "name": "storage.type.paragraph",
-          "match": "\\b(is|has|always|new|as|convert|linked|unlink|lock|unlock|tinyint|smallint|int|bigint|float|decimal|exact|letter|text|bool|array|map|any|anything)\\b"
+          "match": "\\b(is|has|always|new|as|convert|linked|unlink|lock|unlock|tinyint|smallint|int|bigint|float|decimal|exact|letter|text|bool|array|map|any|anything|est|toujours|nouveau|nouvelle|comme|convertis|lié|délie|verrouille|déverrouille|entier|flottant|décimal|lettre|texte|booléen|tableau|dico|n_importe_quoi)\\b"
         },
         {
           "name": "variable.language.self.paragraph",
@@ -153,11 +153,11 @@
         },
         {
           "name": "support.function.action.paragraph",
-          "match": "\\b(show|convert|pick|ask|add|remove|put|replace|cut|truncate|clear|sort|reverse|shuffle|swap|round|read|launch|use|quit|wait|pause|resume|stop|get|descending|behind|ahead)\\b"
+          "match": "\\b(show|convert|pick|ask|add|remove|put|replace|cut|truncate|clear|sort|reverse|shuffle|swap|round|read|launch|use|quit|wait|pause|resume|stop|get|descending|behind|ahead|montre|convertis|prends|demande|ajoute|retire|mets|remplace|coupe|tronque|efface|trie|inverse|mélange|échange|arrondis|lis|lance|utilise|quitte|attends|reprends|arrête|récupère|décroissant|derrière|devant)\\b"
         },
         {
           "name": "support.function.library.paragraph",
-          "match": "\\b(first|starts_with|ends_with|next|previous|last|size|sum|average|top|bottom|sorted|reversed|unique|copy|keys|files|folders|next|previous|position|upper|lower|capitalize|trim|rounded|floor|ceil|abs|root|random|count|all|contains|empty|starts_with|ends_with|matches|exists|under|above|join|split|bold|table|between|before|after|milliseconds|seconds|minutes|hours|days|weeks|months|years|red|green|yellow|blue|magenta|cyan|white|gray)\\b"
+          "match": "\\b(first|starts_with|ends_with|next|previous|last|size|sum|average|top|bottom|sorted|reversed|unique|copy|keys|files|folders|next|previous|position|upper|lower|capitalize|trim|rounded|floor|ceil|abs|root|random|count|all|contains|empty|starts_with|ends_with|matches|exists|under|above|join|split|bold|table|between|before|after|milliseconds|seconds|minutes|hours|days|weeks|months|years|red|green|yellow|blue|magenta|cyan|white|gray|commence_par|finit_par|précédent|moyenne|trié|inversé|clés|fichiers|dossiers|majuscules|minuscules|capitalise|nettoie|arrondi|plancher|plafond|racine|hasard|tous|contient|vide|ressemble_à|existe|sous|au_dessus|joins|sépare|gras|grille|entre|millisecondes|secondes|heures|jours|semaines|années|rouge|vert|jaune|bleu|blanc|gris)\\b"
         },
         {
           "name": "keyword.other.shell.paragraph",
@@ -169,7 +169,7 @@
       "patterns": [
         {
           "name": "constant.language.paragraph",
-          "match": "\\b(true|false|nothing)\\b"
+          "match": "\\b(true|false|nothing|vrai|faux|rien)\\b"
         },
         {
           "name": "constant.numeric.paragraph",

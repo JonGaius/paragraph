@@ -1593,6 +1593,21 @@ bof
 end
 ```
 
+### 12.1b Écrire en français
+
+```
+bof
+  langue = "fr"
+fin
+
+âge = 17
+si âge < 18 : montre "mineur"
+sinon : montre "majeur"
+pour_chaque n dans [1, 2] : montre n
+```
+
+Décisions (v1.3) : `langue = "fr"` (ou `language = "fr"`) dans le `bof` fait lire le fichier en français ; chaque mot français est remplacé par le mot anglais qu'il représente, avant tout le reste (la table est dans `src/french.js` et dans le chapitre 18 du guide). Les mots anglais restent valables. Les noms peuvent avoir des accents (dans toutes les langues). Les messages d'erreur donnent les mots du langage en français ; leurs phrases, et l'affichage de `true` / `false` / `nothing`, restent en anglais pour l'instant. En français, `a` veut dire `has` (« dune a nouveau Livre »).
+
 ### 12.2 Permissions : `authorize` et `unauthorize`
 Par défaut, un programme n'a **aucun accès** au système. Il doit le demander.
 
@@ -1981,7 +1996,6 @@ Hello, I am Ana
 | Tâches en parallèle et priorité | `download has in_background to_do … end`, `prioritize download` |
 | `lock` entre tâches | Empêcher deux tâches de modifier la même chose en même temps |
 | Unités | `convert 20 celsius in fahrenheit`, `5 km as miles` |
-| Mots-clés dans d'autres langues | `bof language = "fr" end`, puis `si age < 18 faire … fin` |
 | `Page` pour la SPA | La page web, quand Paragraph compilera vers JavaScript, avec `when button is clicked` |
 | `Url` | Une adresse web en objet : `u has new Url("https://example.com/a?b=1")`, `u.host`, `u.path`, `get u` (pas d'`Image` : `File` suffit) |
 

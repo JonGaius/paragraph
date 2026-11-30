@@ -14,6 +14,7 @@ import { linkModules } from './modules.js';
 import { check, describeFunctions } from './checker.js';
 import { generate } from './codegen.js';
 import { ParagraphError } from './errors.js';
+import { languageOf, frenchMessage } from './french.js';
 
 export { ParagraphError, formatError } from './errors.js';
 
@@ -66,7 +67,12 @@ export function compile(source, options = {}) {
     return options.target === 'linux' && !options.prefix ? forLinux(all) : all;
   } catch (error) {
     if (error instanceof ParagraphError) {
+      const french = languageOf(source) === 'fr';
       for (const e of [error, ...(error.others ?? [])]) {
+        if (french && !e.french) {
+          e.message = frenchMessage(e.message); // a French program: the words of Paragraph in French
+          e.french = true;
+        }
         if (e.file && e.source === undefined && sources.has(e.file)) e.source = sources.get(e.file);
       }
     }

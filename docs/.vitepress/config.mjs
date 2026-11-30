@@ -57,6 +57,7 @@ export default defineConfig({
             { text: '15. Rien, ou quelque chose', link: '/learn/nothing' },
             { text: '16. Des objets qui se ressemblent', link: '/learn/abilities' },
             { text: '17. Explorer et déboguer', link: '/learn/shell' },
+            { text: '18. Paragraph en français', link: '/learn/french' },
           ],
         },
         {

@@ -3080,7 +3080,7 @@ export function check(program, options = {}) {
 
       case 'Bof': {
         if (scope !== mainScope) fail('"bof" is the header of the file', node);
-        const allowed = ['name', 'author', 'version', 'description'];
+        const allowed = ['name', 'author', 'version', 'description', 'language', 'langue'];
         header = { permissions: node.permissions.map((p) => p.name) };
         for (const field of node.fields) {
           if (!allowed.includes(field.name)) fail(`"bof" knows ${allowed.join(', ')} and "authorize", not "${field.name}"`, field);

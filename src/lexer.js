@@ -7,6 +7,7 @@
 // `parts` are: the literal "Hello ", an expression (the tokens of `name`), the literal "!".
 
 import { ParagraphError } from './errors.js';
+import { FRENCH, languageOf } from './french.js';
 
 /** Words reserved by the language (the "core", spec 3.0), as of v1.0. */
 export const KEYWORDS = new Set([
@@ -110,14 +111,15 @@ const EXPRESSION_MARK = '\u0002';
  * @param {{ line: number, column: number }} [start]  position of the first character (for interpolations)
  * @returns {Token[]}
  */
-export function tokenize(source, start = { line: 1, column: 1 }) {
+export function tokenize(source, start = { line: 1, column: 1 }, language = languageOf(source)) {
   const tokens = [];
   let i = 0;
   let line = start.line;
   let column = start.column;
 
   const isDigit = (c) => c >= '0' && c <= '9';
-  const isLetter = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_';
+  // letters with accents too (v1.3): répète, âge, été
+  const isLetter = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || (c > '\u007f' && /\p{L}/u.test(c));
 
   function advance() {
     const c = source[i++];
@@ -206,7 +208,7 @@ export function tokenize(source, start = { line: 1, column: 1 }) {
           specials.push(SPECIAL_CHARACTERS[braces.word]);
           marked += SPECIAL_MARK;
         } else {
-          expressions.push(tokenize(braces.source, { line: braces.line, column: braces.column }));
+          expressions.push(tokenize(braces.source, { line: braces.line, column: braces.column }, language));
           marked += EXPRESSION_MARK;
         }
         continue;
@@ -345,8 +347,10 @@ export function tokenize(source, start = { line: 1, column: 1 }) {
     if (isLetter(c)) {
       let text = '';
       while (i < source.length && (isLetter(source[i]) || isDigit(source[i]))) text += advance();
+      const written = text;
+      if (language === 'fr' && Object.hasOwn(FRENCH, text)) text = FRENCH[text]; // a French word: its English word
       const type = KEYWORDS.has(text) ? 'KEYWORD' : TYPES.has(text) ? 'TYPE' : 'WORD';
-      push(type, text, startLine, startColumn);
+      push(type, text, startLine, startColumn, written !== text ? { written } : {});
       continue;
     }
 

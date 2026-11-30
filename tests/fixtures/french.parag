@@ -1,0 +1,46 @@
+bof
+  name = "Bonjour"
+  langue = "fr"
+fin
+
+âge = 17
+si âge < 18 : montre "mineur"
+sinon : montre "majeur"
+
+notes = [12, 7, 15]
+pour_chaque n dans notes : montre "- {n}"
+montre "moyenne : {moyenne de notes}"
+montre trié de notes
+ajoute 9 à notes
+montre taille de notes
+montre tous de notes où il > 10
+
+définis double avec n à_faire
+  rends n * 2
+fin
+montre double(21)
+
+répète 2 fois faire
+  montre "bonjour"
+fin
+
+ceci est classe Livre avec :
+  titre est texte, pages est entier,
+fin_classe
+
+dune a nouveau Livre("Dune", 412)
+montre dune.titre
+trouvé = sûr premier de notes où il > 100
+si trouvé == rien : montre "rien trouvé"
+compteur = 3
+tant_que compteur > 0 faire
+  montre compteur
+  compteur = compteur - 1
+fin
+montre vrai et non faux
+selon compteur faire
+  est 0 : montre "zéro"
+  autrement : montre "autre"
+fin
+montre chaque x de [1, 2, 3] devient x * 10
+montre 3 jours

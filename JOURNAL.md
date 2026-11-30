@@ -1,5 +1,10 @@
 # Journal
 
+## 2026-11-30 — v1.3, première partie : Paragraph en français
+
+- **Fait** : `bof langue = "fr" fin`, puis le programme s'écrit en français (`si`, `sinon`, `pour_chaque`, `définis`, `montre`, `ceci est classe`, `chaque … devient`…). Le lexer remplace chaque mot français par le mot anglais (`src/french.js`, 187 mots), les mots anglais restent valables, les noms acceptent les accents. Les messages d'erreur citent les mots en français. La coloration (doc et VS Code) connaît les mots français. Chapitre 18 du guide, avec la table complète générée depuis le compilateur.
+- **Reste à faire** : les phrases des messages d'erreur, et l'affichage de `true` / `false` / `nothing`, en français.
+
 ## 2026-11-30 — v1.2
 
 - **Fait** : la fin des fonctions. Des actions écrites séparément (et des fonctions) peuvent aller dans une même liste ou une même variable (`ops = [add_one, triple]`, `greet = …` deux fois) ; `sorted of`, `sort`, `top of`, `bottom of` acceptent une règle après `by` (`by to_do with w: return size of w`, `by last_letter`). L'installateur : `./install.sh` met la commande `paragraph` dans le `PATH` ; `paragraph shop.parag` compile et lance, `paragraph` seul ouvre le shell. 432 tests.

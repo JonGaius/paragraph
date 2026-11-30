@@ -78,6 +78,7 @@ Paragraph **compile** ton programme : il le transforme en un vrai programme pour
 | 15 | [Rien, ou quelque chose](/learn/nothing) | `nothing`, `safe`, `can be`, `is` |
 | 16 | [Des objets qui se ressemblent](/learn/abilities) | le polymorphisme, `ability`, `can`, `&` et `unlink`, `lock` |
 | 17 | [Explorer et déboguer](/learn/shell) | le shell, `pause` |
+| 18 | [Paragraph en français](/learn/french) | `bof langue = "fr" fin`, `si`, `pour_chaque`, `montre`… |
 | | [Aide-mémoire](/learn/reference) | tous les mots et symboles sur une page |
 | | [Bientôt](/learn/coming-soon) | ce qui est prévu mais pas encore là |
 
