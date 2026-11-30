@@ -98,7 +98,7 @@ export function typesDump(source) {
       if (Array.isArray(n)) return n.forEach(walk);
       if (n.type === 'Define') return;
       if (n.checkedType !== undefined && n.line !== undefined) types.push(`${n.line}:${n.column} ${n.type} ${n.checkedType}`);
-      for (const k of Object.keys(n)) if (!['spec', 'keys', 'storage'].includes(k)) walk(n[k]);
+      for (const k of Object.keys(n)) if (!['spec', 'keys', 'storage', 'resolvedArgs'].includes(k)) walk(n[k]);
     })(program.body);
     return [...types.sort(), ...warnings.map((w) => `warning: ${w}`)].map((l) => `${l}\n`).join('');
   } catch (error) {
@@ -178,5 +178,5 @@ test('bootstrap checker: the programs it covers', () => {
   });
   console.log(`# the checker in Paragraph covers ${covered} of ${sources.length} programs`);
   assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
-  assert.ok(covered >= 150, `only ${covered} programs covered`);
+  assert.ok(covered >= 180, `only ${covered} programs covered`);
 });

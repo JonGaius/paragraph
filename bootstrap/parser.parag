@@ -44,6 +44,7 @@ this is class Node with :
   kids is array of Node = [],
   one_line is bool = false,
   vtype is text = "",
+  vtypes is array of text = [],
 
   # a field that holds a node (or a leaf, a list…) #
   define attach with role, child to_do

@@ -65,8 +65,8 @@ error 5:8: "+" needs numbers, found a bool
 ```
 
 - Une classe `Checker` parcourt l'arbre du parser. Pour chaque expression, elle range son type dans le nœud (`vtype`) ; `src/checker.js` range le sien dans `node.checkedType`. Le test compare, pour chaque programme, les erreurs (jusqu'à 10 à la fois, avec les mêmes règles pour taire les erreurs en cascade), ou le type de chaque expression et les avertissements.
-- Cette première partie couvre les valeurs, les variables (et leurs blocs), les constantes, les déclarations, les calculs, les textes, les conditions, les boucles, les tableaux et les dictionnaires. Pour le reste, elle s'arrête avec « NOT YET : … » et le test passe ce programme : elle couvre aujourd'hui **154 programmes sur 380**, avec exactement les mêmes résultats.
-- Les morceaux suivants : les fonctions (et leurs spécialisations), la bibliothèque, `nothing` et les types « peut être », les classes, puis le reste.
+- Il couvre les valeurs, les variables (et leurs blocs), les constantes, les déclarations, les calculs, les textes, les conditions, les boucles, les tableaux, les dictionnaires et les **fonctions** : arguments nommés, valeurs par défaut, `&`, plusieurs résultats, `gives`, et une vérification par sorte d'arguments (une *spécialisation*), même quand la fonction s'appelle elle-même. Chaque fonction a ses propres variables : entrer dans une fonction met de côté celles du programme. Pour le reste, il s'arrête avec « NOT YET : … » et le test passe ce programme : il couvre aujourd'hui **183 programmes sur 380**, avec exactement les mêmes résultats.
+- Les morceaux suivants : les classes, la bibliothèque (`size of`, `first of`…), `has`, `nothing` et les types « peut être », puis le reste.
 
 ## Ce que le bootstrap a appris au langage
 
@@ -90,6 +90,7 @@ Ce qui reste à voir pour la suite :
 - pas de test « est une lettre » pour toutes les langues : `is_letter` reconnaît les lettres latines, grecques, cyrilliques, chinoises, japonaises et coréennes ;
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
 - `first (size of t) - 1 of t` ne se lit pas : le nombre devant `of` ne peut pas être un calcul (écrire `t[1 to size of t - 1]`, ou passer par une variable) ;
+- `for_each k in 1 to size of t` sur un tableau vide fait deux tours (1, puis 0) : une plage va à rebours toute seule, même avec `step 1` ;
 - un tableau donné à une fonction est copié : pour qu'elle le remplisse, il faut `&` (`define collect with n, &out`) ;
 - ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés.
 

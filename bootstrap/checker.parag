@@ -24,6 +24,44 @@ this is class Symbol with :
   percent is bool = false
 close_class
 
+# a function of the program, and the versions of it that were checked (one per kind of arguments) #
+this is class Fn with :
+  name is text,
+  node is Node,
+  used is bool = false,
+  declared is array of text = [],
+  declared_ready is bool = false
+close_class
+
+this is class Spec with :
+  fn_name is text,
+  key is text,
+  checking is bool = true,
+  has_guess is bool = false,
+  guess is array of text = [],
+  has_partial is bool = false,
+  partial is array of text = [],
+  has_used_guess is bool = false,
+  used_guess is array of text = [],
+  assumed is array of text = [],
+  return_types is array of text = []
+close_class
+
+# what is put aside while a function is checked: the names and the state of the scope around it #
+this is class Saved with :
+  symbols is array of Symbol,
+  assigned is array of text,
+  only_inside is map of text to text,
+  loop_depth is int,
+  block_depth is int,
+  kind is text,
+  name is text,
+  return_types is array of text,
+  has_returns is bool,
+  return_line is int,
+  spec is Spec
+close_class
+
 # ---------- types, written as texts: "int", "array of text", "map of text to int" ---------- #
 
 define is_whole with t gives bool: return WHOLE contains t
@@ -95,18 +133,20 @@ end
 define distance with a, b gives int to_do
   row is array of int = []
   for_each j in 0 to size of b: add j to row
-  for_each i in 1 to size of a do
-    before = row[1]
-    row[1] = i
-    for_each j in 1 to size of b do
-      saved = row[j + 1]
-      cost = 1
-      if a[i] == b[j]: cost = 0
-      best = row[j + 1] + 1
-      if row[j] + 1 < best: best = row[j] + 1
-      if before + cost < best: best = before + cost
-      row[j + 1] = best
-      before = saved
+  if size of a > 0 do
+    for_each i in 1 to size of a do
+      before = row[1]
+      row[1] = i
+      for_each j in 1 to size of b do
+        saved = row[j + 1]
+        cost = 1
+        if a[i] == b[j]: cost = 0
+        best = row[j + 1] + 1
+        if row[j] + 1 < best: best = row[j] + 1
+        if before + cost < best: best = before + cost
+        row[j + 1] = best
+        before = saved
+      end
     end
   end
   return row[size of b + 1]
@@ -142,6 +182,73 @@ this is class Checker with :
   warnings is array of text = [],
   errors is array of text = [],
   poisoned is array of text = [],
+  functions is array of Fn = [],
+  specs is array of Spec = [],
+  stack is array of Saved = [],
+  scope_kind is text = "main",
+  scope_name is text = "the program",
+  return_types is array of text = [],
+  has_returns is bool = false,
+  return_line is int = 0,
+  spec is Spec,
+
+  define create to_do
+    nobody has new Spec("", "")
+    my spec has nobody
+  end
+
+  # ---------- scopes: each function has its own variables ---------- #
+
+  define enter with kind, name to_do
+    saved has new Saved(my symbols, my assigned, my only_inside, my loop_depth, my block_depth, my scope_kind, my scope_name, my return_types, my has_returns, my return_line, my spec)
+    add saved to my stack
+    no_symbols is array of Symbol = []
+    no_names is array of text = []
+    no_places is map of text to text = {}
+    my symbols = no_symbols
+    my assigned = no_names
+    my only_inside = no_places
+    my loop_depth = 0
+    my block_depth = 0
+    my scope_kind = kind
+    my scope_name = name
+    my return_types = no_names
+    my has_returns = false
+    my return_line = 0
+  end
+
+  define leave to_do
+    saved has last of my stack
+    my symbols = saved.symbols
+    my assigned = saved.assigned
+    my only_inside = saved.only_inside
+    my loop_depth = saved.loop_depth
+    my block_depth = saved.block_depth
+    my scope_kind = saved.kind
+    my scope_name = saved.name
+    my return_types = saved.return_types
+    my has_returns = saved.has_returns
+    my return_line = saved.return_line
+    my spec has saved.spec
+    remove pick size of my stack of my stack
+  end
+
+  # does the main program have a variable with this name (seen from a function)? #
+  define main_has with name gives bool to_do
+    if size of my stack == 0: return false
+    for_each s in my stack[1].symbols do
+      if s.name == name: return true
+    end
+    return false
+  end
+
+  define find_function with name gives Fn to_do
+    for_each f in my functions do
+      if f.name == name: return f
+    end
+    none has new Fn("", new Node("#none"))
+    return none
+  end
 
   # ---------- errors ---------- #
 
@@ -177,8 +284,10 @@ this is class Checker with :
       if existing.kind == "constant": how = "a constant"
       my fail_at("{quote}{name}{quote} already exists ({how}, line {existing.line}), it cannot be declared again", line, column)
     end
+    f has my find_function(name)
+    if f.name != "": my fail_at("{quote}{name}{quote} is already the name of a function (line {f.node.line})", line, column)
     s has new Symbol(name, kind, vtype, line, column, inferred: inferred)
-    if kind == "constant" do
+    if kind == "constant" and my scope_kind == "main" do
       s.global = true
       add s to my globals
     else do
@@ -220,6 +329,8 @@ this is class Checker with :
       if is_map(t): my fail("an empty map needs its type: declare it first, like {quote}x is map of text to int = {{}}{quote}", n)
       my fail("an empty array needs its type: declare it first, like {quote}x is array of int = []{quote}", n)
     end
+    if t == "void": my fail("{quote}{n.field("name").value}{quote} gives no value: it cannot be used as a value", n)
+    if t == "tuple": my fail("{quote}{n.field("name").value}{quote} gives {size of n.vtypes} values: receive them with {quote}a, b = {n.field("name").value}(…){quote}", n)
     return t
   end
 
@@ -258,6 +369,7 @@ this is class Checker with :
     if kind == "ArrayLiteral": return my array_literal(n)
     if kind == "MapLiteral": return my map_literal(n)
     if kind == "Index": return my index(n)
+    if kind == "Call": return my call(n)
     return my not_yet(kind)
   end
 
@@ -265,6 +377,8 @@ this is class Checker with :
     name = n.field("name").value
     s has my find(name)
     if s.kind == "none" do
+      if my scope_kind != "main" and my main_has(name): my fail("{quote}{my scope_name}{quote} only sees its parameters, its own variables and the constants: give {quote}{name}{quote} as a parameter", n)
+      if my find_function(name).name != "": my not_yet("a function as a value")
       if name == "it": my fail("{quote}it{quote} only exists inside a {quote}where{quote} condition, where it is the item looked at", n)
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
       candidates = my names()
@@ -482,6 +596,7 @@ this is class Checker with :
       my fail("an empty array needs its type: write {quote}{name} is array of int = []{quote}", value_node)
     end
     if s.kind == "none" do
+      if my scope_kind != "main" and my main_has(name): my fail("a function cannot change the variables of the program: give {quote}{name}{quote} with {quote}&{quote} (like {quote}&{name}{quote}) to change it", n)
       my define_name(name, "variable", t, n.line, n.column, true)
     else do
       if s.kind == "constant": my fail("{quote}{name}{quote} is a constant ({quote}always{quote}, line {s.line}), it cannot change", n)
@@ -646,7 +761,332 @@ this is class Checker with :
       end
       return
     end
+    if kind == "Return" do
+      my return_statement(n)
+      return
+    end
+    if kind == "CallStatement" do
+      my expression(n.field("call"))
+      return
+    end
+    if kind == "MultiAssign" do
+      e has n.field("expression")
+      t = my expression(e)
+      count = size of n.field("names").kids
+      written is array of text = []
+      for_each w in n.field("names").kids: add w.value to written
+      if e.kind != "Call" or t != "tuple": my fail("{quote}{join written with ", "} = …{quote} needs a function that gives {count} values", e)
+      if size of e.vtypes != count: my fail("{quote}{e.field("name").value}{quote} gives {size of e.vtypes} values, but {count} names receive them", n)
+      if count > 0 do
+        for_each k in 1 to count: my assign(written[k], e.vtypes[k], n, e)
+      end
+      return
+    end
+    if kind == "Description": my fail("a text alone does nothing: write show {quote}…{quote} to display it", n)
     my not_yet(kind)
+  end
+
+  define return_statement with n to_do
+    if my scope_kind == "main": my fail("{quote}return{quote} can only be used inside a function", n)
+    values has n.field("values")
+    types is array of text = []
+    for_each v in values.kids: add my value(v) to types
+    if not my has_returns do
+      my return_types = types
+      my has_returns = true
+      my return_line = n.line
+    else do
+      previous = my return_types
+      if size of previous != size of types: my fail("{quote}{my scope_name}{quote} gives {size of types} value(s) here, but {size of previous} at line {my return_line}", n)
+      merged_all is array of text = []
+      if size of types > 0 do
+        for_each k in 1 to size of types do
+          merged = unify(previous[k], types[k])
+          if merged == "": my fail("{quote}{my scope_name}{quote} gives {article(types[k])} here, but {article(previous[k])} at line {my return_line}", values.kids[k])
+          add merged to merged_all
+        end
+      end
+      my return_types = merged_all
+    end
+    my spec.partial = my return_types
+    my spec.has_partial = true
+  end
+
+  # ---------- functions ---------- #
+
+  # the arguments of a call, in the order of the parameters (a default value is a record with value "default") #
+  define resolve_arguments with f, n gives array of Node to_do
+    params has f.node.field("params")
+    name = n.field("name").value
+    count = size of params.kids
+    given is array of Node = []
+    filled is array of bool = []
+    if count > 0 do
+      for_each k in 1 to count do
+        add null_record() to given
+        add false to filled
+      end
+    end
+    positional = 0
+    named_seen = false
+    for_each arg in n.field("args").kids do
+      place = 0
+      arg_name has arg.field("name")
+      if arg_name.kind != "#null" do
+        named_seen = true
+        if count > 0 do
+          for_each k in 1 to count do
+            if place == 0 and params.kids[k].field("name").value == arg_name.value: place = k
+          end
+        end
+        if place == 0 do
+          listed is array of text = []
+          for_each p in params.kids: add p.field("name").value to listed
+          shown = join listed with ", "
+          if shown == "": shown = "none"
+          my fail("{quote}{name}{quote} has no parameter {quote}{arg_name.value}{quote} (parameters: {shown})", arg)
+        end
+      else do
+        if named_seen: my fail("a value without a name cannot come after a named value: put the named values last", arg)
+        positional = positional + 1
+        place = positional
+        if place > count do
+          plural = "s"
+          if count == 1: plural = ""
+          my fail("{quote}{name}{quote} takes {count} value{plural}, but it receives more", arg)
+        end
+      end
+      if filled[place]: my fail("the parameter {quote}{params.kids[place].field("name").value}{quote} of {quote}{name}{quote} is given twice", arg)
+      given[place] = arg
+      filled[place] = true
+    end
+    if count > 0 do
+      for_each k in 1 to count do
+        if not filled[k] do
+          param has params.kids[k]
+          if param.field("defaultValue").kind == "#null": my fail("{quote}{name}{quote} needs a value for {quote}{param.field("name").value}{quote}", n)
+          r has node_at_place("", n)
+          r.value = "default"
+          r.attach("value", param.field("defaultValue"))
+          r.set_flag("byRef", false)
+          given[k] = r
+        end
+      end
+    end
+    return given
+  end
+
+  define call with n gives text to_do
+    name = n.field("name").value
+    f has my find_function(name)
+    if f.name == "" do
+      if my find(name).kind != "none": my fail("{quote}{name}{quote} is a variable, not a function", n)
+      candidates is array of text = []
+      for_each g in my functions do
+        if not (g.name contains "."): add g.name to candidates
+      end
+      my fail("unknown function {quote}{name}{quote}{did_you_mean(name, candidates)}", n)
+    end
+    f.used = true
+    args = my resolve_arguments(f, n)
+    types is array of text = []
+    refs is array of bool = []
+    if size of args > 0 do
+      for_each k in 1 to size of args do
+        arg has args[k]
+        param has f.node.field("params").kids[k]
+        param_ref = param.field("byRef").value == "true"
+        arg_ref = arg.field("byRef").value == "true"
+        param_name = param.field("name").value
+        if param_ref and not arg_ref: my fail("the parameter {quote}{param_name}{quote} of {quote}{name}{quote} is written {quote}&{param_name}{quote}: give a variable with {quote}&{quote}, like {quote}{name}(&x){quote}", arg)
+        if not param_ref and arg_ref: my fail("{quote}{name}{quote} does not change {quote}{param_name}{quote}: remove the {quote}&{quote}", arg)
+        given has arg.field("value")
+        if arg_ref do
+          target_name = given.field("name").value
+          s has my find(target_name)
+          if s.kind == "none": my fail("unknown variable {quote}{target_name}{quote}", given)
+          if s.kind == "constant" or s.kind == "counter": my fail("{quote}{target_name}{quote} cannot be changed, so it cannot be given with {quote}&{quote}", given)
+          my expression(given)
+        but if arg.value == "default" do
+          # a default value is computed where the function is called, with constants and written values only #
+          my enter("function", name)
+          try_it do
+            my value(given)
+          if_wrong with problem do
+            my leave()
+            oops problem
+          end
+          my leave()
+        else do
+          my value(given)
+        end
+        add given.vtype to types
+        add arg_ref to refs
+      end
+    end
+    sp has my specialize(f, types, refs, n)
+    results = sp.return_types
+    if sp.checking: results = sp.assumed
+    if size of results == 0: return "void"
+    if size of results == 1: return results[1]
+    n.vtypes = results
+    return "tuple"
+  end
+
+  # does this list of instructions always end with a return (or oops, quit), whatever the path? #
+  define always_returns with body gives bool to_do
+    if size of body.kids == 0: return false
+    last_one has last of body.kids
+    if last_one.kind == "Return" or last_one.kind == "Oops" or last_one.kind == "Quit": return true
+    if last_one.kind == "If" do
+      if last_one.field("elseBody").kind == "#null": return false
+      for_each b in last_one.field("branches").kids do
+        if not my always_returns(b.field("body")): return false
+      end
+      return my always_returns(last_one.field("elseBody"))
+    end
+    if last_one.kind == "DependingOn" do
+      if last_one.field("otherwiseBody").kind == "#null": return false
+      for_each b in last_one.field("branches").kids do
+        if not my always_returns(b.field("body")): return false
+      end
+      return my always_returns(last_one.field("otherwiseBody"))
+    end
+    return false
+  end
+
+  # has this part a "return" with a value (not counting the actions and functions written inside)? #
+  define gives_values with n gives bool to_do
+    if n.kind == "Action" or n.kind == "Define" or n.kind == "ClassDef": return false
+    if n.kind == "Return" and size of n.field("values").kids > 0: return true
+    for_each k in n.kids do
+      if my gives_values(k): return true
+    end
+    return false
+  end
+
+  # what a function says it gives ("define f gives int"), checked once #
+  define declared_gives with f gives array of text to_do
+    if not f.declared_ready do
+      for_each t in f.node.field("gives").kids do
+        if t.value contains " or " or not my known_type(t.value): my not_yet("gives {t.value}")
+        add t.value to f.declared
+      end
+      f.declared_ready = true
+    end
+    return f.declared
+  end
+
+  # checks (once per kind of arguments) the body of a function #
+  define specialize with f, types, refs, call_node gives Spec to_do
+    keys is array of text = []
+    if size of types > 0 do
+      for_each k in 1 to size of types do
+        mark = ""
+        if refs[k]: mark = "&"
+        add mark + types[k] to keys
+      end
+    end
+    key = join keys with ","
+    for_each sp in my specs do
+      if sp.fn_name == f.name and sp.key == key do
+        if sp.checking do
+          # the function calls itself: use what its earlier "return"s give #
+          known_ok = true
+          known is array of text = []
+          if sp.has_guess do
+            known = sp.guess
+          but if sp.has_partial do
+            known = sp.partial
+          but if my gives_values(f.node.field("body")) do
+            known_ok = false
+          end
+          if not known_ok: my fail("{quote}{f.name}{quote} calls itself before giving a simple result: put the simple case first, like {quote}if n <= 1: return 1{quote}", call_node)
+          sp.assumed = known
+          sp.used_guess = known
+          sp.has_used_guess = true
+        end
+        return sp
+      end
+    end
+    sp has new Spec(f.name, key)
+    add sp to my specs
+    says = f.node.field("gives").kind != "#null"
+    declared is array of text = []
+    if says do
+      declared = my declared_gives(f)
+      sp.guess = declared
+      sp.has_guess = true
+    end
+    params has f.node.field("params")
+    body has f.node.field("body")
+    repeat 5 times do
+      sp.has_partial = false
+      sp.has_used_guess = false
+      my enter("function", f.name)
+      my spec has sp
+      try_it do
+        if size of params.kids > 0 do
+          for_each k in 1 to size of params.kids do
+            param has params.kids[k]
+            my define_name(param.field("name").value, "parameter", types[k], param.line, param.column, false)
+            my assign_name(param.field("name").value)
+          end
+        end
+        if size of body.kids > 0 do
+          for_each k in 1 to size of body.kids do
+            s has body.kids[k]
+            if s.kind == "Description" do
+              if k != 1: my fail("a text alone does nothing: write show {quote}…{quote} to display it (a description is only allowed as the first line of a function)", s)
+            else do
+              my statement(s)
+            end
+          end
+        end
+      if_wrong with problem do
+        my leave()
+        oops problem
+      end
+      results = my return_types
+      if says do
+        shown_list is array of text = []
+        for_each d in declared: add article(d) to shown_list
+        shown = join shown_list with ", "
+        if size of results == 0 and my always_returns(body): results = declared
+        if size of results != size of declared do
+          my leave()
+          what = "never gives a value with {quote}return{quote}"
+          if size of results > 0: what = "gives {size of results} value(s)"
+          my fail("{quote}{f.name}{quote} says it gives {shown}, but {what}", f.node)
+        end
+        if size of results > 0 do
+          for_each k in 1 to size of results do
+            want = declared[k]
+            if results[k] != want and unify(want, results[k]) != want do
+              line = my return_line
+              my leave()
+              my fail("{quote}{f.name}{quote} says it gives {article(want)}, but its {quote}return{quote} gives {article(results[k])} (line {line})", f.node)
+            end
+          end
+        end
+        results = declared
+      end
+      if size of results > 0 and not my always_returns(body) do
+        my leave()
+        my fail("{quote}{f.name}{quote} does not always give a value: some paths end without {quote}return{quote}", f.node)
+      end
+      my leave()
+      again = sp.has_used_guess and join sp.used_guess with "|" != join results with "|"
+      if again do
+        sp.guess = results
+        sp.has_guess = true
+      else do
+        sp.return_types = results
+        sp.checking = false
+        return sp
+      end
+    end
+    oops "{f.node.line}:{f.node.column}: cannot work out what {quote}{f.name}{quote} gives: make every {quote}return{quote} give the same kind of value"
   end
 
   define declaration with d to_do
@@ -743,8 +1183,12 @@ this is class Checker with :
       my statement(n)
     if_wrong with problem do
       if problem starts_with "NOT YET": oops problem
+      while size of my stack > 0: my leave()
       my loop_depth = saved_loop
       my block_depth = saved_block
+      for_each sp in my specs do
+        if sp.checking: sp.key = "#forgotten"
+      end
       cascade = false
       for_each name in my poisoned do
         if problem contains "{quote}{name}{quote}": cascade = true
@@ -758,10 +1202,15 @@ this is class Checker with :
   define check_program with root gives array of text to_do
     body has root.field("body")
     for_each n in body.kids do
-      if n.kind == "Define" or n.kind == "Use" or n.kind == "Test" or n.kind == "Bof" or n.kind == "ClassDef" or n.kind == "ChoiceDef" or n.kind == "AbilityDef": my not_yet(n.kind)
+      if n.kind == "Define": my collect_function(n)
+    end
+    for_each n in body.kids do
+      if n.kind == "Use" or n.kind == "Test" or n.kind == "Bof" or n.kind == "ClassDef" or n.kind == "ChoiceDef" or n.kind == "AbilityDef": my not_yet(n.kind)
     end
     try_it do
-      for_each n in body.kids: my guarded(n)
+      for_each n in body.kids do
+      if n.kind != "Define": my guarded(n)
+    end
     if_wrong with problem do
       if problem != "#errors": oops problem
     end
@@ -770,12 +1219,44 @@ this is class Checker with :
       for_each e in my errors: add "error {e}" to lines
       return lines
     end
+    for_each f in my functions do
+      if not f.used: add "the function {quote}{f.name}{quote} (line {f.node.line}) is never used, so it is not checked nor compiled" to my warnings
+    end
     types is array of text = []
-    for_each n in body.kids: my collect_types(n, &types)
+    for_each n in body.kids do
+      if n.kind != "Define": my collect_types(n, &types)
+    end
     sort types
     for_each t in types: add t to lines
     for_each w in my warnings: add "warning: {w}" to lines
     return lines
+  end
+
+  # functions can be called before they are written: they are collected first #
+  define collect_function with n to_do
+    name = n.field("name").value
+    f has my find_function(name)
+    if f.name != "": my fail("the function {quote}{name}{quote} is already defined (line {f.node.line})", n)
+    seen is array of text = []
+    first_default = 0
+    k = 0
+    for_each param in n.field("params").kids do
+      k = k + 1
+      p = param.field("name").value
+      if seen contains p: my fail("the parameter {quote}{p}{quote} appears twice", param)
+      add p to seen
+      has_default = param.field("defaultValue").kind != "#null"
+      if param.field("byRef").value == "true" and has_default: my fail("{quote}&{p}{quote} cannot have a default value: it must receive a variable", param)
+      if has_default and first_default == 0: first_default = k
+    end
+    if first_default > 0 do
+      k = 0
+      for_each param in n.field("params").kids do
+        k = k + 1
+        if k > first_default and param.field("defaultValue").kind == "#null": my fail("parameters with a default value come after the others", n.field("params").kids[first_default])
+      end
+    end
+    add new Fn(name, n) to my functions
   end
 
   define collect_types with n, &out to_do
@@ -799,4 +1280,12 @@ public define check_source with source gives array of text to_do
     if not (problem starts_with "NOT YET"): lines = ["error {problem}"]
   end
   return lines
+end
+
+define null_record gives Node: return new Node("#null")
+
+# a record at the place of a node #
+define node_at_place with kind, n gives Node to_do
+  r has new Node(kind, line: n.line, column: n.column, placed: true)
+  return r
 end
