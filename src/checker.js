@@ -1111,6 +1111,14 @@ export function check(program, options = {}) {
         return node.valueType;
       }
 
+      case 'TextTest': {
+        // c is a letter (of any language), c is a digit (0 to 9) (v1.6)
+        const type = value(node.operand);
+        if (!isText(type)) fail(`"is a ${node.test}" works on a letter or a text, found ${article(type)}`, node.operand);
+        node.valueType = 'bool';
+        return 'bool';
+      }
+
       case 'AbilityTest': {
         const type = value(node.operand);
         if (!isAbility(node.ability)) fail(`unknown ability "${node.ability}"`, node);

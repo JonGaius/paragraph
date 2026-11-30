@@ -100,7 +100,7 @@
 //               | "to_do" ( ":" statement | block "end" )            an action, kept for later
 //               | "[" [ expression { "," expression } ] "]"        an array
 //               | "{" [ expression ":" expression { "," ... } ] "}"  a map
-//               | LIBRARY [ unary ] "of" unary [ "where" or ]       size of tab, first 3 of tab
+//               | LIBRARY [ additive ] "of" unary [ "where" or ]    size of tab, first 3 of tab, first n - 1 of tab
 //               | "all" "of" unary "where" or | "position" "of" or "in" unary
 //               | "pick" expression [ "to" expression ] "of" unary
 //               | "cut" "pick" expression [ "to" expression ] "of" NAME
@@ -181,6 +181,7 @@ const WITH_WHERE = new Set(['first', 'last', 'count']);
  *   { type: 'LinkTest', operand, to | null }   { type: 'AbilityTest', operand, ability }
  *   { type: 'Pause' }   { type: 'Each', name, collection, body }
  *   { type: 'Take', names: { field, name, line, column }[], source }   (v1.5)
+ *   { type: 'TextTest', operand, test: 'letter' | 'digit' }   c is a letter, c is a digit (v1.6)
  *   { type: 'Task', action }   { type: 'WaitFor', task }   { type: 'TaskDone', operand }   (v1.4)
  *   { type: 'DependingOn', subject, branches: { choices: ({ value } | { from, to })[], body, line, column }[],
  *     otherwiseBody: Statement[] | null }
@@ -1433,7 +1434,7 @@ function createParser(tokens) {
         let count = null;
         if (COUNTABLE.has(step.value) && !isInstructionEnd(peek()) && !check('PIPE') && !checkKeyword('where') && !checkKeyword('by')
           && !check('RPAREN') && !checkKeyword('do') && !check('COLON') && !check('RBRACKET')) {
-          count = unary();
+          count = additive(); // a calculation: first n - 1 (v1.6)
         }
         let where = null;
         if (checkKeyword('where')) {
@@ -1543,6 +1544,14 @@ function createParser(tokens) {
       const op = advance();
       advance(); // empty
       return { type: 'Unary', operator: 'empty', operand: left, ...at(op) };
+    }
+    // c is a letter, c is a digit (v1.6)
+    if (checkKeyword('is') && peek(1).type === 'WORD' && (peek(1).value === 'a' || peek(1).value === 'an')
+      && ((peek(2).type === 'TYPE' && peek(2).value === 'letter') || (peek(2).type === 'WORD' && peek(2).value === 'digit'))) {
+      const op = advance();
+      advance(); // a
+      const test = advance().value;
+      return { type: 'TextTest', operand: left, test, ...at(op) };
     }
     if (checkKeyword('is') && (peek(1).type === 'TYPE' || isKeyword(peek(1), 'nothing') || (peek(1).type === 'WORD' && /^[A-Z]/.test(peek(1).value)))) {
       const op = advance();
@@ -1692,7 +1701,7 @@ function createParser(tokens) {
         return null;
       }
       try {
-        count = unary();
+        count = additive(); // the number can be a calculation: first (size of t) - 1 of t (v1.6)
       } catch {
         current = start;
         return null;

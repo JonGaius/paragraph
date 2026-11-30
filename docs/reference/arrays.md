@@ -167,9 +167,9 @@ show t
 
 ## size of, first of, last of
 
-**Écriture** : `size of t` · `first of t` · `last of t` · `first 2 of t` · `last 2 of t`
+**Écriture** : `size of t` · `first of t` · `last of t` · `first 2 of t` · `last 2 of t` · `first (size of t) - 1 of t`
 
-Le nombre d'éléments, le premier, le dernier, ou les premiers / derniers.
+Le nombre d'éléments, le premier, le dernier, ou les premiers / derniers. Le nombre devant `of` peut être un calcul.
 
 ```paragraph
 t = [5, 6, 7, 8]

@@ -1810,7 +1810,7 @@ this is class Parser with :
         n.set_text("name", s.value)
         n.attach("arg", left)
         if COUNTABLE contains s.value and not my at_instruction_end() and not my sees("PIPE") and not my check_keyword("where") and not my check_keyword("by") and not my sees("RPAREN") and not my check_keyword("do") and not my sees("COLON") and not my sees("RBRACKET") do
-          n.attach("count", my unary())
+          n.attach("count", my additive())
         else do
           n.set_null("count")
         end
@@ -1947,6 +1947,15 @@ this is class Parser with :
       n has node_at("Unary", op)
       n.set_text("operator", "empty")
       n.attach("operand", left)
+      return n
+    end
+    # c is a letter, c is a digit #
+    if my check_keyword("is") and after.kind == "WORD" and (after.value == "a" or after.value == "an") and (my peek(2).kind == "TYPE" and my peek(2).value == "letter" or my peek(2).kind == "WORD" and my peek(2).value == "digit") do
+      op has my advance()
+      my advance()
+      n has node_at("TextTest", op)
+      n.attach("operand", left)
+      n.set_text("test", my advance().value)
       return n
     end
     if my check_keyword("is") and (after.kind == "TYPE" or my is_keyword(after, "nothing") or after.kind == "WORD" and capital(after.value)) do
@@ -2126,7 +2135,7 @@ this is class Parser with :
       end
       failed = false
       try_it do
-        count has my unary()
+        count has my additive()
       if_wrong do
         failed = true
       end

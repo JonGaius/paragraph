@@ -20,3 +20,10 @@ show add_all(["a", "b"])
 show add_all(["c"], into: ["z"])
 define half with n is decimal: return n / 2
 show half(3)
+
+# a calculation before "of", the carriage return, letters and digits #
+t = [1, 2, 3, 4]
+show first (size of t) - 1 of t
+show code of "{return}"
+for_each c in "aÉ7 ж中_": show "{c}: {c is a letter} {c is a digit}"
+show "2026" is a digit

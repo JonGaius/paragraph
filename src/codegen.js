@@ -645,6 +645,11 @@ export function generate(program, options = {}) {
         toXmm0();
         return;
 
+      case 'TextTest':
+        runtime(node.test === 'letter' ? 'pg_text_is_letter' : 'pg_text_is_digit', [val(node.operand)]);
+        toXmm0();
+        return;
+
       case 'TaskDone':
         runtime('pg_task_done', [val(node.operand)]);
         toXmm0();

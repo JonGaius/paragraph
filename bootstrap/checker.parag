@@ -1052,6 +1052,11 @@ this is class Checker with :
       my fail("{quote}safe{quote} cannot add nothing to {article(t)}", n)
     end
     if kind == "TypeTest": return my type_test(n)
+    if kind == "TextTest" do
+      t = my value(n.field("operand"))
+      if not is_text(t): my fail("{quote}is a {n.field("test").value}{quote} works on a letter or a text, found {article(t)}", n.field("operand"))
+      return "bool"
+    end
     if kind == "AbilityTest" do
       t = my value(n.field("operand"))
       ability_name = n.field("ability").value

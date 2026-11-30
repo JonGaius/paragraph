@@ -17,7 +17,7 @@ define escape with value to_do
       out = out + "\n"
     but if c == "{tab}" do
       out = out + "\t"
-    but if c == 13 as letter do
+    but if c == "{return}" do
       out = out + "\r"
     else do
       out = out + c

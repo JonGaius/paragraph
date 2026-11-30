@@ -3,7 +3,7 @@
 ## 2026-11-30 — v1.6
 
 - **Fait** : la documentation est réorganisée en quatre parties (Guide, Référence, Notes techniques, Contribuer), avec une Référence d'environ 150 fiches (une par mot du langage, chacune avec un exemple vérifié par les tests) et une section pour les développeurs qui viennent de Python, JavaScript, Java ou C#.
-- **Fait, dans le langage** : une plage ne compte à rebours qu'avec un pas négatif (`for_each i in 3 to 1 step -1`) : `for_each k in 1 to size of t` ne fait aucun tour quand `t` est vide ; un paramètre peut dire son type (`into is array of text = []`), ce qui permet une valeur par défaut vide ; une fonction d'un fichier utilisé avec `use` peut avoir ses propres variables, même si le programme a les mêmes noms. Le parser et le vérificateur écrits en Paragraph suivent (382 programmes identiques).
+- **Fait, dans le langage** : une plage ne compte à rebours qu'avec un pas négatif (`for_each i in 3 to 1 step -1`) : `for_each k in 1 to size of t` ne fait aucun tour quand `t` est vide ; un paramètre peut dire son type (`into is array of text = []`), ce qui permet une valeur par défaut vide ; une fonction d'un fichier utilisé avec `use` peut avoir ses propres variables, même si le programme a les mêmes noms. Aussi : `c is a letter` (une lettre de n'importe quelle langue, d'après la table Unicode, dans le runtime) et `c is a digit` ; le caractère spécial `{return}` ; un calcul devant `of` (`first (size of t) - 1 of t`). Le lexer, le parser et le vérificateur écrits en Paragraph suivent (382 programmes identiques) ; le lexer en Paragraph reconnaît maintenant les lettres exactement comme celui du compilateur.
 
 ## 2026-11-30 — v1.5
 

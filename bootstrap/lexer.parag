@@ -41,8 +41,8 @@ SYMBOLS is always {
 # the symbols of two characters, checked first: "<=" is not "<" then "=" #
 DOUBLE_SYMBOLS is always {"==": "EQUAL_EQUAL", "!=": "NOT_EQUAL", "<=": "LESS_EQUAL", ">=": "GREATER_EQUAL"}
 
-# what {newline}, {tab}, {quote}, {apostrophe} stand for, in a text or a letter #
-SPECIALS is always {"newline": "{newline}", "tab": "{tab}", "quote": "{quote}", "apostrophe": "{apostrophe}"}
+# what {newline}, {tab}, {quote}, {apostrophe}, {return} stand for, in a text or a letter #
+SPECIALS is always {"newline": "{newline}", "tab": "{tab}", "quote": "{quote}", "apostrophe": "{apostrophe}", "return": "{return}"}
 
 # a French program (bof langue = "fr" fin): each French word stands for an English word #
 FRENCH is always {
@@ -71,7 +71,7 @@ FRENCH is always {
   "flottant": "float", "non_signé": "unsigned", "Liste": "List", "Ensemble": "Set", "Heure": "Time",
   "DateHeure": "DateTime", "Durée": "Duration", "Fichier": "File", "Dossier": "Folder", "change": "changes",
   "être": "be", "lié": "linked", "avant": "before", "après": "after", "derrière": "behind", "devant": "ahead",
-  "devient": "becomes", "donne": "gives", "extrais": "take", "fini": "done", "pour": "for", "n_importe_quoi": "anything", "grille": "table",
+  "devient": "becomes", "une": "a", "un": "a", "chiffre": "digit", "donne": "gives", "extrais": "take", "fini": "done", "pour": "for", "n_importe_quoi": "anything", "grille": "table",
   "gras": "bold", "hexa": "hex", "binaire": "binary", "fichiers": "files", "dossiers": "folders",
   "dossier": "folder", "sous": "under", "au_dessus": "above", "premier": "first", "dernier": "last",
   "taille": "size", "somme": "sum", "moyenne": "average", "haut": "top", "bas": "bottom", "trié": "sorted",
@@ -96,13 +96,10 @@ close_class
 # Is c a digit, from 0 to 9? #
 define is_digit with c: return c >= "0" and c <= "9"
 
-# Is c a letter (with accents too) or _ ? #
+# Is c a letter (of any language) or _ ? (A letter beyond 65535 does not count, as in src/lexer.js.) #
 define is_letter with c to_do
-  if c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c == "_": return true
-  n = code of (c as letter)
-  if n < 192 or n == 215 or n == 247: return false
-  # Latin with accents, Greek, Cyrillic, … then Japanese, Chinese, Korean #
-  return n < 8192 or n >= 12352 and n <= 40959 or n >= 44032 and n <= 55215
+  if c == "_": return true
+  return c is a letter and code of c <= 65535
 end
 
 this is class Lexer with :
@@ -283,7 +280,7 @@ this is class Lexer with :
       end
       if c == "{{" do
         special, inner, inner_line, inner_column = my read_braces()
-        if not special: my fail("a letter cannot contain a {quote}{{…}}{quote} value, only one character or {{newline}}, {{tab}}, {{quote}}, {{apostrophe}}", start_line, start_column)
+        if not special: my fail("a letter cannot contain a {quote}{{…}}{quote} value, only one character or {{newline}}, {{tab}}, {{quote}}, {{apostrophe}}, {{return}}", start_line, start_column)
         value = value + SPECIALS[inner]
         count = count + 1
         skip
@@ -311,7 +308,7 @@ this is class Lexer with :
       start_column = my column
 
       # spaces and tabs separate tokens, but mean nothing #
-      if c == " " or c == "{tab}" or c == 13 as letter do
+      if c == " " or c == "{tab}" or c == "{return}" do
         my advance()
         skip
       end
@@ -418,11 +415,11 @@ A text that starts with a line break (spec 2.7) loses that line break, its last 
 spaces, and the indentation shared by all its lines. Another text stays as it is.
 #
 define clean_multiline with marked to_do
-  if not (marked starts_with "{newline}") and not (marked starts_with (13 as letter) + "{newline}"): return marked
+  if not (marked starts_with "{newline}") and not (marked starts_with "{return}{newline}"): return marked
   lines = split marked by "{newline}"
   remove pick 1 of lines
   for_each k in 1 to size of lines do
-    if lines[k] ends_with (13 as letter) do
+    if lines[k] ends_with "{return}" do
       n = size of lines[k] - 1
       lines[k] = first n of lines[k]
     end

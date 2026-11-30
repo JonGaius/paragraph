@@ -87,12 +87,9 @@ error 5:8: "+" needs numbers, found a bool
 
 Ce qui reste à voir pour la suite :
 
-- pas de caractère spécial pour le retour chariot : on écrit `13 as letter` ;
-- pas de test « est une lettre » pour toutes les langues : `is_letter` reconnaît les lettres latines, grecques, cyrilliques, chinoises, japonaises et coréennes ;
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
-- `first (size of t) - 1 of t` ne se lit pas : le nombre devant `of` ne peut pas être un calcul (écrire `t[1 to size of t - 1]`, ou passer par une variable) ;
 - un tableau donné à une fonction est copié : pour qu'elle le remplisse, il faut `&` (`define collect with n, &out`) ;
-- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés (v1.5) ; une plage ne compte à rebours qu'avec un pas négatif, un paramètre peut dire son type (et avoir une liste vide par défaut), une fonction d'un autre fichier a ses propres variables (v1.6).
+- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés (v1.5) ; une plage ne compte à rebours qu'avec un pas négatif, un paramètre peut dire son type (et avoir une liste vide par défaut), une fonction d'un autre fichier a ses propres variables, `{return}`, `c is a letter`, un calcul devant `of` (v1.6).
 
 ## La suite
 

@@ -69,6 +69,7 @@ export const SPECIAL_CHARACTERS = {
   tab: '\t',
   quote: '"',
   apostrophe: "'",
+  return: '\r', // the carriage return (v1.6)
 };
 
 const SINGLE_CHAR_TOKENS = {
@@ -279,7 +280,7 @@ export function tokenize(source, start = { line: 1, column: 1 }, language = lang
       if (c === '{') {
         const braces = readBraces('a letter');
         if (!braces.word) {
-          fail('a letter cannot contain a "{…}" value, only one character or {newline}, {tab}, {quote}, {apostrophe}', startLine, startColumn);
+          fail('a letter cannot contain a "{…}" value, only one character or {newline}, {tab}, {quote}, {apostrophe}, {return}', startLine, startColumn);
         }
         value += SPECIAL_CHARACTERS[braces.word];
         continue;

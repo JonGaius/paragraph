@@ -21,7 +21,7 @@ braces: { and }
 
 ## Caractères spéciaux
 
-**Écriture** : `{newline}`, `{tab}`, `{quote}`, `{apostrophe}`
+**Écriture** : `{newline}`, `{tab}`, `{quote}`, `{apostrophe}`, `{return}`
 
 Tous les caractères spéciaux s'écrivent entre accolades, dans un texte ou une lettre.
 
@@ -157,6 +157,29 @@ show join parts with " - "
 ```text
 ["a", "b", "c"]
 a - b - c
+```
+
+## is a letter, is a digit
+
+**Écriture** : `c is a letter` · `c is a digit`
+
+Demande si une lettre (ou chaque lettre d'un texte, qui ne doit pas être vide) est une lettre, dans n'importe quelle langue, ou un chiffre de 0 à 9.
+
+- **Donne** : un `bool`.
+- **Erreurs** : `"is a letter" works on a letter or a text, found an int`.
+
+```paragraph
+show 'é' is a letter
+show "中文" is a letter
+show '7' is a digit
+show "a1" is a letter
+```
+
+```text
+true
+true
+true
+false
 ```
 
 ## starts_with, ends_with, matches

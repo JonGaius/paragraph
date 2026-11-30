@@ -6,3 +6,13 @@ not the same words
 ["a", "b"]
 ["z", "c"]
 1.5
+[1, 2, 3]
+13
+a: true false
+É: true false
+7: false true
+ : false false
+ж: true false
+中: true false
+_: false false
+true

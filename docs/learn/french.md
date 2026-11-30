@@ -208,6 +208,8 @@ Les phrases des messages d'erreur restent en anglais (seuls les mots du langage 
 | `derrière` | `behind` |
 | `devant` | `ahead` |
 | `devient` | `becomes` |
+| `une`, `un` | `a` (dans `est une lettre`, `est un chiffre`) |
+| `chiffre` | `digit` |
 | `n_importe_quoi` | `anything` |
 | `grille` | `table` |
 | `gras` | `bold` |

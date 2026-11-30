@@ -48,6 +48,7 @@ Certains caractères ne peuvent pas s'écrire directement dans un texte. On les 
 | `{tab}` | une tabulation |
 | `{quote}` | un guillemet double `"` |
 | `{apostrophe}` | une apostrophe `'` |
+| `{return}` | un retour chariot (le caractère 13, qu'on trouve à la fin des lignes de certains fichiers) |
 | <code v-pre>{{</code> et <code v-pre>}}</code> | une accolade `{` ou `}` |
 
 ```paragraph
@@ -160,6 +161,24 @@ B
 
 - `n as letter` donne la lettre du code `n` ;
 - `code of x` donne le code de la première lettre de `x`.
+
+## Une lettre, un chiffre : `is a letter`, `is a digit`
+
+`is a letter` demande si une lettre (ou chaque lettre d'un texte) est une lettre, dans n'importe quelle langue ; `is a digit` demande si c'est un chiffre de 0 à 9.
+
+```paragraph
+for_each c in "aÉ7 ж": show "{c}: {c is a letter} {c is a digit}"
+show "2026" is a digit
+```
+
+```text
+a: true false
+É: true false
+7: false true
+ : false false
+ж: true false
+true
+```
 
 ## Un texte est une suite de lettres
 
