@@ -9,4 +9,7 @@ end
 use check_source from "checker.parag"
 
 check size of $args == 1, "give the file to read: paragraph bootstrap/types.parag file.parag"
-for_each line in check_source(read new File($args[1])): show line
+given_file = $args[1]
+given_folder = "."
+if given_file contains "/": given_folder = given_file[1 to size of given_file - size of (last of split given_file by "/") - 1]
+for_each line in check_source(read new File(given_file), given_folder): show line

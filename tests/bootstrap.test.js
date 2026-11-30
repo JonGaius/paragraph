@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, dirname } from 'node:path';
 import { compile, assemble, ParagraphError } from '../src/index.js';
 import { tokenize } from '../src/lexer.js';
 import { parse } from '../src/parser.js';
@@ -79,11 +79,11 @@ export function treeDump(source) {
  * errors, or the type of each expression ("line:column Kind type", sorted) and the warnings. The standard
  * library is left out (the checker in Paragraph does not link it yet).
  */
-export function typesDump(source) {
+export function typesDump(source, dir = root) {
   let program;
   try {
     program = parse(tokenize(source));
-    linkModules(program, { dir: root, sources: new Map() });
+    linkModules(program, { dir, sources: new Map() });
   } catch (error) {
     if (!(error instanceof ParagraphError)) throw error;
     return `error ${error.line}:${error.column}: ${error.message}\n`;
@@ -163,12 +163,16 @@ test('bootstrap checker: the programs it covers', () => {
   const wrong = [];
   const sources = [...files.map((f) => readFileSync(f, 'utf8')), ...snippets];
   sources.forEach((source, k) => {
-    const file = join(work, `checked${k}.parag`);
-    writeFileSync(file, source);
+    // a file of the project is read where it is (its "use" find their files); a short program is written apart
+    let file = files[k];
+    if (k >= files.length) {
+      file = join(work, `checked${k}.parag`);
+      writeFileSync(file, source);
+    }
     const result = spawnSync(typesExe, [file], { encoding: 'utf8' });
     if (result.stdout.startsWith('skip ')) return;
     covered++;
-    const expected = typesDump(source);
+    const expected = typesDump(source, dirname(file));
     if (result.stdout !== expected) {
       const a = result.stdout.split('\n');
       const b = expected.split('\n');
@@ -178,5 +182,5 @@ test('bootstrap checker: the programs it covers', () => {
   });
   console.log(`# the checker in Paragraph covers ${covered} of ${sources.length} programs`);
   assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
-  assert.ok(covered >= 365, `only ${covered} programs covered`);
+  assert.ok(covered >= 380, `only ${covered} programs covered`);
 });

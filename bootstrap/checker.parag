@@ -9,6 +9,7 @@
 #
 
 use parse from "parser.parag"
+use tokenize from "lexer.parag"
 
 WHOLE is always ["tinyint", "smallint", "int", "bigint", "unsigned tinyint", "unsigned smallint", "unsigned int", "unsigned bigint"]
 BUILT_IN is always ["List", "Set", "Document", "Date", "Time", "DateTime", "Duration", "File", "Folder"]
@@ -31,6 +32,7 @@ close_class
 this is class Fn with :
   name is text,
   node is Node,
+  module is text = "",
   used is bool = false,
   owner is text = "",
   visibility is text = "public",
@@ -372,6 +374,189 @@ define did_you_mean with name, candidates gives text to_do
 end
 
 
+# ---------- files used with "use" (what src/modules.js does) ---------- #
+
+# a file used with "use": its definitions, and the names it shares #
+this is class Loaded with :
+  path is text,
+  prefix is text,
+  defs is array of Node = [],
+  names is array of text = [],
+  exported is array of bool = [],
+  merged is bool = false
+close_class
+
+define dirname_of with path gives text to_do
+  if not (path contains "/"): return "."
+  k = size of path
+  while path[k] != "/": k = k - 1
+  if k == 1: return "/"
+  return path[1 to k - 1]
+end
+
+define basename_of with path gives text to_do
+  if not (path contains "/"): return path
+  k = size of path
+  while path[k] != "/": k = k - 1
+  if k == size of path: return ""
+  return path[k + 1 to size of path]
+end
+
+# a path from a folder: "a/b" and "../c.parag" give "a/c.parag" #
+define resolve_path with folder, path gives text to_do
+  whole = path
+  if not (path starts_with "/"): whole = folder + "/" + path
+  absolute = whole starts_with "/"
+  parts is array of text = []
+  for_each piece in split whole by "/" do
+    if piece == "" or piece == ".": skip
+    if piece == ".." and size of parts > 0 and last of parts != ".." do
+      remove pick size of parts of parts
+      skip
+    end
+    if piece == ".." and absolute: skip
+    add piece to parts
+  end
+  if absolute: return "/" + join parts with "/"
+  return join parts with "/"
+end
+
+# a node, and every node under it #
+define all_nodes with n, &out to_do
+  add n to out
+  for_each k in n.kids: all_nodes(k, &out)
+end
+
+this is class Linker with :
+  loaded is array of Loaded = [],
+  modules is array of text = [],
+  alias_names is array of text = [],
+  alias_targets is array of text = [],
+
+  # reads, parses and links one used file (once), and gives what it shares #
+  define load with use_node, from_dir, chain gives Loaded to_do
+    written_path = use_node.field("path").value
+    path = written_path
+    if not (written_path starts_with "/"): path = resolve_path(from_dir, written_path)
+    line = use_node.field("pathLine").value as int
+    column = use_node.field("pathColumn").value as int
+    if chain contains path do
+      shown is array of text = []
+      started = false
+      for_each c in chain do
+        if c == path: started = true
+        if started: add basename_of(c) to shown
+      end
+      add basename_of(path) to shown
+      oops "{line}:{column}: these files use each other in a loop: {join shown with " → "}"
+    end
+    for_each l in my loaded do
+      if l.path == path: return l
+    end
+    file_name = basename_of(path)
+    prefix = file_name
+    if prefix ends_with ".parag": prefix = prefix[1 to size of prefix - 6]
+    valid = prefix != "" and (prefix[1] >= "a" and prefix[1] <= "z" or prefix[1] == "_")
+    for_each c in split prefix by "" do
+      if not (c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c >= "0" and c <= "9" or c == "_"): valid = false
+    end
+    if valid do
+      words = tokenize(prefix)
+      if words[1].kind == "KEYWORD" or words[1].kind == "TYPE": valid = false
+    end
+    if not valid: oops "{line}:{column}: the name of a used file must be usable as a name, like {quote}math.parag{quote} (it becomes {quote}math.{quote}), not {quote}{file_name}{quote}"
+    source = ""
+    found = true
+    try_it do
+      source = read new File(path)
+    if_wrong do
+      found = false
+    end
+    if not found: oops "{line}:{column}: cannot find {quote}{written_path}{quote}"
+    tree has parse(source)
+    longer = chain
+    add path to longer
+    own_names, own_targets = my link(tree, dirname_of(path), longer)
+    functions is array of text = []
+    constants is array of text = []
+    for_each n in tree.field("body").kids do
+      if n.kind == "Define" and not (n.value starts_with "module:"): add n.field("name").value to functions
+      if n.kind == "Constant" and not (n.value starts_with "module:"): add n.field("name").value to constants
+    end
+    defs is array of Node = []
+    for_each n in tree.field("body").kids do
+      if n.value starts_with "module:" or ["Define", "Constant", "ClassDef", "ChoiceDef"] contains n.kind: add n to defs
+    end
+    # the names of this file are renamed inside its own definitions; its own aliases are resolved #
+    for_each d in defs do
+      if d.value starts_with "module:": skip
+      inside is array of Node = []
+      all_nodes(d, &inside)
+      for_each node in inside do
+        if node.kind == "Call" do
+          called = node.field("name").value
+          if functions contains called do
+            node.rename("name", "{prefix}.{called}")
+          but if own_names contains called do
+            node.rename("name", own_targets[position of called in own_names])
+          end
+        end
+        if node.kind == "Variable" do
+          read_name = node.field("name").value
+          if constants contains read_name do
+            node.rename("name", "{prefix}.{read_name}")
+          but if own_names contains read_name do
+            node.rename("name", own_targets[position of read_name in own_names])
+          end
+        end
+      end
+    end
+    l has new Loaded(path, prefix)
+    for_each d in defs do
+      if d.value starts_with "module:": skip
+      if d.kind == "Define" or d.kind == "Constant" do
+        add d.field("name").value to l.names
+        add d.field("exported").value == "true" to l.exported
+        d.rename("name", "{prefix}.{d.field("name").value}")
+      end
+      d.value = "module:{prefix}"
+    end
+    l.defs = defs
+    add l to my loaded
+    return l
+  end
+
+  # links the "use" of one file; gives its aliases (use x from …) #
+  define link with tree, folder, chain gives array of text, array of text to_do
+    own_names is array of text = []
+    own_targets is array of text = []
+    body is array of Node = []
+    for_each n in tree.field("body").kids do
+      if n.kind != "Use" do
+        add n to body
+        skip
+      end
+      used has my load(n, folder, chain)
+      if not (my modules contains used.prefix): add used.prefix to my modules
+      if not used.merged do
+        used.merged = true
+        for_each d in used.defs: add d to body
+      end
+      for_each r in n.field("names").kids do
+        wanted = r.field("name").value
+        if not (used.names contains wanted): oops "{r.line}:{r.column}: {used.prefix}.parag has no function or constant {quote}{wanted}{quote}"
+        if not used.exported[position of wanted in used.names]: oops "{r.line}:{r.column}: {quote}{wanted}{quote} is not public in {used.prefix}.parag: write {quote}public{quote} before it there to share it"
+        add wanted to own_names
+        add "{used.prefix}.{wanted}" to own_targets
+      end
+    end
+    list has new Node("#list")
+    for_each n in body: list.attach("", n)
+    tree.replace_field("body", list)
+    return own_names, own_targets
+  end
+close_class
+
 this is class Checker with :
   symbols is array of Symbol = [],
   globals is array of Symbol = [],
@@ -412,6 +597,12 @@ this is class Checker with :
   in_timer is bool = false,
   never_narrowed is array of text = [],
   abilities is array of Node = [],
+  modules is array of text = [],
+  alias_names is array of text = [],
+  alias_targets is array of text = [],
+  module_constants is array of text = [],
+  module_exported is array of bool = [],
+  folder is text = ".",
 
   define create to_do
     nobody has new Spec("", "")
@@ -467,6 +658,12 @@ this is class Checker with :
       if s.name == name: return true
     end
     return false
+  end
+
+  # use double_it from "math.parag": double_it means math.double_it ("" if it is not an alias) #
+  define alias_of with name gives text to_do
+    if my alias_names contains name: return my alias_targets[position of name in my alias_names]
+    return ""
   end
 
   define find_function with name gives Fn to_do
@@ -812,7 +1009,7 @@ this is class Checker with :
       if n.field("to").kind != "#null": return s.vtype
       return element_of(s.vtype)
     end
-    if kind == "CallValue": return my call_value(n, n.field("callee"))
+    if kind == "CallValue": return my call_value(n, n.extra[1])
     if kind == "Library": return my library(n)
     if kind == "New": return my new_object(n, false)
     if kind == "Field": return my field_access(n)
@@ -938,6 +1135,10 @@ this is class Checker with :
 
   define variable with n gives text to_do
     name = n.field("name").value
+    if my find(name).kind == "none" and my alias_of(name) != "" and my module_constants contains my alias_of(name) do
+      name = my alias_of(name)
+      n.rename("name", name)
+    end
     s has my find(name)
     if s.kind == "none" and my it_class != "" and my find_field(my it_class, name).name != "" do
       # inside "where" on objects: "title" means "it.title" #
@@ -956,9 +1157,11 @@ this is class Checker with :
       who = "{quote}{my scope_name}{quote}"
       if my scope_kind == "action": who = "an action"
       if my scope_kind != "main" and my main_has(name): my fail("{who} only sees its parameters, its own variables and the constants: give {quote}{name}{quote} as a parameter", n)
-      if my find_function(name).name != "" do
-        my function_value(name)
-        return "function#{name}"
+      if my find_function(name).name != "" or my alias_of(name) != "" do
+        target_name = name
+        if my find_function(name).name == "": target_name = my alias_of(name)
+        my function_value(target_name)
+        return "function#{target_name}"
       end
       if name == "it": my fail("{quote}it{quote} only exists inside a {quote}where{quote} condition, where it is the item looked at", n)
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
@@ -1492,9 +1695,9 @@ this is class Checker with :
     keys.set_text("name", item)
     keys.set_int("nameLine", by.line)
     keys.set_int("nameColumn", by.column)
-    keys.attach("collection", collection)
+    keys.attach("collection", copy_node(collection))
     rule_call has new Node("CallValue", line: by.line, column: by.column, placed: true)
-    rule_call.attach("callee", callee)
+    rule_call.extra = [callee]
     rule_name = by_name
     if rule_name == "": rule_name = "the rule"
     rule_call.set_text("name", rule_name)
@@ -2597,6 +2800,20 @@ this is class Checker with :
       n.kind = "ChoiceValue"
       return choice_name
     end
+    if receiver.kind == "Variable" and my modules contains receiver.field("name").value and my find(receiver.field("name").value).kind == "none" do
+      module_name = receiver.field("name").value
+      full = "{module_name}.{field_name}"
+      if not (my module_constants contains full) do
+        if my find_function(full).name != "": my fail("{quote}{field_name}{quote} is a function of {module_name}.parag: write {quote}{full}(…){quote}", n)
+        my fail("{module_name}.parag has no constant {quote}{field_name}{quote}", n)
+      end
+      if not my module_exported[position of full in my module_constants]: my fail("{quote}{field_name}{quote} is not public in {module_name}.parag: write {quote}public{quote} before it there to share it", n)
+      empty_kids is array of Node = []
+      n.kids = empty_kids
+      n.kind = "Variable"
+      n.set_text("name", full)
+      return my expression(n)
+    end
     object_type = my value(receiver)
     built_in = my built_in_field(n, object_type)
     if built_in != "": return built_in
@@ -2706,6 +2923,17 @@ this is class Checker with :
   end
 
   define method_call with n gives text to_do
+    receiver has n.field("object")
+    if receiver.kind == "Variable" and my modules contains receiver.field("name").value and my find(receiver.field("name").value).kind == "none" do
+      module_name = receiver.field("name").value
+      full = "{module_name}.{n.field("name").value}"
+      f has my find_function(full)
+      if f.name == "": my fail("{module_name}.parag has no function {quote}{n.field("name").value}{quote}", n)
+      if f.node.field("exported").value != "true": my fail("{quote}{n.field("name").value}{quote} is not public in {module_name}.parag: write {quote}public{quote} before it there to share it", n)
+      n.kind = "Call"
+      n.rename("name", full)
+      return my call(n)
+    end
     t = my member_of(n)
     method_name = n.field("name").value
     if my is_ability(t): return my dispatched_call(n, t)
@@ -2878,6 +3106,10 @@ this is class Checker with :
       my check_question(n.field("question").value == "true", t, e)
       s has my define_name(n.field("name").value, "constant", t, n.line, n.column, true)
       if e.kind == "Percent": s.percent = true
+      if n.value starts_with "module:" do
+        add n.field("name").value to my module_constants
+        add n.field("exported").value == "true" to my module_exported
+      end
       my assign_name(n.field("name").value)
       return
     end
@@ -3259,6 +3491,7 @@ this is class Checker with :
       add "{quote}pause{quote} (line {n.line}) stops the program and waits for commands: remove it when the program is ready" to my warnings
       return
     end
+    if kind == "Define": my fail("a function is defined at the top level of the program, not inside a block or another function", n)
     if kind == "Test": my fail("a test is written at the top level of the program, not inside a block", n)
     if kind == "Use": my fail("{quote}use{quote} is written at the top level of the file, outside any block", n)
     my not_yet(kind)
@@ -3655,7 +3888,7 @@ this is class Checker with :
           if param.field("defaultValue").kind == "#null": my fail("{quote}{name}{quote} needs a value for {quote}{param.field("name").value}{quote}", n)
           r has node_at_place("", n)
           r.value = "default"
-          r.attach("value", param.field("defaultValue"))
+          r.attach("value", copy_node(param.field("defaultValue")))
           r.set_flag("byRef", false)
           given[k] = r
         end
@@ -3666,6 +3899,10 @@ this is class Checker with :
 
   define call with n gives text to_do
     name = n.field("name").value
+    if my find_function(name).name == "" and my alias_of(name) != "" do
+      name = my alias_of(name)
+      n.rename("name", name)
+    end
     f has my find_function(name)
     if f.name == "" and my find(name).kind != "none" and is_callable(my find(name).vtype) do
       callee has new Node("Variable", line: n.line, column: n.column, placed: true)
@@ -4108,10 +4345,13 @@ this is class Checker with :
   end
 
   define check_program with root gives array of text to_do
+    linker has new Linker
+    no_chain is array of text = []
+    names, targets = linker.link(root, my folder, no_chain)
+    my modules = linker.modules
+    my alias_names = names
+    my alias_targets = targets
     body has root.field("body")
-    for_each n in body.kids do
-      if n.kind == "Use": my not_yet(n.kind)
-    end
     my find_locks(root)
     my prepare_actions(root)
     my collect_types(body)
@@ -4145,7 +4385,7 @@ this is class Checker with :
       return lines
     end
     for_each f in my functions do
-      if not f.used: add "the function {quote}{f.name}{quote} (line {f.node.line}) is never used, so it is not checked nor compiled" to my warnings
+      if not f.used and not (f.node.value starts_with "module:"): add "the function {quote}{f.name}{quote} (line {f.node.line}) is never used, so it is not checked nor compiled" to my warnings
     end
     types is array of text = []
     for_each n in body.kids do
@@ -4202,8 +4442,9 @@ close_class
   What the checker says about a program: its errors ("error line:column: message"), or the type of each
   expression ("line:column Kind type", in order) and its warnings. "skip …" if it is not covered yet.
 #
-public define check_source with source gives array of text to_do
+public define check_source with source, folder gives array of text to_do
   checker has new Checker
+  checker.folder = folder
   lines is array of text = []
   try_it do
     root has parse(source)

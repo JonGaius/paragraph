@@ -45,6 +45,7 @@ this is class Node with :
   one_line is bool = false,
   vtype is text = "",
   vtypes is array of text = [],
+  extra is array of Node = [],
 
   # a field that holds a node (or a leaf, a list…) #
   define attach with role, child to_do
@@ -64,6 +65,13 @@ this is class Node with :
     list has new Node("#list")
     for_each w in words: list.attach("", leaf("#text", w))
     my attach(role, list)
+  end
+
+  # changes the value of the leaf with this role #
+  define rename with role, word to_do
+    for_each k in my kids do
+      if k.role == role: k.value = word
+    end
   end
 
   # puts a node in place of the field with this role #

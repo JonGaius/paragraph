@@ -52,7 +52,7 @@ Program
 - Une erreur est `return my fail("…")` : `fail` finit par `oops`, et dit quand même ce qu'elle donnerait (`gives Node`).
 - Les deux parsers donnent le même arbre pour les 124 fichiers du projet (le parser en Paragraph compris), et la même erreur, au même endroit, pour les programmes faux. Le parser en Paragraph lit ses 2 500 lignes en 0,8 s (0,2 s pour celui en JavaScript, avec le démarrage de Node).
 
-## Le vérificateur (première partie)
+## Le vérificateur
 
 ```sh
 paragraph bootstrap/types.parag tests/fixtures/several-errors.parag
@@ -64,9 +64,10 @@ error 3:9: "+" cannot join a text and an int: write the value inside the text, l
 error 5:8: "+" needs numbers, found a bool
 ```
 
-- Une classe `Checker` parcourt l'arbre du parser. Pour chaque expression, elle range son type dans le nœud (`vtype`) ; `src/checker.js` range le sien dans `node.checkedType`. Le test compare, pour chaque programme, les erreurs (jusqu'à 10 à la fois, avec les mêmes règles pour taire les erreurs en cascade), ou le type de chaque expression et les avertissements.
-- Il couvre les valeurs, les variables (et leurs blocs), les constantes, les déclarations, les calculs, les textes, les conditions, les boucles, les tableaux, les dictionnaires et les **fonctions** : arguments nommés, valeurs par défaut, `&`, plusieurs résultats, `gives`, et une vérification par sorte d'arguments (une *spécialisation*), même quand la fonction s'appelle elle-même. Chaque fonction a ses propres variables : entrer dans une fonction met de côté celles du programme. Pour le reste, il s'arrête avec « NOT YET : … » et le test passe ce programme : il couvre aujourd'hui **183 programmes sur 380**, avec exactement les mêmes résultats.
-- Les morceaux suivants : les classes, la bibliothèque (`size of`, `first of`…), `has`, `nothing` et les types « peut être », puis le reste.
+- `bootstrap/checker.parag` (4 500 lignes) fait ce que fait `src/checker.js` : une classe `Linker` relie d'abord les fichiers utilisés avec `use` (ce que fait `src/modules.js` : noms renommés en `math.double_it`, `public`, boucles entre fichiers), puis une classe `Checker` parcourt l'arbre. Pour chaque expression, elle range son type dans le nœud (`vtype`) ; `src/checker.js` range le sien dans `node.checkedType`.
+- Tout le langage y est : valeurs, variables et leurs blocs, constantes, nombres de toutes les tailles, textes, conditions, boucles, tableaux, dictionnaires, fonctions et leurs spécialisations, `gives`, classes, héritage, capacités et polymorphisme, `nothing` et les types « peut être » (avec ce qu'on sait d'une variable après un `if`), actions et leurs copies, minuteurs, réactions, tâches, `List`, `Set`, `Document`, dates, durées, fichiers, permissions, `unsafe`, liens et verrous, tests.
+- Le test compare, pour chaque programme, les erreurs (jusqu'à 10 à la fois, avec les mêmes règles pour taire les erreurs en cascade), ou le type de chaque expression et les avertissements : **les 380 programmes** (les fichiers du projet, dont le vérificateur lui-même, et les petits programmes des tests unitaires) donnent exactement le même résultat.
+- Pas encore : la bibliothèque standard (`src/library/core.parag`) n'est pas reliée (le test la laisse de côté des deux côtés), et le vérificateur ne prépare pas encore ce dont le générateur aura besoin (la place de chaque variable, les cases cachées…).
 
 ## Ce que le bootstrap a appris au langage
 
@@ -90,10 +91,12 @@ Ce qui reste à voir pour la suite :
 - pas de test « est une lettre » pour toutes les langues : `is_letter` reconnaît les lettres latines, grecques, cyrilliques, chinoises, japonaises et coréennes ;
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
 - `first (size of t) - 1 of t` ne se lit pas : le nombre devant `of` ne peut pas être un calcul (écrire `t[1 to size of t - 1]`, ou passer par une variable) ;
+- une fonction (même dans un autre fichier) ne peut pas donner une valeur à un nom qui est aussi une variable du programme principal : `types.parag` a dû appeler les siennes `given_file`, `given_folder` ;
+- une valeur par défaut ne peut pas être un tableau vide (`facts = []`), faute de pouvoir écrire son type ;
 - `for_each k in 1 to size of t` sur un tableau vide fait deux tours (1, puis 0) : une plage va à rebours toute seule, même avec `step 1` ;
 - un tableau donné à une fonction est copié : pour qu'elle le remplisse, il faut `&` (`define collect with n, &out`) ;
 - ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés.
 
 ## La suite
 
-Le **vérificateur** (`src/checker.js`, le plus gros morceau) : il lira l'arbre, vérifiera les types et préparera ce que le générateur d'assembleur écrira.
+Le **générateur d'assembleur** (`src/codegen.js`) : il lira l'arbre vérifié et écrira l'assembleur x86-64. Avant lui, le vérificateur en Paragraph devra noter ce dont il a besoin (la place de chaque variable, les cases cachées des boucles…). Quand il sera fait, le compilateur en Paragraph pourra se compiler lui-même.
