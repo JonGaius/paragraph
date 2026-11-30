@@ -191,6 +191,8 @@ this is class Checker with :
   has_returns is bool = false,
   return_line is int = 0,
   spec is Spec,
+  wrong_depth is int = 0,
+  granted is array of text = [],
 
   define create to_do
     nobody has new Spec("", "")
@@ -370,6 +372,26 @@ this is class Checker with :
     if kind == "MapLiteral": return my map_literal(n)
     if kind == "Index": return my index(n)
     if kind == "Call": return my call(n)
+    if kind == "Library": return my library(n)
+    if kind == "Join" do
+      t = my value(n.field("array"))
+      if not is_array(t): my fail("{quote}join{quote} needs an array, found {article(t)}", n.field("array"))
+      my text_value(n.field("separator"), "the separator of {quote}join{quote}")
+      return "text"
+    end
+    if kind == "Split" do
+      my text_value(n.field("text"), "{quote}split{quote}")
+      my text_value(n.field("separator"), "the separator of {quote}split{quote}")
+      return "array of text"
+    end
+    if kind == "RandomBetween" do
+      for_each role in ["from", "to"] do
+        t = my value(n.field(role))
+        if not is_whole(t): my fail("{quote}random a to b{quote} needs whole numbers, found {article(t)}", n.field(role))
+      end
+      return "int"
+    end
+    if kind == "RandomDecimal": return "decimal"
     return my not_yet(kind)
   end
 
@@ -525,6 +547,169 @@ this is class Checker with :
       val = mv
     end
     return "map of {key} to {val}"
+  end
+
+  define text_value with n, what to_do
+    t = my value(n)
+    if not is_text(t): my fail("{what} needs a text, found {article(t)}", n)
+  end
+
+  define whole_number with n, what to_do
+    t = my value(n)
+    if not is_whole(t): my fail("{what} must be a whole number, found {article(t)}", n)
+  end
+
+  # a "where" condition: "it" stands for each item #
+  define with_it_condition with item, condition gives text to_do
+    found = false
+    for_each s in my symbols do
+      if s.name == "it": found = true
+    end
+    if found: my not_yet("a where inside a where")
+    was_assigned = my assigned contains "it"
+    it_symbol has new Symbol("it", "it", item, condition.line, condition.column)
+    add it_symbol to my symbols
+    my assign_name("it")
+    t = ""
+    try_it do
+      t = my value(condition)
+    if_wrong with problem do
+      my drop_it(was_assigned)
+      oops problem
+    end
+    my drop_it(was_assigned)
+    return t
+  end
+
+  define drop_it with was_assigned to_do
+    kept is array of Symbol = []
+    for_each s in my symbols do
+      if s.name != "it": add s to kept
+    end
+    my symbols = kept
+    if not was_assigned: remove all "it" from my assigned
+  end
+
+  # size of tab, first 3 of tab, all of tab where it > 2, position of x in tab… #
+  define library with n gives text to_do
+    name = n.field("name").value
+    if n.field("by").kind != "#null": my not_yet("by")
+    if name == "next" or name == "previous" do
+      spot = my value(n.field("arg"))
+      what = my value(n.field("value"))
+      if not is_array(spot) or spot starts_with "Set of ": my fail("{quote}{name} of … in{quote} works on an array or a List, found {article(spot)}", n.field("arg"))
+      if unify(element_of(spot), what) == "": my fail("{article(spot)} cannot contain {article(what)}", n.field("value"))
+      return element_of(spot)
+    end
+    if name == "position" do
+      spot = my value(n.field("arg"))
+      what = my value(n.field("value"))
+      if is_array(spot) do
+        if unify(element_of(spot), what) == "": my fail("{article(spot)} cannot contain {article(what)}", n.field("value"))
+      but if is_text(spot) do
+        if not is_text(what): my fail("a position in a text is looked for with a text or a letter, not {article(what)}", n.field("value"))
+      else do
+        my fail("{quote}position of … in{quote} works on an array or a text, found {article(spot)}", n.field("arg"))
+      end
+      return "int"
+    end
+    arg has n.field("arg")
+    t = my value(arg)
+    counted = n.field("count").kind != "#null"
+    if counted: my whole_number(n.field("count"), "the number of items of {quote}{name}{quote}")
+    if n.field("where").kind != "#null" do
+      if not is_array(t): my fail("{quote}where{quote} goes through an array, found {article(t)}", arg)
+      item = element_of(t)
+      condition = my with_it_condition(item, n.field("where"))
+      if condition != "bool": my fail("the condition of {quote}where{quote} must be true or false, found {article(condition)}", n.field("where"))
+      if name == "all": return t
+      if name == "count": return "int"
+      return item
+    end
+    if name == "all": my fail("{quote}all of{quote} needs {quote}where{quote}, like {quote}all of tab where it > 10{quote}", n)
+    if name == "count": my fail("{quote}count of{quote} needs {quote}where{quote}, like {quote}count of tab where it > 10{quote} (to count every item, use {quote}size of{quote})", n)
+    if name == "rounded" do
+      if not is_number(t) or t == "exact": my fail("{quote}rounded of{quote} needs a whole or decimal number, found {article(t)}", arg)
+      if n.field("digits").kind != "#null" do
+        my whole_number(n.field("digits"), "the number of digits of {quote}rounded of{quote}")
+        return "decimal"
+      end
+      return "int"
+    end
+    if name == "floor" or name == "ceil" do
+      if not is_number(t) or t == "exact": my fail("{quote}{name} of{quote} needs a whole or decimal number, found {article(t)}", arg)
+      return "int"
+    end
+    if name == "abs" do
+      if not is_number(t): my fail("{quote}abs of{quote} needs a number, found {article(t)}", arg)
+      return t
+    end
+    if name == "root" do
+      if not is_number(t) or t == "exact": my fail("{quote}root of{quote} needs a whole or decimal number, found {article(t)}", arg)
+      return "decimal"
+    end
+    if name == "code" do
+      if not is_text(t): my fail("{quote}code of{quote} gives the code of a letter, found {article(t)}", arg)
+      return "int"
+    end
+    if name == "upper" or name == "lower" or name == "capitalize" or name == "trim" do
+      if not is_text(t): my fail("{quote}{name} of{quote} works on a text, found {article(t)}", arg)
+      return "text"
+    end
+    if name == "random" do
+      if not is_array(t): my fail("{quote}random of{quote} picks an item of an array, a List or a Set, found {article(t)}", arg)
+      return element_of(t)
+    end
+    if name == "size" do
+      if not is_array(t) and not is_map(t) and not is_text(t): my fail("{quote}size of{quote} works on an array, a map or a text, found {article(t)}", arg)
+      return "int"
+    end
+    if name == "first" or name == "last" do
+      if is_text(t) do
+        if counted: return "text"
+        return "letter"
+      end
+      if counted: return t
+      return my need_array(name, t, arg)
+    end
+    if name == "top" or name == "bottom" do
+      item = my need_array(name, t, arg)
+      if not is_number(item) and not is_text(item): my fail("{quote}{name} of{quote} compares numbers or texts, found {article(t)}", arg)
+      if counted: return t
+      return item
+    end
+    if name == "sum" or name == "average" do
+      item = my need_array(name, t, arg)
+      if not is_number(item): my fail("{quote}{name} of{quote} needs an array of numbers, found {article(t)}", arg)
+      if name == "average": return "decimal"
+      return item
+    end
+    if name == "sorted" do
+      item = my need_array(name, t, arg)
+      if item == "bool": my fail("true and false cannot be sorted", arg)
+      if is_collection(item): my fail("arrays of arrays cannot be sorted: there is no natural order between two arrays", arg)
+      return t
+    end
+    if name == "reversed" or name == "unique" do
+      my need_array(name, t, arg)
+      return t
+    end
+    if name == "copy" do
+      if not is_array(t) and not is_map(t): my fail("{quote}copy of{quote} works on an array, a map or an object, found {article(t)}", arg)
+      return t
+    end
+    if name == "keys" or name == "values" do
+      if not is_map(t): my fail("{quote}{name} of{quote} works on a map, found {article(t)}", arg)
+      if name == "keys": return "array of {map_key(t)}"
+      return "array of {map_value(t)}"
+    end
+    if name == "files" or name == "folders" or name == "name" or name == "path": my not_yet("files")
+    return my fail("{quote}{name} of{quote} is not available yet", n)
+  end
+
+  define need_array with name, t, arg gives text to_do
+    if not is_array(t): my fail("{quote}{name} of{quote} works on an array, found {article(t)}", arg)
+    return element_of(t)
   end
 
   define index with n gives text to_do
@@ -783,7 +968,297 @@ this is class Checker with :
       return
     end
     if kind == "Description": my fail("a text alone does nothing: write show {quote}…{quote} to display it", n)
+    if ["Add", "Remove", "RemovePick", "Replace", "Put", "IndexAssign", "Clear", "Reverse", "Sort", "Truncate"] contains kind do
+      my collection_statement(n)
+      return
+    end
+    if kind == "Hum" or kind == "Oops" do
+      message has n.field("message")
+      t = my value(message)
+      if not is_text(t): my fail("{quote}{lower of kind}{quote} needs a text, found {article(t)} (write the value inside a text: {quote}… {{x}}{quote})", message)
+      return
+    end
+    if kind == "Check" do
+      condition has n.field("condition")
+      t = my value(condition)
+      if t != "bool": my fail("{quote}check{quote} needs a condition (true or false), found {article(t)}", condition)
+      message has n.field("message")
+      if message.kind != "#null" do
+        if not is_text(my value(message)): my fail("the message of {quote}check{quote} must be a text", message)
+      end
+      return
+    end
+    if kind == "TryIt" do
+      my block_depth = my block_depth + 1
+      my try_parts(n)
+      my block_depth = my block_depth - 1
+      return
+    end
+    if kind == "Retry" do
+      if my wrong_depth == 0: my fail("{quote}retry{quote} can only be used inside {quote}if_wrong{quote}", n)
+      count has n.field("count")
+      t = my value(count)
+      if not is_whole(t): my fail("{quote}retry{quote} needs a whole number of times, found {article(t)}", count)
+      return
+    end
+    if kind == "DependingOn" do
+      my check_depending(n)
+      return
+    end
+    if kind == "Bof" do
+      if my scope_kind != "main": my fail("{quote}bof{quote} is the header of the file", n)
+      allowed = ["name", "author", "version", "description", "language", "langue"]
+      for_each f in n.field("fields").kids do
+        field_name = f.field("name").value
+        if not (allowed contains field_name): my fail("{quote}bof{quote} knows {join allowed with ", "} and {quote}authorize{quote}, not {quote}{field_name}{quote}", f)
+        v has f.field("value")
+        plain = v.kind == "Text"
+        if plain do
+          for_each part in v.field("parts").kids do
+            if part.kind != "#text": plain = false
+          end
+        end
+        if not plain: my fail("{quote}{field_name}{quote} is written as a plain text, like {field_name} = {quote}…{quote}", v)
+      end
+      my grant_permissions(n.field("permissions"), true)
+      return
+    end
+    if kind == "Authorize" do
+      my grant_permissions(n.field("permissions"), n.field("grant").value == "true")
+      return
+    end
+    if kind == "Test": my fail("a test is written at the top level of the program, not inside a block", n)
+    if kind == "Use": my fail("{quote}use{quote} is written at the top level of the file, outside any block", n)
     my not_yet(kind)
+  end
+
+  define grant_permissions with permissions, grant to_do
+    known = ["files", "network", "system"]
+    for_each p in permissions.kids do
+      if not (known contains p.field("name").value): my fail("unknown permission {quote}{p.field("name").value}{quote} (permissions: files, network, system)", p)
+    end
+    if grant do
+      for_each p in permissions.kids: add p.field("name").value to my granted
+    end
+  end
+
+  # try_it: the body may stop anywhere, so what it gives a value to is sure only on the good path #
+  define try_parts with n to_do
+    known = my names()
+    before = my assigned
+    my run(n.field("body"))
+    good has n.field("goodBody")
+    if good.kind != "#null": my run(good)
+    success = my assigned
+    sure = success
+    place = "the {quote}try_it{quote} at line {n.line}"
+    wrong has n.field("wrongBody")
+    if wrong.kind != "#null" do
+      my assigned = before
+      problem has n.field("problem")
+      if problem.kind != "#null" do
+        problem_name = problem.field("name").value
+        s has my find(problem_name)
+        if s.kind == "none" do
+          my define_name(problem_name, "variable", "text", problem.line, problem.column, true)
+        but if s.vtype != "text" or s.kind != "variable" do
+          my fail("{quote}{problem_name}{quote} already exists and is not a text variable: choose another name for the problem", problem)
+        end
+        my assign_name(problem_name)
+      end
+      my wrong_depth = my wrong_depth + 1
+      my run(wrong)
+      my wrong_depth = my wrong_depth - 1
+      failure = my assigned
+      kept is array of text = []
+      for_each name in success do
+        if failure contains name: add name to kept
+      end
+      sure = kept
+      for_each name in success + failure do
+        if not (sure contains name) and not (my only_inside contains name): put place in my only_inside at name
+      end
+    end
+    for_each name in success do
+      if not (before contains name) and not (sure contains name) and not (my only_inside contains name): put place in my only_inside at name
+    end
+    my assigned = sure
+    my forget_created(known, sure)
+    anyway_body has n.field("anywayBody")
+    if anyway_body.kind != "#null" do
+      before_anyway = my names()
+      my run(anyway_body)
+      nothing_kept is array of text = []
+      my forget_created(before_anyway, nothing_kept)
+    end
+  end
+
+  define check_depending with n to_do
+    subject = my value(n.field("subject"))
+    bodies is array of Node = []
+    for_each b in n.field("branches").kids do
+      for_each option in b.field("choices").kids do
+        one has option.field("value")
+        if one.kind != "#null" do
+          t = my value(one)
+          if unify(subject, t) == "": my fail("the value looked at is {article(subject)}, it cannot be compared with {article(t)}", one)
+        else do
+          if not is_number(subject): my fail("a range {quote}a to b{quote} only works with numbers, but the value looked at is {article(subject)}", option.field("from"))
+          for_each role in ["from", "to"] do
+            t = my value(option.field(role))
+            if not is_number(t): my fail("a range goes from a number to a number, found {article(t)}", option.field(role))
+          end
+        end
+      end
+      add b.field("body") to bodies
+    end
+    my branches(bodies, n.field("otherwiseBody"), "the {quote}depending_on{quote} at line {n.line}")
+  end
+
+  # the variable changed by add, remove, sort…: it exists, has a value, and can change #
+  define mutable_target with target, verb gives Symbol to_do
+    if target.field("path").kind != "#null": my not_yet("a field or an item as target")
+    name = target.field("name").value
+    s has my find(name)
+    if s.kind == "none" do
+      if my scope_kind != "main" and my main_has(name): my fail("a function cannot change the variables of the program: give {quote}{name}{quote} with {quote}&{quote} to change it", target)
+      if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", target)
+      candidates = my names()
+      for_each g in my globals: add g.name to candidates
+      my fail("unknown variable {quote}{name}{quote}{did_you_mean(name, candidates)}", target)
+    end
+    if s.kind == "constant": my fail("{quote}{name}{quote} is a constant ({quote}always{quote}, line {s.line}), {quote}{verb}{quote} cannot change it", target)
+    if s.kind == "counter" or s.kind == "it": my fail("{quote}{name}{quote} cannot be changed here", target)
+    if not s.global and not (my assigned contains name): my fail("{quote}{name}{quote} has no value yet (declared at line {s.line})", target)
+    return s
+  end
+
+  define collection_statement with n to_do
+    kind = n.kind
+    verb = lower of kind
+    if kind == "RemovePick": verb = "remove"
+    if kind == "IndexAssign": verb = "change"
+    target has n.field("target")
+    name = target.field("name").value
+    s has my mutable_target(target, verb)
+    t = s.vtype
+    for_this = ""
+    if is_text(t): for_this = " for now"
+    not_for = "{quote}{verb}{quote} does not work on {article(t)}{for_this}"
+    if kind == "Add" do
+      if n.field("near").kind != "#null" do
+        near_word = "behind"
+        if n.field("near").value == "ahead": near_word = "ahead of"
+        if not is_array(t): my fail("{quote}add … {near_word}{quote} works on an array or a List, found {article(t)}", target)
+        v = my value(n.field("value"))
+        r = my value(n.field("reference"))
+        if unify(element_of(t), v) != element_of(t): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+        if unify(element_of(t), r) == "": my fail("{article(t)} cannot contain {article(r)}", n.field("reference"))
+        return
+      end
+      v = my value(n.field("value"), allow_empty: true)
+      at_node has n.field("at")
+      if is_text(t) do
+        if t == "letter": my fail("a letter is one character: add to a text instead", target)
+        if not is_text(v): my fail("add a text or a letter to a text, not {article(v)} (write it inside a text: {quote}{{x}}{quote})", n.field("value"))
+        if at_node.kind != "#null": my fail("{quote}at{quote} is not available for texts yet", at_node)
+        return
+      end
+      if not is_array(t): my fail(not_for, target)
+      item = element_of(t)
+      if is_array(v) and not (is_collection(item) and unify(item, v) == item) do
+        items = element_of(v)
+        if items != "?": items = unify(item, element_of(v))
+        if items == "?": items = item
+        if items != item: my fail("cannot add {article(v)} to {article(t)}", n.field("value"))
+        if at_node.kind != "#null": my fail("{quote}at{quote} adds one item at a time", at_node)
+        return
+      end
+      wrong = false
+      if item == "decimal" do
+        wrong = not is_number(v) or v == "exact"
+      but if item == "text" do
+        wrong = not is_text(v)
+      but if is_collection(item) or is_number(item) do
+        wrong = unify(item, v) != item
+      else do
+        wrong = v != item
+      end
+      if wrong: my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+      if at_node.kind != "#null": my whole_number(at_node, "the position of {quote}add … at{quote}")
+      return
+    end
+    if kind == "Remove" do
+      if is_map(t) do
+        if n.field("all").value == "true": my fail("a map has each key once: write {quote}remove key from map{quote}", n)
+        k = my value(n.field("value"))
+        if unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("value"))
+        return
+      end
+      if not is_array(t): my fail(not_for, target)
+      v = my value(n.field("value"))
+      if unify(element_of(t), v) == "": my fail("{article(t)} cannot contain {article(v)}", n.field("value"))
+      return
+    end
+    if kind == "RemovePick" do
+      if not is_array(t): my fail(not_for, target)
+      for_each role in ["from", "to"] do
+        if n.field(role).kind != "#null": my whole_number(n.field(role), "a position")
+      end
+      return
+    end
+    if kind == "Replace" do
+      if not is_array(t): my fail(not_for, target)
+      item = element_of(t)
+      a = my value(n.field("from"))
+      b = my value(n.field("to"))
+      if unify(item, a) == "": my fail("{article(t)} cannot contain {article(a)}", n.field("from"))
+      if unify(item, b) != item: my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(b)}", n.field("to"))
+      return
+    end
+    if kind == "Put" do
+      if not is_map(t) do
+        extra = ""
+        if is_array(t): extra = ": for an array, write tab[2] = value"
+        my fail("{quote}put … in … at{quote} works on a map{extra}, found {article(t)}", target)
+      end
+      k = my value(n.field("key"))
+      v = my value(n.field("value"))
+      if unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("key"))
+      if unify(map_value(t), v) != map_value(t): my fail("the values of {article(t)} are not {article(v)}s", n.field("value"))
+      return
+    end
+    if kind == "IndexAssign" do
+      if is_map(t) do
+        k = my value(n.field("index"))
+        v = my value(n.field("value"))
+        if unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("index"))
+        if unify(map_value(t), v) != map_value(t): my fail("the values of {article(t)} are not {article(v)}s", n.field("value"))
+        return
+      end
+      if not is_array(t): my fail(not_for, target)
+      my whole_number(n.field("index"), "a position")
+      v = my value(n.field("value"))
+      if unify(element_of(t), v) != element_of(t): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+      return
+    end
+    if kind == "Clear" or kind == "Reverse" do
+      if not is_array(t): my fail(not_for, target)
+      return
+    end
+    if kind == "Sort" do
+      if not is_array(t): my fail(not_for, target)
+      if n.field("by").kind != "#null": my not_yet("sort by")
+      item = element_of(t)
+      if item == "bool": my fail("true and false cannot be sorted", target)
+      if is_collection(item): my fail("arrays of arrays cannot be sorted: there is no natural order between two arrays", target)
+      return
+    end
+    if kind == "Truncate" do
+      my whole_number(n.field("count"), "the number of items to keep")
+      if t == "text": return
+      if not is_array(t): my fail(not_for, target)
+    end
   end
 
   define return_statement with n to_do
@@ -1205,7 +1680,7 @@ this is class Checker with :
       if n.kind == "Define": my collect_function(n)
     end
     for_each n in body.kids do
-      if n.kind == "Use" or n.kind == "Test" or n.kind == "Bof" or n.kind == "ClassDef" or n.kind == "ChoiceDef" or n.kind == "AbilityDef": my not_yet(n.kind)
+      if n.kind == "Use" or n.kind == "Test" or n.kind == "ClassDef" or n.kind == "ChoiceDef" or n.kind == "AbilityDef": my not_yet(n.kind)
     end
     try_it do
       for_each n in body.kids do
