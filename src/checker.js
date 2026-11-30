@@ -54,6 +54,10 @@
 // v1.0: the items of an array (or the values of a map) and the fields of a class can "be" several types.
 // Inside a container type, such a union is written between parentheses: "array of (int or nothing)", so
 // that "array of int or nothing" keeps meaning "an array, or nothing". "each x of t becomes …" makes a new array.
+// Mixed actions (v1.2): a value may hold actions made by different "to_do" (and functions): its type lists
+// them, "action#1|action#3|function#triple". Every action value is a block whose word 0 is its number; a
+// call through a mixed value finds the right version in a table (pg_callable_dispatch).
+// "sorted of people by rule": a rule (an action or a function) gives the key of each item.
 // Functions as values (v1.1): each "to_do" has its own type, "action#N", and a function named without
 // parentheses has the type "function#name". A function that receives an action is specialized for it, so
 // the call inside is a direct call. An action can have parameters and give values; it reads the variables
@@ -218,12 +222,17 @@ export const kindOf = (type) => ({ text: 1, letter: 2, bool: 3 })[type] ?? (/^[A
 /** The common type of two values that must go in the same place, or null. */
 /** An action (to_do, v1.1) or a function used as a value. */
 const isCallable = (type) => typeof type === 'string' && (type === 'action' || type.startsWith('action#') || type.startsWith('function#'));
+/** The actions a callable type can hold: "action#1|function#triple" → ["action#1", "function#triple"]. */
+const callableMembers = (type) => type.split('|');
+/** Several kinds of actions together (a list of actions written separately). */
+const mixCallables = (a, b) => [...new Set([...callableMembers(a), ...callableMembers(b)])].sort().join('|');
 
 /** Set by check(): the common type of two classes or abilities (Student and Teacher → Person), or null. */
 let commonObjectType = null;
 
 function unify(a, b) {
   if (a === b) return a;
+  if (isCallable(a) && isCallable(b)) return mixCallables(a, b);
   if (commonObjectType) {
     const common = commonObjectType(a, b);
     if (common) return common;
@@ -716,7 +725,8 @@ export function check(program, options = {}) {
     }
     if (symbol.type === valueType) return;
     if (isCallable(symbol.type) && isCallable(valueType)) {
-      fail(`"${name}" holds another action (line ${symbol.line}): a variable keeps the same action, or copies of it made by the same "to_do"`, node);
+      if (callableMembers(valueType).every((m) => callableMembers(symbol.type).includes(m))) return;
+      fail(`"${name}" holds other actions (line ${symbol.line}): it cannot receive this one here`, node);
     }
     if (isObjectType(symbol.type) && isObjectType(valueType) && subtype(valueType, symbol.type)) return; // a Student is a Person
     if (symbol.type === 'decimal' && valueType === 'int') return; // 2 is also 2.0
@@ -779,7 +789,9 @@ export function check(program, options = {}) {
       if (scope !== mainScope && mainScope.symbols.has(name)) {
         fail(`a function cannot change the variables of the program: give "${name}" with "&" (like "&${name}") to change it`, node);
       }
-      symbol = define(name, 'variable', valueType, node, { inferred: true });
+      // f = to_do …, and later f = another to_do: f holds both kinds from the start
+      const kinds = isCallable(valueType) ? callableAssignments.get(name) : null;
+      symbol = define(name, 'variable', kinds && kinds.size > 1 ? [...kinds].sort().join('|') : valueType, node, { inferred: true });
     } else {
       if (symbol.kind === 'constant') fail(`"${name}" is a constant ("always", line ${symbol.line}), it cannot change`, node);
       if (symbol.kind === 'counter') fail(`"${name}" is the counter of a "for_each" (line ${symbol.line}), it cannot be changed`, node);
@@ -903,6 +915,7 @@ export function check(program, options = {}) {
             // double_it without "(…)": the function itself, as a value (v1.1)
             const name = functions.has(node.name) ? node.name : aliases.get(node.name);
             node.functionRef = name;
+            node.callableId = fnAsValue(name).id;
             node.valueType = `function#${name}`;
             return node.valueType;
           }
@@ -958,6 +971,9 @@ export function check(program, options = {}) {
 
       case 'Action':
         return makeAction(node);
+
+      case 'CallValue':
+        return callValue(node, node.callee);
 
       case 'ArrayLiteral':
         return arrayLiteral(node);
@@ -1673,6 +1689,7 @@ export function check(program, options = {}) {
       case 'bottom': {
         const item = needArray();
         if (node.by) {
+          if (byRule(node, node.by, item, node.arg)) return node.count ? type : item;
           const f = byField(item, node.by);
           node.kind = kindFor(f.type);
           return node.count ? type : item;
@@ -1691,6 +1708,7 @@ export function check(program, options = {}) {
       case 'sorted': {
         const item = needArray();
         if (node.by) {
+          if (byRule(node, node.by, item, node.arg)) return type;
           node.kind = kindFor(byField(item, node.by).type);
           return type;
         }
@@ -1928,6 +1946,7 @@ export function check(program, options = {}) {
         if (!isArray(type)) notFor();
         const item = elementOf(type);
         if (node.by) {
+          if (byRule(node, node.by, item, node.target.path ?? { type: 'Variable', name: node.target.name, line: node.target.line, column: node.target.column })) return;
           node.kind = kindFor(byField(item, node.by).type);
           return;
         }
@@ -1966,6 +1985,30 @@ export function check(program, options = {}) {
       if (m) return m;
     }
     return null;
+  }
+
+  /**
+   * "by rule": a rule (an action or a function) gives the key of each item. The keys are made by
+   * "each item of the collection becomes rule(item)" (node.keys); the runtime sorts by them.
+   * Returns the type of the keys, or null if "by" names a field.
+   */
+  function byRule(node, by, itemType, collection) {
+    const isField = by.name && isClass(itemType) && findField(itemType, by.name);
+    if (isField) return null;
+    const named = by.name && (functions.has(by.name) || (lookup(by.name) && isCallable(lookup(by.name).type)));
+    if (!by.rule && !named) return null;
+    const item = `#item${node.line}_${node.column}`;
+    const callee = by.rule ?? { type: 'Variable', name: by.name, line: by.line, column: by.column };
+    node.keys = {
+      type: 'Each', name: item, nameLine: by.line, nameColumn: by.column, collection: structuredClone(collection),
+      body: { type: 'CallValue', callee, name: by.name ?? 'the rule', args: [{ name: null, byRef: false, value: { type: 'Variable', name: item, line: by.line, column: by.column } }], line: by.line, column: by.column },
+      line: by.line, column: by.column,
+    };
+    const keys = value(node.keys);
+    const key = elementOf(keys);
+    if (!isNumber(key) && !isText(key)) fail(`a rule for "by" gives a number or a text for each item, not ${article(key)}`, by);
+    node.kind = kindFor(key);
+    return key;
   }
 
   function byField(itemType, by) {
@@ -2651,7 +2694,7 @@ export function check(program, options = {}) {
           // the hidden first argument: the copies taken when the action was made
           const envSlot = scope.slotCount++;
           actionsById.get(fn.actionId).captures.forEach((c, i) => {
-            const storage = { kind: 'env', slot: envSlot, index: i };
+            const storage = { kind: 'env', slot: envSlot, index: i + 1 }; // word 0: the number of the action
             if (c.name === '#my') {
               scope.self = { type: c.type, storage };
               return;
@@ -2707,6 +2750,39 @@ export function check(program, options = {}) {
 
   // ---------- actions and functions as values (v1.1) ----------
   const actionsById = new Map(); // id → { fn, captures }
+  const functionValues = new Map(); // a function used as a value → { id, fn, captures: [] }
+  let nextActionId = 1;
+  const callableAssignments = new Map(); // name → the kinds of actions given to it (found before checking)
+
+  /** A function used as a value: compiled like an action that takes nothing from around it. */
+  function fnAsValue(name) {
+    functions.get(name).used = true; // used as a value: not a "never used" function
+    if (!functionValues.has(name)) {
+      const id = 100000 + functionValues.size;
+      const fn = { node: functions.get(name).node, specs: new Map(), used: true, actionId: id };
+      functionValues.set(name, { id, fn, captures: [] });
+      actionsById.set(id, functionValues.get(name));
+    }
+    return functionValues.get(name);
+  }
+
+  /** Before checking: numbers every "to_do", and finds the variables that receive several kinds of actions. */
+  function prepareActions(tree) {
+    (function walk(node) {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'Action' && node.actionId === undefined) node.actionId = nextActionId++;
+      for (const key of Object.keys(node)) if (node[key] && typeof node[key] === 'object') walk(node[key]);
+      if (node.type === 'Assign' && node.expression) {
+        const e = node.expression;
+        const kind = e.type === 'Action' ? `action#${e.actionId}` : e.type === 'Variable' && functions.has(e.name) ? `function#${e.name}` : null;
+        if (kind) {
+          if (!callableAssignments.has(node.name)) callableAssignments.set(node.name, new Set());
+          callableAssignments.get(node.name).add(kind);
+        }
+      }
+    })(tree);
+  }
 
   /** The names read in a piece of program (to find what an action takes from around it). */
   function namesRead(tree, out = new Set()) {
@@ -2724,7 +2800,7 @@ export function check(program, options = {}) {
 
   /** to_do [with a, b] … end: an action value. Its body is checked when it is called. */
   function makeAction(node) {
-    const id = actionsById.size + 1;
+    const id = node.actionId ?? nextActionId++;
     const params = new Set(node.params.map((p) => p.name));
     const captures = [];
     // the names read, and the outside names it tries to change (to say clearly that it cannot)
@@ -2758,9 +2834,12 @@ export function check(program, options = {}) {
   function callValue(node, callee) {
     const type = value(callee);
     if (!isCallable(type)) fail(`"${callee.name ?? 'this'}" is ${article(type)}, not an action or a function`, callee);
-    const info = type.startsWith('action#') ? actionsById.get(Number(type.slice(7))) : null;
-    const fn = info ? info.fn : functions.get(type.slice(9));
-    fn.used = true;
+    const entries = callableMembers(type).map((m) => (m.startsWith('action#') ? { ...actionsById.get(Number(m.slice(7))), id: Number(m.slice(7)) } : fnAsValue(m.slice(9))));
+    const fn = entries[0].fn;
+    for (const e of entries) {
+      e.fn.used = true;
+      if (e.fn.node.params.length !== fn.node.params.length) fail(`"${callee.name ?? 'these actions'}" can hold actions that take ${fn.node.params.length} and ${e.fn.node.params.length} values: they must take the same number`, node);
+    }
     const shown = { ...node, name: callee.name ?? node.name };
     const args = resolveArguments(fn, shown);
     const types = [];
@@ -2776,10 +2855,33 @@ export function check(program, options = {}) {
       types.push(arg.value.valueType);
       refs.push(Boolean(arg.byRef));
     });
-    const spec = specialize(fn, types, refs, node);
-    node.spec = spec;
-    node.resolvedArgs = info ? [{ name: 'environment', byRef: false, value: callee }, ...args] : args;
-    const results = spec.checking ? spec.assumed : spec.returnTypes;
+    let results = null;
+    const specs = entries.map((e) => {
+      const spec = specialize(e.fn, types, refs, node);
+      const r = spec.checking ? spec.assumed : spec.returnTypes;
+      if (results === null) results = r;
+      else {
+        if (r.length !== results.length) fail(`the actions held by "${callee.name ?? 'this value'}" do not give the same number of values`, node);
+        results = results.map((x, i) => {
+          const u = unify(x, r[i]);
+          if (!u) fail(`the actions held by "${callee.name ?? 'this value'}" give ${article(x)} and ${article(r[i])}`, node);
+          return u;
+        });
+      }
+      return spec;
+    });
+    if (entries.length === 1) {
+      node.spec = specs[0];
+      node.resolvedArgs = [{ name: 'environment', byRef: false, value: callee }, ...args];
+    } else {
+      // several kinds of actions: the right one is chosen while the program runs
+      node.callee = callee;
+      node.calleeSlot = hiddenSlot();
+      node.functionSlot = hiddenSlot();
+      node.valueDispatch = entries.map((e, i) => ({ id: e.id, spec: specs[i] }));
+      node.resolvedArgs = [{ name: 'environment', byRef: false, value: { type: 'Slot', slot: node.calleeSlot } }, ...args];
+      node.spec = { label: null, returnTypes: results };
+    }
     if (results.length === 0) node.valueType = 'void';
     else if (results.length === 1) node.valueType = results[0];
     else {
@@ -3511,6 +3613,8 @@ export function check(program, options = {}) {
     }
     functions.set(node.name, { node, specs: new Map(), used: false });
   }
+
+  prepareActions(program.body);
 
   // Several errors at once (v0.17): each instruction of the program is checked on its own. After an error,
   // the names it should have created are "poisoned": the errors that only come from them are not shown.

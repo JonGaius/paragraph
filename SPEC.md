@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.1.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.2.
 > Extension de fichier : `.parag`
 
 ---
@@ -1216,7 +1216,9 @@ Décisions (v1.1) :
 - `to_do with a, b` donne des paramètres à une action ; elle peut `return` des valeurs ; on l'appelle `f(3)` (ou `do_it f` si elle ne prend rien) ;
 - une action lit les variables qui l'entourent sous forme de **copies**, faites quand elle est créée (règle d'or « `=` copie ») ; elle peut les lire, pas les changer. Un objet est partagé : ses champs peuvent changer. Les constantes sont toujours visibles ;
 - le nom d'une fonction écrit sans parenthèses est une valeur : on peut la ranger ou la donner à une fonction ;
-- chaque `to_do` a son propre type ; une variable (ou une liste) garde des actions du même `to_do`. Une fonction qui reçoit une action est compilée pour cette action : l'appel à l'intérieur est direct.
+- chaque `to_do` a son propre type ; une fonction qui reçoit une action est compilée pour cette action : l'appel à l'intérieur est direct ;
+- décision (v1.2) : une liste ou une variable peut mêler des actions écrites séparément et des fonctions (`ops = [add_one, triple]`, ou `f = …` deux fois) ; elles prennent le même nombre de valeurs et donnent le même genre de résultat. Pendant l'exécution, chaque action porte son numéro, et l'appel choisit la bonne version dans une table ;
+- décision (v1.2) : après `by`, `sorted of`, `sort`, `top of` et `bottom of` acceptent une règle (une action, une fonction, ou `to_do with x: …` écrit sur place) qui donne un nombre ou un texte pour chaque élément ; `by age` reste un champ quand il existe.
 
 ---
 
@@ -2022,6 +2024,7 @@ Hello, I am Ana
 | — | En parallèle de toutes les versions : séparer le cœur (dans le lexer) et la bibliothèque standard (fonctions intégrées) |
 | v1.0 ✅ | `can be` dans les tableaux et les champs, `each x of tab becomes …`, `65 as letter` / `code of` — Paragraph complet, compilé en natif (x86-64, Mac et Linux) |
 | v1.1 ✅ | Les fonctions : `to_do with …` (paramètres et `return`), actions qui gardent une copie des variables qu'elles lisent, fonctions données en valeur (`apply_twice(triple, 2)`), fonctions qui fabriquent des actions |
+| v1.2 ✅ | Fin des fonctions : actions écrites séparément mêlées dans une liste ou une variable, trier selon une règle (`sorted of words by to_do with w: …`) ; installateur (`paragraph shop.parag`) |
 | après | Mac ARM (L4), JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7). Puis le compilateur réécrit en Paragraph (*bootstrap*) |
 
 ---

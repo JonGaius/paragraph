@@ -25,7 +25,7 @@ show "Hello"
 La commande `help` affiche l'en-tête :
 
 ```sh
-node bin/paragraph.js help backup.parag
+paragraph help backup.parag
 ```
 
 ```text
@@ -94,7 +94,7 @@ show "Next week: {$today + 7 days}"
 Avec `launch`, ce qu'on écrit après le nom du fichier arrive dans `$args` :
 
 ```sh
-node bin/paragraph.js launch greet.parag Ana Tom
+paragraph greet.parag Ana Tom
 ```
 
 ```paragraph

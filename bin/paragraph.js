@@ -12,9 +12,11 @@ import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { basename, extname, dirname, resolve } from 'node:path';
 import { compile, assemble, run, launch, describe, ParagraphError, formatError, RUNTIME_PATH } from '../src/index.js';
 
-const HELP = `Paragraph 1.1
+const HELP = `Paragraph 1.2
 
 Usage:
+  paragraph <file.parag> [args…]            compile and run (like "launch")
+  paragraph                                 the shell
   paragraph launch <file.parag> [args…]     compile and run (the program finds args in $args)
   paragraph build <file.parag> [-o name]    compile to a native program (also writes name.s)
   paragraph build <file.parag> --target linux   write name.s and the runtime, to build on Linux
@@ -30,15 +32,28 @@ function showWarnings(warnings) {
   for (const warning of warnings) process.stderr.write(yellow(`hum: ${warning}`) + '\n');
 }
 
-const [command, file, ...rest] = process.argv.slice(2);
+let [command, file, ...rest] = process.argv.slice(2);
 
-if (command === 'shell') {
-  const { startShell } = await import('../src/shell.js');
-  await startShell({ version: '1.1' });
+// paragraph shop.parag [args]: the same as "paragraph launch shop.parag [args]"
+if (command && command.endsWith('.parag')) {
+  rest = file === undefined ? [] : [file, ...rest];
+  file = command;
+  command = 'launch';
+}
+
+if (command === '--version' || command === '-v') {
+  process.stdout.write('Paragraph 1.2\n');
   process.exit(0);
 }
 
-if (!command || ((command === 'help' || command === '--help') && !file)) {
+// paragraph alone, or paragraph shell: the shell
+if (!command || command === 'shell') {
+  const { startShell } = await import('../src/shell.js');
+  await startShell({ version: '1.2' });
+  process.exit(0);
+}
+
+if ((command === 'help' || command === '--help') && !file) {
   process.stdout.write(HELP);
   process.exit(0);
 }

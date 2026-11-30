@@ -196,7 +196,7 @@ test "decimals are close enough": check plus(0.1, 0.2) ~ 0.3
 Un `launch` normal **ignore** les tests. Pour les lancer :
 
 ```sh
-node bin/paragraph.js test maths.parag
+paragraph test maths.parag
 ```
 
 ```text

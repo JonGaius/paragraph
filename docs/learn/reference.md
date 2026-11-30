@@ -1,6 +1,6 @@
 # Aide-mémoire
 
-Tout ce que Paragraph sait faire aujourd'hui (version 1.1), sur une page.
+Tout ce que Paragraph sait faire aujourd'hui (version 1.2), sur une page.
 
 ## Les types
 
@@ -88,6 +88,8 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `g = to_do: …` puis `do_it g` | une action, lancée plus tard |
 | `f = to_do with x: return x * 2` puis `f(3)` | une action qui prend des valeurs et donne un résultat |
 | `apply_twice(triple, 2)` | une fonction donnée à une fonction (son nom, sans parenthèses) |
+| `ops = [add_one, triple]` | des actions et des fonctions mêlées |
+| `sorted of words by to_do with w: return size of w` | trier selon une règle (aussi `sort … by`, `top of … by`) |
 
 ## Listes
 
@@ -249,10 +251,10 @@ Les mots de la **bibliothèque** ne sont **pas** réservés : `first`, `last`, `
 
 | Commande | Effet |
 |---|---|
-| `node bin/paragraph.js launch f.parag a b` | compile et lance (`$args` vaut `["a", "b"]`) |
-| `node bin/paragraph.js build f.parag` | fabrique un programme (et garde l'assembleur dans `f.s`) |
-| `node bin/paragraph.js build f.parag --target linux` | écrit `f.s` et le runtime, à assembler sur Linux |
-| `node bin/paragraph.js asm f.parag` | affiche l'assembleur généré |
-| `node bin/paragraph.js test f.parag` | lance les tests |
-| `node bin/paragraph.js shell` | le shell : Paragraph ligne par ligne (`:help` dedans) |
-| `node bin/paragraph.js help f.parag` | affiche l'en-tête `bof`, les fonctions et leur description |
+| `paragraph f.parag a b` | compile et lance (`$args` vaut `["a", "b"]`) |
+| `paragraph build f.parag` | fabrique un programme (et garde l'assembleur dans `f.s`) |
+| `paragraph build f.parag --target linux` | écrit `f.s` et le runtime, à assembler sur Linux |
+| `paragraph asm f.parag` | affiche l'assembleur généré |
+| `paragraph test f.parag` | lance les tests |
+| `paragraph shell` | le shell : Paragraph ligne par ligne (`:help` dedans) |
+| `paragraph help f.parag` | affiche l'en-tête `bof`, les fonctions et leur description |

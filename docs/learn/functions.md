@@ -181,7 +181,7 @@ end
 ```
 
 ```sh
-node bin/paragraph.js help maths.parag
+paragraph help maths.parag
 ```
 
 ```text
@@ -298,9 +298,56 @@ show keep([3, 8, 12, 1], to_do with v: return v mod 2 == 0)
 
 Écrite directement dans un appel, une action d'une ligne se met **en dernier** : dans `to_do with v: return v > 5`, tout ce qui suit `return` (virgules comprises) fait partie de ce qu'elle donne.
 
-::: tip Une variable, une action
-Une variable garde toujours la même action (ou des copies faites par le même `to_do`, comme `add5` et `add10`). Une liste peut contenir de telles copies : `adders = [add5, add10]`.
-:::
+## Des actions différentes ensemble
+
+Une liste, ou une variable, peut contenir des actions écrites séparément, et même des fonctions : chacune sait ce qu'elle est.
+
+```paragraph
+define triple with n: return n * 3
+add_one = to_do with n: return n + 1
+ten = 10
+add_ten = to_do with n: return n + ten
+
+ops = [add_one, triple, add_ten]
+for_each op in ops: show op(5)
+
+greet = to_do: show "hello"
+greet = to_do: show "bonjour"
+do_it greet
+```
+
+```text
+6
+15
+15
+bonjour
+```
+
+Elles doivent prendre le même nombre de valeurs, et donner le même genre de résultat.
+
+## Trier selon une règle
+
+`sorted of …`, `sort …`, `top of …` et `bottom of …` acceptent, après `by`, une **règle** : une action ou une fonction qui donne, pour chaque élément, ce qu'il faut comparer (un nombre ou un texte).
+
+```paragraph
+words = ["pear", "fig", "banana"]
+show sorted of words by to_do with w: return size of w
+
+define last_letter with w: return last of w
+sort words by last_letter
+show words
+
+ages = [30, 25, 35]
+show top of ages by to_do with a: return 0 - a
+```
+
+```text
+["fig", "pear", "banana"]
+["banana", "fig", "pear"]
+25
+```
+
+Pour une liste d'objets, `by age` trie toujours par le champ `age` ; `by to_do with p: return size of p.name` trie selon une règle.
 
 ## Où écrire les fonctions
 
@@ -316,6 +363,7 @@ Une variable garde toujours la même action (ou des copies faites par le même `
 - `&` pour modifier une variable : `add_points(&score)`.
 - `to_do` range une action, `do_it` la lance ; `to_do with x: return …` en fait une petite fonction, `f(3)`.
 - Une action garde une copie des variables qu'elle lit ; une fonction s'écrit sans parenthèses pour être donnée : `apply_twice(triple, 2)`.
+- Une liste peut mêler des actions et des fonctions ; `sorted of words by rule` trie selon une règle.
 :::
 
 ## Essaie

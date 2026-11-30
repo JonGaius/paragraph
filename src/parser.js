@@ -794,9 +794,7 @@ function createParser(tokens) {
         let by = null;
         if (checkKeyword('by')) {
           advance();
-          if (!check('WORD')) fail(`expected the name of a field after "by", found ${describe(peek())}`);
-          const field = advance();
-          by = { name: field.value, line: field.line, column: field.column };
+          by = byPart();
         }
         const descending = checkKeyword('descending');
         if (descending) advance();
@@ -857,6 +855,17 @@ function createParser(tokens) {
     } while (checkKeyword('or') && advance());
     if (members.length < 2) fail(`"can be" lists several types, like "${name} can be ${members[0]} or nothing"; for one type, write "${name} is ${members[0]}"`);
     return members.join(' or ');
+  }
+
+  /** After "by": a field (by age), a function or an action (by rule), or an action written here (by to_do with p: …). */
+  function byPart() {
+    if (checkKeyword('to_do')) {
+      const token = peek();
+      return { rule: primary(), line: token.line, column: token.column };
+    }
+    if (!check('WORD')) fail(`expected a field, a function or "to_do" after "by", found ${describe(peek())}`);
+    const field = advance();
+    return { name: field.value, line: field.line, column: field.column };
   }
 
   // when count changes do … end / every 1 seconds do … end
@@ -1387,9 +1396,7 @@ function createParser(tokens) {
         let by = null;
         if (checkKeyword('by') && ['sorted', 'top', 'bottom'].includes(step.value)) {
           advance();
-          if (!check('WORD')) fail(`expected the name of a field after "by", found ${describe(peek())}`);
-          const field = advance();
-          by = { name: field.value, line: field.line, column: field.column };
+          by = byPart();
         }
         left = { type: 'Library', name: step.value, arg: left, count, where, by, ...at(step) };
         continue;
@@ -1667,9 +1674,7 @@ function createParser(tokens) {
     let by = null;
     if (checkKeyword('by') && ['sorted', 'top', 'bottom'].includes(token.value)) {
       advance();
-      if (!check('WORD')) fail(`expected the name of a field after "by", found ${describe(peek())}`);
-      const field = advance();
-      by = { name: field.value, line: field.line, column: field.column };
+      by = byPart();
     }
     return { type: 'Library', name: token.value, arg, count, where, by, ...at(token) };
   }

@@ -3073,3 +3073,59 @@ V pg_letter_code(V text, V ctx) {
 
 /** The environment of an action: the copies of the variables it reads (scanned by the collector). */
 V pg_env_new(V count) { return from_ptr(calloc((size_t)count ? (size_t)count : 1, sizeof(V))); }
+
+
+// ---------- several kinds of actions, sorting by a rule (v1.2) ----------
+
+/** f(3) where f can hold several kinds of actions: the version for its number (word 0 of its block). */
+V pg_callable_dispatch(V action, V table, V count, V ctx) {
+  int64_t id = *(const int64_t *)(uintptr_t)action;
+  const V *pairs = (const V *)(uintptr_t)table;
+  for (int64_t i = 0; i < (int64_t)count; i++) if ((int64_t)pairs[2 * i] == id) return pairs[2 * i + 1];
+  fail(ctx, "%s holds an unknown action", ctx_name(ctx));
+  return 0;
+}
+
+static const V *keys_items;
+static int64_t keys_kind, keys_descending;
+static int keys_compare(const void *x, const void *y) {
+  int c = compare(keys_items[(int64_t)*(const V *)x], keys_items[(int64_t)*(const V *)y], keys_kind);
+  return keys_descending ? -c : c;
+}
+
+/** The order of the items, by their keys (stable: equal keys keep their order). */
+static V *order_by_keys(V keys, V kind, V descending, int64_t n) {
+  V *index = malloc(sizeof(V) * (size_t)(n ? n : 1));
+  for (int64_t i = 0; i < n; i++) index[i] = (V)i;
+  keys_items = arr(keys)->items;
+  keys_kind = (int64_t)kind;
+  keys_descending = (int64_t)descending;
+  stable_sort(index, n, keys_compare);
+  return index;
+}
+
+V pg_array_sorted_by_keys(V a, V keys, V kind, V descending) {
+  int64_t n = arr(a)->length;
+  V *index = order_by_keys(keys, kind, descending, n);
+  PgArray *out = new_array(n);
+  for (int64_t i = 0; i < n; i++) push(out, arr(a)->items[(int64_t)index[i]]);
+  return from_ptr(out);
+}
+
+void pg_array_sort_by_keys(V a, V keys, V kind, V descending) {
+  V sorted = pg_array_sorted_by_keys(a, keys, kind, descending);
+  memcpy(arr(a)->items, arr(sorted)->items, sizeof(V) * (size_t)arr(a)->length);
+}
+
+/** top 3 of people by rule (biggest = 1) / bottom: one item when count < 0, otherwise an array. */
+V pg_array_top_by_keys(V a, V keys, V count, V biggest, V kind, V ctx) {
+  int64_t n = arr(a)->length;
+  if (num(count) < 0 && n == 0) fail(ctx, "%s is empty", ctx_name(ctx));
+  V sorted = pg_array_sorted_by_keys(a, keys, kind, biggest);
+  if (num(count) < 0) return arr(sorted)->items[0];
+  int64_t c = (int64_t)num(count);
+  if (c > n) c = n;
+  PgArray *out = new_array(c);
+  for (int64_t i = 0; i < c; i++) push(out, arr(sorted)->items[i]);
+  return from_ptr(out);
+}

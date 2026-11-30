@@ -37,10 +37,10 @@ Ana has a great score!
 show "Hello!"
 ```
 
-Puis, depuis le dossier `paragraph/` :
+Puis (une fois la commande installée avec `./install.sh`, voir [Démarrer](/guide/getting-started)) :
 
 ```sh
-node bin/paragraph.js launch hello.parag
+paragraph hello.parag
 ```
 
 ```text

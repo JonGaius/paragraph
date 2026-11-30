@@ -60,7 +60,7 @@ _main:
     ret
 ```
 
-Pour voir le vrai code généré d'un fichier : `node bin/paragraph.js asm fichier.parag`.
+Pour voir le vrai code généré d'un fichier : `paragraph asm fichier.parag`.
 
 ## Les variables
 

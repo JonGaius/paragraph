@@ -493,6 +493,25 @@ test('actions with parameters, closures, functions as values', () => {
 test('error: actions', () => {
   assertError('x = 1\nf = to_do: x = 2\ndo_it f', '"x" comes from outside the action: it was copied when the action was made, it can be read but not changed', 2, 12);
   assertError('f = to_do with n: return n\nshow f()', '"f" needs a value for "n"', 2, 6);
-  assertError('f = to_do: show 1\nf = to_do: show 2', '"f" holds another action (line 1): a variable keeps the same action, or copies of it made by the same "to_do"', 2, 5);
+  assertError('f = to_do: show 1\nf = 3', '"f" is action#1 (from its first value, line 1), it cannot receive an int', 2, 5);
   assertError('n = 3\nshow n(2)', '"n" is a variable, not a function', 2, 6);
+});
+
+// ---------- v1.2 ----------
+
+test('mixed actions, sorting by a rule', () => {
+  const { symbols } = checkSource([
+    'define triple with n: return n * 3', 'inc = to_do with n: return n + 1',
+    'ops = [inc, triple]', 'f = to_do: show 1', 'f = to_do: show 2',
+    'words = ["pear", "fig"]', 's = sorted of words by to_do with w: return size of w',
+  ].join('\n'));
+  assert.match(symbols.get('ops').type, /^array of action#\d+\|function#triple$/);
+  assert.match(symbols.get('f').type, /^action#\d+\|action#\d+$/);
+  assert.equal(symbols.get('s').type, 'array of text');
+});
+
+test('error: mixed actions, rules', () => {
+  assertError('a = to_do with x: return x\nb = to_do: return 1\nl = [a, b]\nshow l[1](2)', 'expected the end of the line, found "("', 4, 10);
+  assertError('a = to_do with x: return x\nb = to_do: return 1\nops = [a, b]\nfor_each o in ops: show o(1)', '"o" can hold actions that take 1 and 0 values: they must take the same number', 4, 25);
+  assertError('w = ["a"]\nshow sorted of w by to_do with x: return [x]', 'a rule for "by" gives a number or a text for each item, not an array of text', 2, 21);
 });

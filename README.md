@@ -19,14 +19,22 @@ for_each book in library: show "{book.title}: {book.pages} pages"
 show sum of (each b of library becomes b.pages)
 ```
 
+## Installer
+
+```sh
+git clone https://github.com/JonGaius/paragraph.git
+cd paragraph
+./install.sh          # la commande "paragraph" (Node 22 et clang nécessaires)
+```
+
 ## Essayer
 
 ```sh
-node bin/paragraph.js launch examples/shop.parag     # compiler et lancer
-node bin/paragraph.js shell                          # taper Paragraph ligne par ligne
-node bin/paragraph.js build f.parag --target linux   # pour Linux x86-64
-npm test                                             # les tests (macOS Intel)
-npm run test:linux                                   # les mêmes, sous Linux (Docker)
+paragraph examples/shop.parag                # compiler et lancer
+paragraph                                    # le shell : Paragraph ligne par ligne
+paragraph build f.parag --target linux       # pour Linux x86-64
+npm test                                     # les tests (macOS Intel)
+npm run test:linux                           # les mêmes, sous Linux (Docker)
 ```
 
 ## Documentation

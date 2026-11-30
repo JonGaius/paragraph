@@ -1,0 +1,36 @@
+define triple with n: return n * 3
+add_one = to_do with n: return n + 1
+ten = 10
+add_ten = to_do with n: return n + ten
+ops = [add_one, triple, add_ten]
+for_each op in ops: show op(5)
+second = ops[2]
+show second(7)
+
+greet = to_do: show "hello"
+greet = to_do: show "bonjour"
+do_it greet
+
+define apply_all with fs, x to_do
+  out is array of int = []
+  for_each f in fs: add f(x) to out
+  return out
+end
+show apply_all(ops, 1)
+
+this is class Person with :
+  name is text, age is int,
+close_class
+people = [new Person("Ana", 30), new Person("Tom", 25), new Person("Lea", 35)]
+youngest_first = sorted of people by to_do with p: return p.age
+for_each p in youngest_first: show p.name
+define name_length with p: return size of p.name
+show sorted of people by name_length
+words = ["pear", "fig", "banana"]
+show sorted of words by to_do with w: return size of w
+by_last = to_do with w: return last of w
+sort words by by_last
+show words
+show top of people by to_do with p: return p.age
+show bottom 2 of people by to_do with p: return p.age
+show sorted of people by age

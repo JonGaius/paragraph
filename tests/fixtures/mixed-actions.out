@@ -1,0 +1,15 @@
+6
+15
+15
+21
+bonjour
+[2, 3, 11]
+Tom
+Ana
+Lea
+[Person(name: "Ana", age: 30), Person(name: "Tom", age: 25), Person(name: "Lea", age: 35)]
+["fig", "pear", "banana"]
+["banana", "fig", "pear"]
+Person(name: "Lea", age: 35)
+[Person(name: "Tom", age: 25), Person(name: "Ana", age: 30)]
+[Person(name: "Tom", age: 25), Person(name: "Ana", age: 30), Person(name: "Lea", age: 35)]

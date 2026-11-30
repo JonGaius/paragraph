@@ -1,5 +1,10 @@
 # Journal
 
+## 2026-11-30 — v1.2
+
+- **Fait** : la fin des fonctions. Des actions écrites séparément (et des fonctions) peuvent aller dans une même liste ou une même variable (`ops = [add_one, triple]`, `greet = …` deux fois) ; `sorted of`, `sort`, `top of`, `bottom of` acceptent une règle après `by` (`by to_do with w: return size of w`, `by last_letter`). L'installateur : `./install.sh` met la commande `paragraph` dans le `PATH` ; `paragraph shop.parag` compile et lance, `paragraph` seul ouvre le shell. 432 tests.
+- **Où on en est** : chaque action est maintenant un bloc dont le mot 0 est son numéro (dans `.data` pour une action sans copies et pour une fonction donnée en valeur) ; un appel à travers une valeur qui peut tenir plusieurs sortes demande à `pg_callable_dispatch` la bonne version. Le tri par règle calcule d'abord les clés (`each x of … becomes rule(x)`), puis trie par elles (tri stable).
+
 ## 2026-11-30 — v1.1
 
 - **Fait** : les fonctions. `to_do with a, b: return …` (une action prend des valeurs et donne des résultats, appelée `f(3)`), les actions qui lisent les variables autour d'elles (des copies faites à leur création), les fonctions données en valeur (`apply_twice(triple, 2)`, le nom sans parenthèses), les fonctions qui fabriquent des actions (`make_adder(5)`). Le dépôt est sur GitHub. 426 tests, et tout passe aussi sous Linux.

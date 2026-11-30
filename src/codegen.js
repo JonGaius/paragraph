@@ -76,6 +76,9 @@
 // (an exact: millionths). Their calculations use rax / rcx (add, sub, imul, idiv) and "jo" to catch an
 // overflow; a multiplication or a division of two exact numbers is done by the runtime (128 bits).
 //
+// Actions (v1.2): an action value is the address of a block: word 0 is its number, then the copies of
+// the variables it reads. An action that reads nothing, and a function used as a value, are a block in
+// .data (L_callable_N). A call through a value that can hold several kinds asks pg_callable_dispatch.
 // Actions (v1.1): an action value is the address of its environment (the copies of the variables it
 // reads, taken when it is made), or 0 when it reads none. Calling it calls the routine of its "to_do"
 // specialized for the arguments, with the environment as hidden first argument: a captured variable is
@@ -198,6 +201,12 @@ export function generate(program, options = {}) {
   const isClassType = (type) => classes.has(type) || abilities.has(type);
   let current = { line: 0, column: 0 }; // the instruction being written (for the messages of locks)
   let dispatchCount = 0;
+  const callableBlocks = new Set(); // the actions and functions that need a block in .data
+  /** The block of an action that reads nothing around it (or of a function used as a value). */
+  const callableBlock = (id) => {
+    callableBlocks.add(id);
+    return `L_callable_${id}`;
+  };
   const isChoiceType = (type) => choices.has(type);
   const testMode = Boolean(options.testMode);
   const actions = options.actions ?? [];
@@ -502,7 +511,8 @@ export function generate(program, options = {}) {
 
       case 'Variable':
         if (node.functionRef) {
-          emit(`xorpd xmm0, xmm0              # the function ${node.functionRef}, as a value`);
+          emit(`lea rax, [rip + ${callableBlock(node.callableId)}]    # the function ${node.functionRef}, as a value`);
+          emit('movq xmm0, rax');
           return;
         }
         load(node.storage, node.name);
@@ -518,17 +528,19 @@ export function generate(program, options = {}) {
 
       case 'Action':
         if (!node.captures.length) {
-          emit('xorpd xmm0, xmm0              # an action that reads nothing around it');
+          emit(`lea rax, [rip + ${callableBlock(node.actionId)}]    # an action that reads nothing around it`);
+          emit('movq xmm0, rax');
           return;
         }
-        // the environment: a copy of each variable the action reads
-        runtime('pg_env_new', [raw(node.captures.length)]);
+        // the environment: the number of the action, then a copy of each variable it reads
+        runtime('pg_env_new', [raw(node.captures.length + 1)]);
         emit(`mov ${slotAddress(node.envSlot)}, rax`);
+        emit(`mov qword ptr [rax], ${node.actionId}    # the number of the action`);
         node.captures.forEach((c, i) => {
           expression(c.node);
           copyIfNeeded(c.node.copy, c.node.valueType);
           emit(`mov rax, ${slotAddress(node.envSlot)}`);
-          emit(`movsd qword ptr [rax + ${8 * i}], xmm0    # ${c.name === '#my' ? 'my' : c.name}`);
+          emit(`movsd qword ptr [rax + ${8 * (i + 1)}], xmm0    # ${c.name === '#my' ? 'my' : c.name}`);
         });
         emit(`movsd xmm0, ${slotAddress(node.envSlot)}`);
         return;
@@ -610,6 +622,7 @@ export function generate(program, options = {}) {
         return;
 
       case 'MethodCall':
+      case 'CallValue':
         callFunction(node);
         return;
 
@@ -1259,6 +1272,10 @@ export function generate(program, options = {}) {
       }
       case 'top':
       case 'bottom':
+        if (node.keys) {
+          runtime('pg_array_top_by_keys', [array, val(node.keys), node.count ? val(node.count) : numberValue(-1), raw(node.name === 'top' ? 1 : 0), kindArg(node.kind), ctx(node, name)]);
+          break;
+        }
         if (node.by) {
           runtime('pg_array_top_by', [array, node.count ? val(node.count) : numberValue(-1), raw(node.name === 'top' ? 1 : 0), raw(node.by.index), kindArg(node.kind), ctx(node, name)]);
           break;
@@ -1272,7 +1289,8 @@ export function generate(program, options = {}) {
         runtime('pg_array_average', [array, kindArg(node.kind ?? 0), ctx(node, name)]);
         break;
       case 'sorted':
-        if (node.by) runtime('pg_array_sorted_by', [array, raw(node.by.index), kindArg(node.kind), raw(0)]);
+        if (node.keys) runtime('pg_array_sorted_by_keys', [array, val(node.keys), kindArg(node.kind), raw(0)]);
+        else if (node.by) runtime('pg_array_sorted_by', [array, raw(node.by.index), kindArg(node.kind), raw(0)]);
         else runtime('pg_array_sorted', [array, kindArg(node.kind), raw(0)]);
         break;
       case 'reversed':
@@ -1611,6 +1629,16 @@ export function generate(program, options = {}) {
 
   // f(a, b): push b then a (8 bytes each, aligned on 16 bytes), call, then remove them.
   function callFunction(node) {
+    if (node.valueDispatch) {
+      // an action among several kinds: its number says which version to call
+      const table = `L_dispatch_${dispatchCount++}`;
+      descriptors.push(`${table}:`, `    .quad ${node.valueDispatch.map((d) => `${d.id}, ${d.spec.label}`).join(', ')}`);
+      expression(node.callee);
+      emit(`movsd ${slotAddress(node.calleeSlot)}, xmm0    # the action`);
+      runtime('pg_callable_dispatch', [slotValue(node.calleeSlot), () => emit(`lea rax, [rip + ${table}]`), raw(node.valueDispatch.length), ctx(node, node.name ?? 'the action')]);
+      emit(`mov ${slotAddress(node.functionSlot)}, rax`);
+      node.spec = { ...node.spec, label: slotAddress(node.functionSlot) };
+    }
     if (node.dispatch) {
       // the object decides which version runs: pg_dispatch finds it in a table (class → routine)
       const table = `L_dispatch_${dispatchCount++}`;
@@ -2560,7 +2588,8 @@ export function generate(program, options = {}) {
         runtime('pg_array_reverse', [target]);
         return;
       case 'Sort':
-        if (node.by) runtime('pg_array_sort_by', [target, raw(node.by.index), kindArg(node.kind), raw(node.descending ? 1 : 0)]);
+        if (node.keys) runtime('pg_array_sort_by_keys', [target, val(node.keys), kindArg(node.kind), raw(node.descending ? 1 : 0)]);
+        else if (node.by) runtime('pg_array_sort_by', [target, raw(node.by.index), kindArg(node.kind), raw(node.descending ? 1 : 0)]);
         else runtime('pg_array_sort', [target, kindArg(node.kind), raw(node.descending ? 1 : 0)]);
         return;
       case 'Truncate':
@@ -2969,6 +2998,7 @@ export function generate(program, options = {}) {
     ...globals.flatMap((g) => [`${g.label}:`, `    .quad 0    # constant ${g.name}`]),
     'L_main_rbp:',
     '    .quad 0',
+    ...[...callableBlocks].flatMap((id) => [`L_callable_${id}:`, `    .quad ${id}`]),
     ...descriptors,
     'L_fmt_number:',
     `    .asciz ${asciz('%.15g\n')}`,

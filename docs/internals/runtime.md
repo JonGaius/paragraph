@@ -116,7 +116,7 @@ Pour `exact`, une multiplication ou une division est suivie d'un arrondi au mill
 | `put`, `add`, `read` | `pg_file_write` (crée les dossiers manquants), `pg_file_read` |
 | `files of`, `all files under` | `pg_folder_list` (`opendir` / `readdir`, trié, sans les fichiers cachés) |
 | `get "https://…"` | `pg_get` lance `curl` avec `fork` + `execvp` et lit sa sortie par un tuyau (`pipe`) |
-| `launch "x.parag" with …` | `pg_launch` lance `node bin/paragraph.js launch x.parag …` et attend la fin |
+| `launch "x.parag" with …` | `pg_launch` lance `paragraph x.parag …` et attend la fin |
 | `quit "…"` | `pg_quit` affiche le message, vide la sortie et termine avec le code 0 |
 
 Le compilateur écrit dans le programme le dossier du fichier source et le chemin de la commande `paragraph`, pour que `launch` les retrouve.
