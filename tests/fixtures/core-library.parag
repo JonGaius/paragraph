@@ -1,0 +1,11 @@
+scores = [12, 7, 15]
+show max of scores
+show min of scores
+show product of scores
+show reversed of scores
+show capitalize of "paragraph"
+show capitalize of "a"
+show clamp(25, 0, 20)
+show gcd(84, 36)
+show max of ["pear", "fig"]
+show max of [1.5, 0.2]

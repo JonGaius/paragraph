@@ -1,0 +1,58 @@
+#
+The standard library of Paragraph, written in Paragraph (v1.3).
+
+Every program can use these functions without "use": directly (clamp(x, 0, 10)), and for some of them
+with the words of the library (max of scores). A function of the program with the same name comes first.
+Only what a program uses is compiled.
+#
+
+public define max with items to_do
+  "The biggest item of an array (numbers or texts)."
+  check size of items > 0, "max of an empty array: there is no biggest item"
+  return top of items
+end
+
+public define min with items to_do
+  "The smallest item of an array (numbers or texts)."
+  check size of items > 0, "min of an empty array: there is no smallest item"
+  return bottom of items
+end
+
+public define product with items to_do
+  "All the numbers of an array multiplied together (1 for an empty array)."
+  result = 1
+  for_each item in items: result = result * item
+  return result
+end
+
+public define reversed with items to_do
+  "A copy of the array, from the last item to the first."
+  out = copy of items
+  reverse out
+  return out
+end
+
+public define capitalize with t to_do
+  "The text, with its first letter in capitals."
+  if size of t < 2: return upper of t
+  return upper of (first of t) + pick 2 to size of t of t
+end
+
+public define clamp with x, low, high to_do
+  "x, kept between low and high."
+  if x < low: return low
+  if x > high: return high
+  return x
+end
+
+public define gcd with a, b to_do
+  "The greatest common divisor of two whole numbers."
+  x = abs of a
+  y = abs of b
+  while y != 0 do
+    r = x mod y
+    x = y
+    y = r
+  end
+  return x
+end

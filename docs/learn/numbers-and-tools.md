@@ -177,6 +177,36 @@ true
 PROMO
 ```
 
+## Plus grand, plus petit, et quelques outils
+
+```paragraph
+scores = [12, 7, 15]
+show max of scores
+show min of scores
+show product of scores
+show max of ["pear", "fig"]
+show clamp(25, 0, 20)
+show gcd(84, 36)
+```
+
+```text
+15
+7
+1260
+pear
+20
+12
+```
+
+| Écriture | Donne |
+|---|---|
+| `max of tab`, `min of tab` | le plus grand, le plus petit élément (nombres ou textes) |
+| `product of tab` | tous les nombres multipliés |
+| `clamp(x, low, high)` | `x`, gardé entre `low` et `high` |
+| `gcd(a, b)` | le plus grand diviseur commun |
+
+Ces fonctions sont écrites **en Paragraph**, dans la bibliothèque standard (`src/library/core.parag`) : chaque programme peut s'en servir sans `use`. Une fonction du programme qui porte le même nom passe avant.
+
 ## Le hasard
 
 | Écriture | Donne |

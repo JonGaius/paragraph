@@ -68,7 +68,7 @@ export function linkModules(ast, options) {
     } catch {
       throw new ParagraphError(`cannot find "${useNode.path}"`, where);
     }
-    const display = relative(mainDir, path) || basename(path);
+    const display = useNode.display ?? (relative(mainDir, path) || basename(path));
     options.sources.set(display, source);
 
     let tree;
@@ -150,6 +150,19 @@ export function linkModules(ast, options) {
 
   const own = link(ast, mainDir, []);
   for (const [name, target] of own) aliases.set(name, target);
+
+  // the standard library (v1.3): src/library/core.parag, used by every program, every public name aliased
+  if (options.prelude) {
+    const core = load({ path: options.prelude, names: [], pathLine: 1, pathColumn: 1, display: 'core.parag' }, mainDir, []);
+    modules.add(core.prefix);
+    if (!core.merged) {
+      core.merged = true;
+      ast.body = [...core.defs, ...ast.body];
+    }
+    for (const [name, entry] of core.names) {
+      if (entry.exported && !aliases.has(name)) aliases.set(name, `${core.prefix}.${name}`);
+    }
+  }
   ast.modules = [...modules];
   ast.aliases = [...aliases];
   return ast;

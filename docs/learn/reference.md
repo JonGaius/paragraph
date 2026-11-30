@@ -1,6 +1,6 @@
 # Aide-mémoire
 
-Tout ce que Paragraph sait faire aujourd'hui (version 1.2), sur une page.
+Tout ce que Paragraph sait faire aujourd'hui (version 1.3), sur une page.
 
 ## Les types
 
@@ -160,6 +160,7 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `upper of`, `lower of`, `capitalize of`, `trim of` | transformer un texte |
 | `65 as letter`, `code of 'A'` | une lettre et son code |
 | `a starts_with b`, `a ends_with b`, `a matches "AB-###"` | tester un texte (motifs `*`, `_`, `#`) |
+| `max of tab`, `min of tab`, `product of tab`, `clamp(x, a, b)`, `gcd(a, b)` | la bibliothèque standard, écrite en Paragraph |
 | `random 1 to 6`, `random decimal`, `random of tab`, `shuffle tab` | le hasard |
 | `wait 2 seconds`, `x = ask("Question?")` | attendre, demander |
 | `add x behind y in tab`, `add x ahead of y in tab` | insérer à côté d'un élément |

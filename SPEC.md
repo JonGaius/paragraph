@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.2.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.3.
 > Extension de fichier : `.parag`
 
 ---
@@ -175,6 +175,8 @@ top = 5        #hum : "top" now hides the built-in "top"#
 ```
 
 Pour l'interpréteur, le lexer ne connaît que le cœur. La bibliothèque s'écrit à part, petit à petit, et un jour peut-être en Paragraph lui-même.
+
+Décisions (v1.3) : une partie de la bibliothèque est écrite **en Paragraph**, dans `src/library/core.parag` : `max`, `min`, `product`, `reversed`, `capitalize`, `clamp`, `gcd`. Ce fichier est rattaché à chaque programme comme un `use` invisible : ses fonctions publiques s'appellent directement (`clamp(x, 0, 10)`) ou avec `of` pour les mots de la bibliothèque (`max of scores`). Seul ce qui est utilisé est compilé. Une fonction du programme du même nom passe avant. Une fonction de la bibliothèque qui ne peut pas travailler avec les valeurs reçues le dit à l'endroit de l'appel : `"product" cannot work with an array of text: …`.
 
 
 ### 3.1 Types simples (valeurs, copiées avec `=`)
@@ -2039,6 +2041,7 @@ Hello, I am Ana
 | v1.0 ✅ | `can be` dans les tableaux et les champs, `each x of tab becomes …`, `65 as letter` / `code of` — Paragraph complet, compilé en natif (x86-64, Mac et Linux) |
 | v1.1 ✅ | Les fonctions : `to_do with …` (paramètres et `return`), actions qui gardent une copie des variables qu'elles lisent, fonctions données en valeur (`apply_twice(triple, 2)`), fonctions qui fabriquent des actions |
 | v1.2 ✅ | Fin des fonctions : actions écrites séparément mêlées dans une liste ou une variable, trier selon une règle (`sorted of words by to_do with w: …`) ; installateur (`paragraph shop.parag`) |
+| v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | après | Mac ARM (L4), JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7). Puis le compilateur réécrit en Paragraph (*bootstrap*) |
 
 ---

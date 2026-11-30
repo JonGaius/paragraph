@@ -1,0 +1,3 @@
+Error at core-library-error.parag, line 1, column 6: "product" cannot work with an array of text: "*" needs numbers, found a text
+  show product of ["a"]
+       ^

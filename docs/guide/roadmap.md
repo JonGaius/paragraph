@@ -23,6 +23,7 @@
 | **v1.0** | `can be` dans les tableaux et les champs, `each … becomes`, `65 as letter` / `code of` : Paragraph complet, compilé en natif | ✅ Fait |
 | **v1.1** | Les fonctions : actions avec paramètres et résultats, copies des variables autour, fonctions données en valeur | ✅ Fait |
 | **v1.2** | Actions mêlées, trier selon une règle, installateur | ✅ Fait |
+| **v1.3** | Paragraph en français, bibliothèque standard écrite en Paragraph | ✅ Fait |
 
 ## Ce que fait le compilateur aujourd'hui
 

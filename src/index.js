@@ -20,6 +20,8 @@ export { ParagraphError, formatError } from './errors.js';
 
 /** The command line of the compiler, used by "launch" inside a program to run another file. */
 const CLI = fileURLToPath(new URL('../bin/paragraph.js', import.meta.url));
+/** The standard library, written in Paragraph (v1.3). */
+const PRELUDE = fileURLToPath(new URL('./library/core.parag', import.meta.url));
 
 /**
  * Paragraph source → x86-64 assembly text.
@@ -32,7 +34,7 @@ export function compile(source, options = {}) {
   const sources = new Map(); // text of the used files, for their error messages
   try {
     const ast = parse(tokenize(source));
-    linkModules(ast, { dir, sources });
+    linkModules(ast, { dir, sources, prelude: PRELUDE });
     const exists = (path) => existsSync(resolve(dir, path));
     const { program, slots, functions, actions, globals, warnings, tests, classes, choices, tasks, watchedSlots, abilities } = check(ast, { file: options.file, exists });
     options.warnings?.push(...warnings);

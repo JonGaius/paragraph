@@ -90,6 +90,7 @@ export default defineConfig({
             { text: '2b. Le vérificateur', link: '/internals/checker' },
             { text: '3. Le générateur d\u2019assembleur', link: '/internals/codegen' },
             { text: 'Le runtime en C', link: '/internals/runtime' },
+            { text: 'La bibliothèque en Paragraph', link: '/internals/library' },
             { text: 'Les erreurs', link: '/internals/errors' },
             { text: 'Les tests', link: '/internals/tests' },
           ],

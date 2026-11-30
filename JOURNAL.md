@@ -1,5 +1,9 @@
 # Journal
 
+## 2026-11-30 — v1.3, deuxième partie : la bibliothèque en Paragraph
+
+- **Fait** : `src/library/core.parag`, une bibliothèque standard écrite en Paragraph et rattachée à chaque programme (comme un `use` invisible) : `max of`, `min of`, `product of`, `clamp(x, a, b)`, `gcd(a, b)`, et `reversed of` / `capitalize of`, qui étaient en C. Une fonction du programme du même nom passe avant ; une erreur de type dans la bibliothèque est montrée à l'endroit de l'appel.
+
 ## 2026-11-30 — v1.3, première partie : Paragraph en français
 
 - **Fait** : `bof langue = "fr" fin`, puis le programme s'écrit en français (`si`, `sinon`, `pour_chaque`, `définis`, `montre`, `ceci est classe`, `chaque … devient`…). Le lexer remplace chaque mot français par le mot anglais (`src/french.js`, 187 mots), les mots anglais restent valables, les noms acceptent les accents. Les messages d'erreur citent les mots en français. La coloration (doc et VS Code) connaît les mots français. Chapitre 18 du guide, avec la table complète générée depuis le compilateur.

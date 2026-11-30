@@ -1583,8 +1583,17 @@ export function check(program, options = {}) {
     }
   }
 
+  /** Library words written in Paragraph, in src/library/core.parag (v1.3). */
+  const CORE_WORDS = new Set(['max', 'min', 'product', 'reversed', 'capitalize']);
+
   function library(node) {
     const name = node.name;
+    // max of scores: a call to the function max of the standard library (unless the program has its own)
+    if (CORE_WORDS.has(name) && !node.count && !node.where && !node.by && (functions.has(name) || functions.has(`core.${name}`))) {
+      const fnName = functions.has(name) ? name : `core.${name}`;
+      Object.assign(node, { type: 'Call', name: fnName, args: [{ name: null, byRef: false, value: node.arg, line: node.line, column: node.column }] });
+      return call(node);
+    }
     if (name === 'next' || name === 'previous') {
       const where = value(node.arg);
       const what = value(node.value);
@@ -2650,6 +2659,14 @@ export function check(program, options = {}) {
 
   /** Checks (once per combination of types) the body of a function. */
   function specialize(fn, types, refs, callNode, selfType = null) {
+    try {
+      return specializeOnce(fn, types, refs, callNode, selfType);
+    } catch (error) {
+      throw libraryError(error, fn, types, callNode);
+    }
+  }
+
+  function specializeOnce(fn, types, refs, callNode, selfType = null) {
     const key = (selfType ? `${selfType}|` : '') + types.map((t, i) => (refs[i] ? '&' : '') + t).join(',');
     let spec = fn.specs.get(key);
     if (spec) {
@@ -2746,6 +2763,14 @@ export function check(program, options = {}) {
       }
     }
     fail(`cannot work out what "${fn.node.name}" gives: make every "return" give the same kind of value`, fn.node);
+  }
+
+  /** A function of the standard library that cannot work with these values: say it where it is called. */
+  function libraryError(error, fn, types, callNode) {
+    if (!(error instanceof ParagraphError) || fn.node.file !== 'core.parag' || !callNode || callNode.file === 'core.parag') return error;
+    const name = fn.node.name.replace(/^core\./, '');
+    const given = types.map((t) => article(t)).join(', ');
+    return new ParagraphError(`"${name}" cannot work with ${given || 'no value'}: ${error.message}`, { line: callNode.line, column: callNode.column, file: callNode.file });
   }
 
   // ---------- actions and functions as values (v1.1) ----------

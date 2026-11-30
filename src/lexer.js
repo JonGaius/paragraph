@@ -44,6 +44,7 @@ export const LIBRARY = new Set([
   'copy', 'keys', 'values', 'position', 'count',
   'rounded', 'floor', 'ceil', 'abs', 'root', 'upper', 'lower', 'capitalize', 'trim', 'random', 'next', 'previous',
   'files', 'folders', 'name', 'path', 'code',
+  'max', 'min', 'product',
 ]);
 
 /** Type names known by the compiler, as of v0.7. They are reserved too. */

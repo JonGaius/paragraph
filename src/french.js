@@ -40,7 +40,7 @@ export const FRENCH = {
   premier: 'first', dernier: 'last', taille: 'size', somme: 'sum', moyenne: 'average', haut: 'top', bas: 'bottom',
   'trié': 'sorted', 'inversé': 'reversed', copie: 'copy', 'clés': 'keys', valeurs: 'values', nombre: 'count',
   arrondi: 'rounded', plancher: 'floor', plafond: 'ceil', racine: 'root', majuscules: 'upper', minuscules: 'lower',
-  capitalise: 'capitalize', nettoie: 'trim', hasard: 'random', suivant: 'next', 'précédent': 'previous', nom: 'name', chemin: 'path',
+  capitalise: 'capitalize', nettoie: 'trim', produit: 'product', pgcd: 'gcd', borne: 'clamp', hasard: 'random', suivant: 'next', 'précédent': 'previous', nom: 'name', chemin: 'path',
   // units and colors
   milliseconde: 'millisecond', millisecondes: 'milliseconds', seconde: 'second', secondes: 'seconds',
   heure: 'hour', heures: 'hours', jour: 'day', jours: 'days', semaine: 'week', semaines: 'weeks',
