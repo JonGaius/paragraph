@@ -1640,8 +1640,11 @@ bof
 fin
 
 âge = 17
-si âge < 18 : montre "mineur"
-sinon : montre "majeur"
+si âge < 18 faire
+  montre "mineur"
+sinon faire
+  montre "majeur"
+fin
 pour_chaque n dans [1, 2] : montre n
 ```
 
@@ -2048,7 +2051,7 @@ Hello, I am Ana
 | Priorité des tâches, vrai parallélisme | `prioritize download` ; des tâches sur plusieurs processeurs à la fois |
 | `lock` entre tâches | Empêcher deux tâches de modifier la même chose en même temps |
 | Unités | `convert 20 celsius in fahrenheit`, `5 km as miles` |
-| `Page` pour la SPA | La page web, quand Paragraph compilera vers JavaScript, avec `when button is clicked` |
+| Pages web | Compiler vers JavaScript, avec `Page` et `when button is clicked` |
 | `Url` | Une adresse web en objet : `u has new Url("https://example.com/a?b=1")`, `u.host`, `u.path`, `get u` (pas d'`Image` : `File` suffit) |
 
 ---
@@ -2094,7 +2097,7 @@ Hello, I am Ana
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
 | v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
-| après | Le générateur d'assembleur en Paragraph (le lexer, le parser et le vérificateur sont faits), puis le compilateur qui se compile lui-même. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
+| après | Le générateur d'assembleur en Paragraph (le lexer, le parser et le vérificateur sont faits), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
 
 ---
 

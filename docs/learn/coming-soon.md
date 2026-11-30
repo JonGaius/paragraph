@@ -1,22 +1,12 @@
 # Bientôt
 
-La [spécification](/language/spec) décrit tout ce que Paragraph doit devenir. Voici ce qui est prévu, mais pas encore dans le compilateur, dans l'ordre de la [feuille de route](/guide/roadmap).
+Tout ce qui est décrit dans les chapitres précédents marche aujourd'hui. Voici les idées pour la suite, détaillées dans la [spécification](/language/spec) (section 16) et l'[avancement](/guide/roadmap).
 
-## Après la v1.0
-
-Paragraph 1.0 est complet pour ce qui était prévu. Les idées pour la suite :
-
-- le Mac ARM (Linux x86-64 marche déjà : `build --target linux`) ;
-- compiler vers JavaScript, pour faire des pages web (`Page`, `when button is clicked`) ;
-- séparer le cœur du langage et sa bibliothèque ;
-- `Url`, les unités (`5 km as miles`), les tâches en parallèle (`in_background`) ;
-- réécrire le compilateur… en Paragraph.
-
-## Ensuite
-
-| Domaine | Exemples |
+| Idée | Exemple |
 |---|---|
-| Plus tard | Mac ARM, JavaScript, `Url`, `when button is clicked` (avec `Page`), tâches en parallèle |
-
-## Ce qui a été mis de côté pour l'instant
-
+| Le compilateur écrit en Paragraph | il pourra se compiler lui-même (le lexer, le parser et le vérificateur sont déjà réécrits) |
+| La priorité des tâches, le vrai parallélisme | `prioritize download` ; des tâches sur plusieurs processeurs à la fois |
+| Les unités | `convert 20 celsius in fahrenheit`, `5 km as miles` |
+| `Url` | `u has new Url("https://example.com/a?b=1")`, `u.host`, `u.path` |
+| Des pages web | compiler vers JavaScript, avec `Page` et `when button is clicked` |
+| D'autres machines | le Mac ARM (aujourd'hui : Mac Intel et Linux x86-64) |

@@ -149,7 +149,7 @@ end
 
 Après `:`, l'instruction **doit** être sur la même ligne (sinon : `after ":", write the instruction on the same line, or use "do … end"`).
 
-Un `if` écrit avec `:` n'a pas de `end`. Ses `but if` et `else` sont sur les lignes suivantes : après chaque cas, le parser regarde **par-dessus les retours à la ligne** si la ligne suivante commence par `but` ou `else`. Dans un même `if`, tous les cas utilisent la même forme.
+Un `if` écrit avec `:` tient sur une ligne et n'a pas de `end`. Il est **seul** : il n'a ni `but if` ni `else` (v1.5). Un `else` sur la ligne suivante appartient donc au `if … do` qui l'entoure ; s'il n'y en a pas, le parser le dit clairement. Un `if` avec plusieurs cas s'écrit avec `do`, et un seul `end` ferme le tout.
 
 Dans `depending_on`, une branche `is … :` suivie d'un retour à la ligne ouvre un bloc qui s'arrête à la branche suivante (`is`, `otherwise`) ou au `end`.
 
@@ -200,19 +200,19 @@ Chaque nœud garde aussi `line` et `column`, pour les erreurs, y compris celles 
 | `show` | `expected something to show after "show"` |
 | `hello 3` | `expected "=" or "is" after "hello"` |
 | `show = 3` | `"show" is a reserved word, it cannot be a variable name` |
-| `a is banana` | `unknown type "banana", expected int or decimal` |
-| `a is text` | `the type "text" is not available yet` |
+| `a is banana` | `unknown type "banana", expected int, decimal, bool, text, letter, array, map or the name of a class` |
 | `show 1 show 2` | `expected the end of the line, found "show"` |
 | `3 + 4` | `a line must start with an instruction like "show", "if" or a name` |
 | `show 1 < x < 5` | `compare two values at a time` |
-| `if a > 1` (sans `do`) | `expected "do" after the condition of the "if"` |
+| `if a > 1` (sans `do`) | `expected "do" or ":" after the condition of the "if"` |
 | `if` sans `end` | `the "if" opened at line 1 has no "end"` |
 | `if a > 1? do` | `no "?" in an "if"` |
 | `else` tout seul | `"else" without an "if" to go with it` |
 | `repeat 3 times:` puis retour à la ligne | `after ":", write the instruction on the same line` |
-| `if …:` puis `else do` | `this "if" uses ":": write "else:" here too` |
+| `if …:` puis `else` | `a one-line "if …:" cannot have an "else": write the "if" with "do … end"` |
+| `if … do` puis `else:` | `this "if" uses "do … end": write "else do" here too` |
 | `repeat 3: …` | `expected "times" after the number of repetitions` |
-| `for_each i in 5` | `for now, "for_each" goes through a range like "1 to 10"` |
+| `for_each i in 5` | (vérificateur) `"for_each" goes through an array, a text or a range, found an int` |
 
 ## Le code
 
