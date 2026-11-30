@@ -42,3 +42,7 @@ npm run test:linux                           # les mêmes, sous Linux (Docker)
 - `SPEC.md` : la spécification du langage ;
 - `JOURNAL.md` : le journal, version par version ;
 - `docs/` : le guide « Apprendre Paragraph » (17 chapitres) et les pages internes du compilateur, avec VitePress (`cd docs && npm install && npm run dev`).
+
+## Contribuer
+
+Les contributions sont bienvenues : voir [CONTRIBUTING.md](CONTRIBUTING.md). Paragraph est sous licence [MIT](LICENSE).
