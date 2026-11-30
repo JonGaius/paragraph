@@ -113,7 +113,20 @@ show first + " " + last
 Ana Lopez
 ```
 
-`==` et `!=` comparent deux textes. `<` et `>` ne marchent que sur les nombres.
+`==` et `!=` comparent deux textes. `<`, `>`, `<=` et `>=` les rangent dans l'ordre des codes des lettres (voir plus bas) : les majuscules viennent avant les minuscules.
+
+```paragraph
+show "apple" < "banana"
+show "Zoe" < "ana"
+c = 'm'
+show c >= 'a' and c <= 'z'
+```
+
+```text
+true
+true
+true
+```
 
 ## Les lettres
 

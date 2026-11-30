@@ -93,6 +93,7 @@ export default defineConfig({
             { text: 'La bibliothèque en Paragraph', link: '/internals/library' },
             { text: 'Les erreurs', link: '/internals/errors' },
             { text: 'Les tests', link: '/internals/tests' },
+            { text: 'Le bootstrap', link: '/internals/bootstrap' },
           ],
         },
         {

@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.4.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.5.
 > Extension de fichier : `.parag`
 
 ---
@@ -27,6 +27,7 @@ Règles d'or :
 ### 2.1 Instructions
 - Une ligne = une instruction.
 - `;` permet, à titre exceptionnel, de regrouper de petites instructions liées sur une ligne : `x = 0; y = 0; z = 0`.
+- Entre `[ ]` et `{ }`, les retours à la ligne ne comptent pas : un long tableau ou un long dictionnaire s'écrit sur plusieurs lignes (v1.5).
 
 ### 2.2 Commentaires
 Délimités par `#` des deux côtés. Ils peuvent tenir au milieu d'une ligne ou sur plusieurs lignes.
@@ -450,6 +451,7 @@ Exemples :
 - `a + b as text` convertit le résultat de `a + b`.
 - `not a > 2` veut dire `not (a > 2)` : `not` s'applique à toute la comparaison, comme on le lit.
 - Une comparaison compare **deux** valeurs : `1 < x < 5` est une erreur, on écrit `1 < x and x < 5`.
+- `<` `>` `<=` `>=` comparent deux nombres, ou deux textes / lettres dans l'ordre des codes (`'a' < 'b'`, `"Zoe" < "ana"`) (v1.5).
 
 ### 4.3 Le point d'interrogation `?`
 Le `?` marque une **question** dont la réponse (`true` ou `false`) est rangée dans une variable. Il est facultatif et sert à la lisibilité.
@@ -2056,7 +2058,8 @@ Hello, I am Ana
 | v1.2 ✅ | Fin des fonctions : actions écrites séparément mêlées dans une liste ou une variable, trier selon une règle (`sorted of words by to_do with w: …`) ; installateur (`paragraph shop.parag`) |
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
-| après | Mac ARM (L4), JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7). Puis le compilateur réécrit en Paragraph (*bootstrap*) |
+| v1.5 ✅ | Début du *bootstrap* : le lexer écrit en Paragraph (`bootstrap/lexer.parag`), qui donne les mêmes tokens que `src/lexer.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
+| après | Le parser en Paragraph, puis le vérificateur et le générateur. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
 
 ---
 

@@ -105,6 +105,8 @@ show "From {low} to {high}"
 From 7 to 42
 ```
 
+Une fonction d'une classe peut aussi donner plusieurs résultats : `low, high = box.bounds()`.
+
 ## Ce qu'une fonction voit
 
 Une fonction ne voit que **ses paramètres, ses propres variables et les constantes** du programme :
@@ -166,7 +168,25 @@ show fact(10)
 3628800
 ```
 
-Le cas simple doit venir **en premier** : c'est lui qui apprend à Paragraph ce que la fonction donne.
+Le cas simple doit venir **en premier** : c'est lui qui apprend à Paragraph ce que la fonction donne. Une fonction qui ne donne rien peut s'appeler elle-même n'importe où :
+
+```paragraph
+define countdown with n to_do
+  if n == 0 do
+    show "go"
+  else do
+    show n
+    countdown(n - 1)
+  end
+end
+countdown(2)
+```
+
+```text
+2
+1
+go
+```
 
 ## Décrire une fonction
 

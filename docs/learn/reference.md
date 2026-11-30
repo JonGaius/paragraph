@@ -1,6 +1,6 @@
 # Aide-mémoire
 
-Tout ce que Paragraph sait faire aujourd'hui (version 1.4), sur une page.
+Tout ce que Paragraph sait faire aujourd'hui (version 1.5), sur une page.
 
 ## Les types
 
@@ -14,7 +14,7 @@ Tout ce que Paragraph sait faire aujourd'hui (version 1.4), sur une page.
 | `text` | `"Hello {name}"`, `` `brut` `` |
 | `letter` | `'A'`, `'{apostrophe}'` |
 | `bool` | `true`, `false` |
-| `array of T` | `[1, 2, 3]`, `[]` (avec un type annoncé) |
+| `array of T` | `[1, 2, 3]`, `[]` (avec un type annoncé), sur plusieurs lignes si besoin |
 | `map of K to V` | `{"Ana": 30}`, `{}` (avec un type annoncé) |
 | `array of array of T` | `[[1, 2], [3, 4]]` : `grid[2][1]`, `grid[2][1] = 5`, `add 7 to grid[2]` |
 | une classe | `Person` : `ana has new Person("Ana")` |
@@ -160,6 +160,7 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `upper of`, `lower of`, `capitalize of`, `trim of` | transformer un texte |
 | `65 as letter`, `code of 'A'` | une lettre et son code |
 | `a starts_with b`, `a ends_with b`, `a matches "AB-###"` | tester un texte (motifs `*`, `_`, `#`) |
+| `"apple" < "banana"`, `c >= 'a'` | ranger des textes et des lettres (ordre des codes) |
 | `max of tab`, `min of tab`, `product of tab`, `clamp(x, a, b)`, `gcd(a, b)` | la bibliothèque standard, écrite en Paragraph |
 | `random 1 to 6`, `random decimal`, `random of tab`, `shuffle tab` | le hasard |
 | `wait 2 seconds`, `x = ask("Question?")` | attendre, demander |

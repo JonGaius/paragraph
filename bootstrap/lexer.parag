@@ -1,0 +1,487 @@
+#
+  The lexer of Paragraph, written in Paragraph: the first step of the bootstrap (v1.5).
+  It does what src/lexer.js does, and gives the same tokens:
+
+    "show 2 + 3"  →  KEYWORD show, NUMBER 2, PLUS, NUMBER 3, EOF
+
+  The tokens are in one flat list. A text "Hello {name}!" gives:
+    TEXT, PART "Hello ", EXPR, WORD name, EOF, EXPR_END, PART "!", TEXT_END
+#
+
+KEYWORDS is always [
+  "show", "is", "always", "mod",
+  "true", "false", "if", "but", "else", "do", "end", "and", "or", "not",
+  "repeat", "times", "while", "until", "for_each", "in", "to", "step",
+  "end_here", "skip", "depending_on", "otherwise",
+  "define", "with", "to_do", "return", "do_it",
+  "add", "remove", "all", "from", "replace", "clear", "cut", "truncate", "sort", "descending",
+  "reverse", "put", "pick", "of", "at", "by", "where", "it", "contains", "empty", "join", "split",
+  "hum", "oops", "check", "try_it", "if_wrong", "if_good", "anyway", "retry", "test",
+  "this", "class", "object", "choice", "ability", "close_class", "close_object", "close_choice", "close_ability",
+  "between", "new", "has", "my", "private", "readonly", "public", "can", "as",
+  "round", "shuffle", "wait", "swap", "ask", "convert", "starts_with", "ends_with", "matches",
+  "bof", "authorize", "unauthorize", "read", "get", "use", "launch", "quit", "exists",
+  "when", "every", "pause", "resume", "stop", "unsafe",
+  "nothing", "safe",
+  "unlink", "lock", "unlock",
+  "each", "in_background"
+]
+
+TYPES is always ["int", "decimal", "bool", "text", "letter", "array", "map",
+  "tinyint", "smallint", "bigint", "unsigned", "float", "exact"]
+
+# the symbols of one character, and the name of their token #
+SYMBOLS is always {
+  "+": "PLUS", "-": "MINUS", "*": "STAR", "/": "SLASH", "^": "CARET", "(": "LPAREN", ")": "RPAREN",
+  "=": "EQUAL", ",": "COMMA", ";": "SEMICOLON", "<": "LESS", ">": "GREATER", "~": "TILDE",
+  "?": "QUESTION", ":": "COLON", "&": "AMP", "[": "LBRACKET", "]": "RBRACKET", "{{": "LBRACE",
+  "}}": "RBRACE", "|": "PIPE", ".": "DOT", "@": "AT", "!": "BANG"
+}
+
+# the symbols of two characters, checked first: "<=" is not "<" then "=" #
+DOUBLE_SYMBOLS is always {"==": "EQUAL_EQUAL", "!=": "NOT_EQUAL", "<=": "LESS_EQUAL", ">=": "GREATER_EQUAL"}
+
+# what {newline}, {tab}, {quote}, {apostrophe} stand for, in a text or a letter #
+SPECIALS is always {"newline": "{newline}", "tab": "{tab}", "quote": "{quote}", "apostrophe": "{apostrophe}"}
+
+# a French program (bof langue = "fr" fin): each French word stands for an English word #
+FRENCH is always {
+  "montre": "show", "est": "is", "toujours": "always", "vrai": "true", "faux": "false", "si": "if",
+  "mais": "but", "sinon": "else", "faire": "do", "fin": "end", "et": "and", "ou": "or", "non": "not",
+  "répète": "repeat", "fois": "times", "tant_que": "while", "jusqu_à": "until", "pour_chaque": "for_each",
+  "dans": "in", "à": "to", "pas": "step", "arrête_ici": "end_here", "passe": "skip", "selon": "depending_on",
+  "autrement": "otherwise", "définis": "define", "avec": "with", "à_faire": "to_do", "rends": "return",
+  "fais": "do_it", "ajoute": "add", "retire": "remove", "tous": "all", "depuis": "from", "remplace": "replace",
+  "efface": "clear", "coupe": "cut", "tronque": "truncate", "trie": "sort", "décroissant": "descending",
+  "inverse": "reverse", "mets": "put", "prends": "pick", "de": "of", "en": "at", "par": "by", "où": "where",
+  "il": "it", "contient": "contains", "vide": "empty", "joins": "join", "sépare": "split", "oups": "oops",
+  "vérifie": "check", "essaie": "try_it", "si_erreur": "if_wrong", "si_ok": "if_good", "quand_même": "anyway",
+  "réessaie": "retry", "ceci": "this", "classe": "class", "objet": "object", "choix": "choice",
+  "capacité": "ability", "fin_classe": "close_class", "fin_objet": "close_object", "fin_choix": "close_choice",
+  "fin_capacité": "close_ability", "entre": "between", "nouveau": "new", "nouvelle": "new", "a": "has",
+  "mon": "my", "ma": "my", "mes": "my", "privé": "private", "lecture_seule": "readonly", "peut": "can",
+  "comme": "as", "arrondis": "round", "mélange": "shuffle", "attends": "wait", "échange": "swap",
+  "demande": "ask", "convertis": "convert", "commence_par": "starts_with", "finit_par": "ends_with",
+  "ressemble_à": "matches", "autorise": "authorize", "interdis": "unauthorize", "lis": "read",
+  "récupère": "get", "utilise": "use", "lance": "launch", "quitte": "quit", "existe": "exists",
+  "quand": "when", "tous_les": "every", "reprends": "resume", "arrête": "stop", "sans_protection": "unsafe",
+  "rien": "nothing", "sûr": "safe", "délie": "unlink", "verrouille": "lock", "déverrouille": "unlock",
+  "chaque": "each", "en_arrière_plan": "in_background", "entier": "int", "décimal": "decimal",
+  "booléen": "bool", "texte": "text", "lettre": "letter", "tableau": "array", "dico": "map",
+  "flottant": "float", "non_signé": "unsigned", "Liste": "List", "Ensemble": "Set", "Heure": "Time",
+  "DateHeure": "DateTime", "Durée": "Duration", "Fichier": "File", "Dossier": "Folder", "change": "changes",
+  "être": "be", "lié": "linked", "avant": "before", "après": "after", "derrière": "behind", "devant": "ahead",
+  "devient": "becomes", "fini": "done", "pour": "for", "n_importe_quoi": "anything", "grille": "table",
+  "gras": "bold", "hexa": "hex", "binaire": "binary", "fichiers": "files", "dossiers": "folders",
+  "dossier": "folder", "sous": "under", "au_dessus": "above", "premier": "first", "dernier": "last",
+  "taille": "size", "somme": "sum", "moyenne": "average", "haut": "top", "bas": "bottom", "trié": "sorted",
+  "inversé": "reversed", "copie": "copy", "clés": "keys", "valeurs": "values", "nombre": "count",
+  "arrondi": "rounded", "plancher": "floor", "plafond": "ceil", "racine": "root", "majuscules": "upper",
+  "minuscules": "lower", "capitalise": "capitalize", "nettoie": "trim", "produit": "product", "pgcd": "gcd",
+  "borne": "clamp", "hasard": "random", "suivant": "next", "précédent": "previous", "nom": "name",
+  "chemin": "path", "milliseconde": "millisecond", "millisecondes": "milliseconds", "seconde": "second",
+  "secondes": "seconds", "heure": "hour", "heures": "hours", "jour": "day", "jours": "days",
+  "semaine": "week", "semaines": "weeks", "an": "year", "ans": "years", "année": "year", "années": "years",
+  "rouge": "red", "vert": "green", "jaune": "yellow", "bleu": "blue", "blanc": "white", "gris": "gray"
+}
+
+this is class Token with :
+  kind is text,
+  value is text,
+  line is int,
+  column is int,
+  written is text = ""
+close_class
+
+# Is c a digit, from 0 to 9? #
+define is_digit with c: return c >= "0" and c <= "9"
+
+# Is c a letter (with accents too) or _ ? #
+define is_letter with c to_do
+  if c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c == "_": return true
+  n = code of (c as letter)
+  if n < 192 or n == 215 or n == 247: return false
+  # Latin with accents, Greek, Cyrillic, … then Japanese, Chinese, Korean #
+  return n < 8192 or n >= 12352 and n <= 40959 or n >= 44032 and n <= 55215
+end
+
+this is class Lexer with :
+  chars is array of text,
+  i is int = 1,
+  line is int = 1,
+  column is int = 1,
+  tokens is array of Token = [],
+
+  define create with source, line = 1, column = 1 to_do
+    my chars = split source by ""
+    my line = line
+    my column = column
+  end
+
+  # The character at the current place, or the one after it (an empty text after the end). #
+  define peek with ahead = 0 to_do
+    place = my i + ahead
+    if place > size of my chars: return ""
+    return my chars[place]
+  end
+
+  define at_end: return my i > size of my chars
+
+  define advance to_do
+    c = my chars[my i]
+    my i = my i + 1
+    if c == "{newline}" do
+      my line = my line + 1
+      my column = 1
+    but if code of (c as letter) > 65535 do
+      my column = my column + 2   # like JavaScript, which counts such a character twice #
+    else do
+      my column = my column + 1
+    end
+    return c
+  end
+
+  define push with kind, value, line, column: add new Token(kind, value, line, column) to my tokens
+
+  define fail with message, line, column: oops "{line}:{column}: {message}"
+
+  # Reads what is between braces, from the {. Gives the special word, or the expression with its place. #
+  define read_braces to_do
+    open_line = my line
+    open_column = my column
+    my advance()
+    inner_line = my line
+    inner_column = my column
+    inner = ""
+    repeat until my peek() == "}}" do
+      if my at_end(): my fail("the {quote}{{{quote} opened here is never closed with {quote}}}{quote}", open_line, open_column)
+      c = my peek()
+      if c == "{newline}": my fail("a {quote}{{…}}{quote} must stay on one line", open_line, open_column)
+      if c == "{quote}" or c == "{apostrophe}" do
+        # a text or a letter inside the braces: "{{join tab with ", "}}" #
+        quote_line = my line
+        quote_column = my column
+        inner = inner + my advance()
+        while not my at_end() and my peek() != c and my peek() != "{newline}": inner = inner + my advance()
+        if my peek() != c: my fail("this text inside {quote}{{…}}{quote} has no closing quote", quote_line, quote_column)
+        inner = inner + my advance()
+      else do
+        inner = inner + my advance()
+      end
+    end
+    my advance()
+    word = trim of inner
+    if word == "": my fail("empty {quote}{{}}{quote}: put a value inside, or write {quote}{{{{{quote} and {quote}}}}}{quote} to show braces", open_line, open_column)
+    if SPECIALS contains word: return true, word, inner_line, inner_column
+    return false, inner, inner_line, inner_column
+  end
+
+  # A text between double quotes, with {values} and special characters, maybe on several lines. #
+  define read_text to_do
+    start_line = my line
+    start_column = my column
+    my advance()
+    # the text, with a mark for each special character and each expression #
+    marked = ""
+    specials is array of text = []
+    expressions is array of array of Token = []
+    special_mark = 1 as letter
+    expression_mark = 2 as letter
+    while true do
+      if my at_end(): my fail("this text has no closing quote {quote}", start_line, start_column)
+      c = my peek()
+      if c == "{quote}" do
+        my advance()
+        end_here
+      end
+      if c == "{{" and my peek(1) == "{{" or c == "}}" and my peek(1) == "}}" do
+        my advance()
+        my advance()
+        add c to specials
+        marked = marked + special_mark
+        skip
+      end
+      if c == "}}": my fail("a lone {quote}}}{quote} in a text: write {quote}}}}}{quote} to show it", my line, my column)
+      if c == "{{" do
+        special, inner, inner_line, inner_column = my read_braces()
+        if special do
+          add SPECIALS[inner] to specials
+          marked = marked + special_mark
+        else do
+          sub has new Lexer(inner, line: inner_line, column: inner_column)
+          sub.run()
+          add sub.tokens to expressions
+          marked = marked + expression_mark
+        end
+        skip
+      end
+      marked = marked + my advance()
+    end
+    marked = clean_multiline(marked)
+
+    # the text again, cut into literal parts and expressions #
+    my push("TEXT", "a text", start_line, start_column)
+    literal = ""
+    s = 1
+    e = 1
+    parts = 0
+    for_each ch in split marked by "" do
+      if ch == special_mark do
+        literal = literal + specials[s]
+        s = s + 1
+      but if ch == expression_mark do
+        if literal != "" do
+          my push("PART", literal, start_line, start_column)
+          parts = parts + 1
+        end
+        literal = ""
+        my push("EXPR", "", start_line, start_column)
+        for_each t in expressions[e]: add t to my tokens
+        my push("EXPR_END", "", start_line, start_column)
+        parts = parts + 1
+        e = e + 1
+      else do
+        literal = literal + ch
+      end
+    end
+    if literal != "" or parts == 0: my push("PART", literal, start_line, start_column)
+    my push("TEXT_END", "", start_line, start_column)
+  end
+
+  # A raw text between backticks: nothing inside is read. #
+  define read_raw_text to_do
+    start_line = my line
+    start_column = my column
+    my advance()
+    value = ""
+    while true do
+      if my at_end(): my fail("this raw text has no closing backtick `", start_line, start_column)
+      if my peek() == "`" do
+        my advance()
+        end_here
+      end
+      value = value + my advance()
+    end
+    my push("TEXT", "a text", start_line, start_column)
+    my push("PART", value, start_line, start_column)
+    my push("TEXT_END", "", start_line, start_column)
+  end
+
+  # One character between apostrophes, or a special character like '{apostrophe}'. #
+  define read_letter to_do
+    start_line = my line
+    start_column = my column
+    my advance()
+    value = ""
+    count = 0
+    while true do
+      if my at_end() or my peek() == "{newline}": my fail("this letter has no closing apostrophe '", start_line, start_column)
+      c = my peek()
+      if c == "{apostrophe}" do
+        my advance()
+        end_here
+      end
+      if c == "{{" do
+        special, inner, inner_line, inner_column = my read_braces()
+        if not special: my fail("a letter cannot contain a {quote}{{…}}{quote} value, only one character or {{newline}}, {{tab}}, {{quote}}, {{apostrophe}}", start_line, start_column)
+        value = value + SPECIALS[inner]
+        count = count + 1
+        skip
+      end
+      value = value + my advance()
+      count = count + 1
+    end
+    if count == 0: my fail("a letter cannot be empty", start_line, start_column)
+    if count > 1: my fail("a letter is one character: use double quotes for a text, like {quote}{value}{quote}", start_line, start_column)
+    my push("LETTER", value, start_line, start_column)
+  end
+
+  # A name: letters, digits and _ (the first one is not a digit). #
+  define read_name to_do
+    word = ""
+    while not my at_end() and (is_letter(my peek()) or is_digit(my peek())): word = word + my advance()
+    return word
+  end
+
+  # Reads all the tokens, into my tokens. #
+  define run to_do
+    repeat until my at_end() do
+      c = my peek()
+      start_line = my line
+      start_column = my column
+
+      # spaces and tabs separate tokens, but mean nothing #
+      if c == " " or c == "{tab}" or c == 13 as letter do
+        my advance()
+        skip
+      end
+      # one line = one instruction, so a line break is a token #
+      if c == "{newline}" do
+        my advance()
+        my push("NEWLINE", "{newline}", start_line, start_column)
+        skip
+      end
+      # comments, between two hashes, maybe on several lines #
+      if c == "#" do
+        my advance()
+        while not my at_end() and my peek() != "#": my advance()
+        if my at_end(): my fail("unclosed comment, opened at line {start_line}: a comment ends with another {quote}#{quote}", start_line, start_column)
+        my advance()
+        skip
+      end
+      if c == "{quote}" do
+        my read_text()
+        skip
+      end
+      if c == "`" do
+        my read_raw_text()
+        skip
+      end
+      if c == "{apostrophe}" do
+        my read_letter()
+        skip
+      end
+      # numbers: 42, 3.14, 20% #
+      if is_digit(c) do
+        word = ""
+        while not my at_end() and is_digit(my peek()): word = word + my advance()
+        if my peek() == "." and is_digit(my peek(1)) do
+          word = word + my advance()
+          while not my at_end() and is_digit(my peek()): word = word + my advance()
+        end
+        if my peek() == "%" do
+          my advance()
+          my push("PERCENT", word, start_line, start_column)
+        else do
+          my push("NUMBER", word, start_line, start_column)
+        end
+        skip
+      end
+      # words: keywords, types, names #
+      if is_letter(c) do
+        word = my read_name()
+        my push(kind_of(word), word, start_line, start_column)
+        skip
+      end
+      # $HOME, $today: a value from the system #
+      if c == "$" do
+        my advance()
+        if not is_letter(my peek()): my fail("expected a name after {quote}${quote}, like $HOME or $today", start_line, start_column)
+        my push("DOLLAR", my read_name(), start_line, start_column)
+        skip
+      end
+      two = c + my peek(1)
+      if DOUBLE_SYMBOLS contains two do
+        my advance()
+        my advance()
+        my push(DOUBLE_SYMBOLS[two], two, start_line, start_column)
+        skip
+      end
+      if SYMBOLS contains c do
+        my advance()
+        my push(SYMBOLS[c], c, start_line, start_column)
+        skip
+      end
+      my fail("unexpected character {quote}{c}{quote}", start_line, start_column)
+    end
+    my push("EOF", "", my line, my column)
+  end
+close_class
+
+# KEYWORD, TYPE or WORD. #
+define kind_of with word to_do
+  if KEYWORDS contains word: return "KEYWORD"
+  if TYPES contains word: return "TYPE"
+  return "WORD"
+end
+
+# Is the space at the start of a line made of spaces and tabs only? #
+define blank with line to_do
+  for_each c in split line by "" do
+    if c != " " and c != "{tab}": return false
+  end
+  return true
+end
+
+# How many spaces and tabs a line starts with. #
+define indent_of with line to_do
+  n = 0
+  for_each c in split line by "" do
+    if c != " " and c != "{tab}": return n
+    n = n + 1
+  end
+  return n
+end
+
+#
+A text that starts with a line break (spec 2.7) loses that line break, its last line if it only has
+spaces, and the indentation shared by all its lines. Another text stays as it is.
+#
+define clean_multiline with marked to_do
+  if not (marked starts_with "{newline}") and not (marked starts_with (13 as letter) + "{newline}"): return marked
+  lines = split marked by "{newline}"
+  remove pick 1 of lines
+  for_each k in 1 to size of lines do
+    if lines[k] ends_with (13 as letter) do
+      n = size of lines[k] - 1
+      lines[k] = first n of lines[k]
+    end
+  end
+  if size of lines > 1 and blank(last of lines): remove pick size of lines of lines
+  common = -1
+  for_each l in lines do
+    if trim of l != "" do
+      n = indent_of(l)
+      if common == -1 or n < common: common = n
+    end
+  end
+  if common == -1: common = 0
+  result = ""
+  for_each k in 1 to size of lines do
+    piece = lines[k]
+    cut_at = indent_of(piece)
+    if common < cut_at: cut_at = common
+    if k > 1: result = result + "{newline}"
+    if cut_at < size of piece: result = result + piece[cut_at + 1 to size of piece]
+  end
+  return result
+end
+
+# The language of a program: "fr" if its bof says langue = "fr" (or language), otherwise "en". #
+define language_of with tokens to_do
+  k = 1
+  while k <= size of tokens and tokens[k].kind == "NEWLINE": k = k + 1
+  if k > size of tokens or tokens[k].value != "bof": return "en"
+  while k + 4 <= size of tokens do
+    t has tokens[k]
+    if t.value == "end" or t.value == "fin": return "en"
+    if (t.value == "language" or t.value == "langue") and tokens[k + 1].kind == "EQUAL" and tokens[k + 2].kind == "TEXT" do
+      if tokens[k + 3].value == "fr" and tokens[k + 4].kind == "TEXT_END": return "fr"
+      return "en"
+    end
+    k = k + 1
+  end
+  return "en"
+end
+
+#
+The tokens of a program. The tokens are in one list; a text gives TEXT, then PART (a piece of text)
+or EXPR … EOF EXPR_END (a value between braces), then TEXT_END.
+#
+public define tokenize with source to_do
+  lexer has new Lexer(source)
+  lexer.run()
+  tokens = lexer.tokens
+  if language_of(tokens) == "fr" do
+    # each French word becomes its English word; the word as written is kept #
+    for_each k in 1 to size of tokens do
+      t has tokens[k]
+      if (t.kind == "WORD" or t.kind == "KEYWORD" or t.kind == "TYPE") and FRENCH contains t.value do
+        t.written = t.value
+        t.value = FRENCH[t.value]
+        t.kind = kind_of(t.value)
+      end
+    end
+  end
+  return tokens
+end

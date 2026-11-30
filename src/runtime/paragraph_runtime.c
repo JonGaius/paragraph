@@ -921,8 +921,13 @@ V pg_text_split(V t, V separator) {
   PgArray *out = new_array(4);
   size_t n = strlen(sep);
   if (n == 0) {
-    int64_t count = letter_count(s);
-    for (int64_t i = 0; i < count; i++) push(out, letters(s, i, i + 1));
+    // one letter after the other, in one pass (a letter is 1 to 4 bytes in UTF-8)
+    size_t at = 0;
+    while (s[at]) {
+      size_t next = letter_offset(s + at, 1);
+      push(out, from_str(copy_text(s + at, next)));
+      at += next;
+    }
     return from_ptr(out);
   }
   const char *start = s, *found;

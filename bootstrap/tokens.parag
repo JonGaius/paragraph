@@ -1,0 +1,53 @@
+#
+  Shows the tokens of a file, one per line, as bin/paragraph.js tokens does:
+    paragraph bootstrap/tokens.parag examples/greetings.parag
+#
+bof
+  authorize files, system
+end
+use tokenize from "lexer.parag"
+
+# A value on one line: the line breaks, tabs and backslashes are written \n, \t, \\. #
+define escape with value to_do
+  out = ""
+  for_each c in split value by "" do
+    if c == "\" do
+      out = out + "\\"
+    but if c == "{newline}" do
+      out = out + "\n"
+    but if c == "{tab}" do
+      out = out + "\t"
+    but if c == 13 as letter do
+      out = out + "\r"
+    else do
+      out = out + c
+    end
+  end
+  return out
+end
+
+check size of $args == 1, "give the file to read: paragraph bootstrap/tokens.parag file.parag"
+source = read new File($args[1])
+try_it do
+  depth = 0
+  for_each t in tokenize(source) do
+    pad = ""
+    repeat depth times: pad = pad + "  "
+    if t.kind == "PART" do
+      show "{pad}part {quote}{escape(t.value)}{quote}"
+    but if t.kind == "EXPR" do
+      show "{pad}expr"
+      depth = depth + 1
+    but if t.kind == "EXPR_END" do
+      depth = depth - 1
+      n = size of pad - 2
+      show "{first n of pad}end"
+    but if t.kind != "TEXT_END" do
+      written = ""
+      if t.written != "": written = " ({t.written})"
+      show "{pad}{t.line}:{t.column} {t.kind} {escape(t.value)}{written}"
+    end
+  end
+if_wrong with problem do
+  show "error {problem}"
+end

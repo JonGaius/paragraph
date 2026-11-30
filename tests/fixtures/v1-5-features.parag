@@ -1,0 +1,43 @@
+# letters and texts compare in the order of their codes #
+c = 'm'
+show c >= 'a' and c <= 'z'
+show "apple" < "banana"
+show "Zoe" < "ana"
+words = ["pear", "fig", "apple"]
+smallest = words[1]
+for_each w in words do
+  if w < smallest: smallest = w
+end
+show smallest
+
+# an array or a map on several lines #
+colors = [
+  "red",
+  "green", "blue"
+]
+show colors
+ages = {
+  "Ana": 30,
+  "Bob": 25
+}
+show ages["Bob"]
+
+# a method that gives several values #
+this is class Box with :
+  low is int, high is int,
+  define bounds: return my low, my high
+close_class
+b has new Box(2, 9)
+lo, hi = b.bounds()
+show "{lo} to {hi}"
+
+# a function that calls itself and gives nothing #
+define countdown with n to_do
+  if n == 0 do
+    show "go"
+  else do
+    show n
+    countdown(n - 1)
+  end
+end
+countdown(3)

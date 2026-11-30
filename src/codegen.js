@@ -1507,12 +1507,12 @@ export function generate(program, options = {}) {
       emit('movq xmm0, rax');
       return;
     }
-    // == / != : strcmp gives 0 when both texts are equal
+    // == != < > <= >= : strcmp gives 0 when both texts are equal, < 0 when the left one comes first
     emit('movq rdi, xmm0');
     emit('movq rsi, xmm1');
     callC('_strcmp');
     emit('test eax, eax');
-    emit(`${node.operator === '==' ? 'sete' : 'setne'} al`);
+    emit(`${{ '==': 'sete', '!=': 'setne', '<': 'setl', '>': 'setg', '<=': 'setle', '>=': 'setge' }[node.operator]} al`);
     emit('movzx eax, al');
     emit('cvtsi2sd xmm0, eax');
   }

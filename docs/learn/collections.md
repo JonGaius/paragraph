@@ -14,6 +14,20 @@ show scores
 [12, 7, 15]
 ```
 
+Une longue liste peut s'écrire sur plusieurs lignes : entre `[` et `]`, les retours à la ligne ne comptent pas (entre `{` et `}` non plus, pour un dictionnaire).
+
+```paragraph
+colors = [
+  "red", "green",
+  "blue"
+]
+show size of colors
+```
+
+```text
+3
+```
+
 Tous les éléments ont le **même type** : `[1, "a"]` est une erreur. Le type d'une liste s'écrit `array of int`, `array of text`…
 
 Une liste vide doit annoncer son type, sinon Paragraph ne saurait pas ce qu'elle contiendra :

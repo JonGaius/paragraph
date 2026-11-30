@@ -1447,6 +1447,8 @@ export function check(program, options = {}) {
       case '<=':
       case '>=':
       case '~':
+        // letters and texts (v1.5): in the order of their codes, 'a' < 'b', "apple" < "banana"
+        if (op !== '~' && isText(left) && isText(right)) return 'bool';
         if (!isNumber(left) || !isNumber(right)) fail(`"${op}" compares numbers, found ${article(isNumber(left) ? right : left)}`, node);
         return 'bool';
     }
@@ -2695,6 +2697,19 @@ export function check(program, options = {}) {
     return false;
   }
 
+  /** Has this body a "return" with a value (not counting the actions and functions written inside it)? */
+  function givesValues(nodes) {
+    let found = false;
+    (function visit(n) {
+      if (found || !n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(visit);
+      if (n.type === 'Action' || n.type === 'Define' || n.type === 'ClassDef') return;
+      if (n.type === 'Return' && n.values.length > 0) found = true;
+      for (const key of Object.keys(n)) if (n[key] && typeof n[key] === 'object') visit(n[key]);
+    })(nodes);
+    return found;
+  }
+
   const sameTypes = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
 
   /** Checks (once per combination of types) the body of a function. */
@@ -2712,7 +2727,8 @@ export function check(program, options = {}) {
     if (spec) {
       if (spec.checking) {
         // The function calls itself: use what its earlier "return"s give.
-        const known = spec.guess ?? spec.partial;
+        // a function that never gives a value (no "return x" in its body) gives nothing when it calls itself
+        const known = spec.guess ?? spec.partial ?? (givesValues(fn.node.body) ? null : []);
         if (!known) {
           fail(`"${fn.node.name}" calls itself before giving a simple result: put the simple case first, like "if n <= 1: return 1"`, callNode);
         }
@@ -3267,11 +3283,11 @@ export function check(program, options = {}) {
 
       case 'MultiAssign': {
         const type = expression(node.expression);
-        if (node.expression.type !== 'Call' || type !== 'tuple') {
+        if (!['Call', 'MethodCall', 'CallValue'].includes(node.expression.type) || type !== 'tuple') {
           fail(`"${node.names.join(', ')} = …" needs a function that gives ${node.names.length} values`, node.expression);
         }
         if (node.expression.valueTypes.length !== node.names.length) {
-          fail(`"${node.expression.name}" gives ${node.expression.valueTypes.length} values, but ${node.names.length} names receive them`, node);
+          fail(`"${node.expression.name ?? node.expression.method ?? 'this action'}" gives ${node.expression.valueTypes.length} values, but ${node.names.length} names receive them`, node);
         }
         node.storages = node.names.map((name, i) => assign(name, node.expression.valueTypes[i], node, node.expression).storage);
         return;

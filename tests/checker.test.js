@@ -118,7 +118,7 @@ test('error: no hidden conversion between texts and numbers', () => {
   assertError('show "Total: " + 3', '"+" cannot join a text and an int: write the value inside the text, like "Total: {x}"', 1, 16);
   assertError('x is int = "3"', '"x" is int, it cannot receive a text', 1, 12);
   assertError('show "a" == 1', 'cannot compare a text with an int', 1, 10);
-  assertError('show "a" < "b"', '"<" compares numbers, found a text', 1, 10);
+  assertError('show "a" < 1', '"<" compares numbers, found a text', 1, 10);
   assertError('l is letter = "ab"', '"l" is letter, it cannot receive a text', 1, 15);
 });
 

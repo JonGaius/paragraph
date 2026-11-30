@@ -1719,8 +1719,11 @@ function createParser(tokens) {
     if (check('LBRACKET')) {
       const open = advance();
       const items = [];
+      // an array can go on several lines (v1.5): the line breaks inside [ ] mean nothing
+      const lines = () => { while (check('NEWLINE')) advance(); };
+      lines();
       if (!check('RBRACKET')) {
-        do items.push(expression()); while (match('COMMA'));
+        do { lines(); items.push(expression()); lines(); } while (match('COMMA'));
       }
       if (!match('RBRACKET')) fail(`expected "]" to close the array opened at column ${open.column}, found ${describe(peek())}`);
       return { type: 'ArrayLiteral', items, ...at(open) };
@@ -1728,11 +1731,15 @@ function createParser(tokens) {
     if (check('LBRACE')) {
       const open = advance();
       const entries = [];
+      const lines = () => { while (check('NEWLINE')) advance(); };
+      lines();
       if (!check('RBRACE')) {
         do {
+          lines();
           const key = expression();
           if (!match('COLON')) fail(`expected ":" between a key and its value, found ${describe(peek())}`);
           entries.push({ key, value: expression() });
+          lines();
         } while (match('COMMA'));
       }
       if (!match('RBRACE')) fail(`expected "}" to close the map opened at column ${open.column}, found ${describe(peek())}`);

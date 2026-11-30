@@ -1,6 +1,6 @@
 {
   "name": "paragraph-lang",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Paragraph: a programming language that reads like a book, compiled to x86-64 assembly.",
   "type": "module",
   "bin": {

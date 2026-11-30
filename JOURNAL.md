@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-11-30 — v1.5
+
+- **Fait** : début du bootstrap. `bootstrap/lexer.parag` est le lexer de Paragraph écrit en Paragraph (une classe `Lexer`, des objets `Token` dans une liste plate) ; `bootstrap/tokens.parag` montre les tokens d'un fichier. `tests/bootstrap.test.js` vérifie qu'il donne les mêmes tokens que `src/lexer.js` pour les 120 fichiers `.parag` du projet (lui-même compris), erreurs et français compris.
+- **Ce qu'il a appris au langage** : `<` `>` `<=` `>=` entre textes et lettres, tableaux et dictionnaires sur plusieurs lignes, `a, b = objet.f()`, une fonction récursive sans `return` n'est plus refusée, `split t by ""` en une seule lecture (le lexer lit ses 20 Ko en 0,08 s).
+- **Reste** : pas de caractère spécial pour `\r`, pas de test Unicode « est une lettre ». Prochaine étape : le parser en Paragraph.
+
 ## 2026-11-30 — v1.4
 
 - **Fait** : les tâches. `t has in_background to_do … end` lance une tâche, `r = wait for t` attend sa fin et donne son résultat, `t is done`, `pause` / `resume` / `stop t`. Les tâches avancent à tour de rôle avec le programme et les minuteurs : chacune travaille jusqu'à ce qu'elle attende. Les variables cibles d'un verbe (`add x to results`) sont maintenant copiées par une action, et une action peut changer le contenu d'une `List` ou d'un objet qu'elle a reçu. 446 tests, aussi sous Linux.
