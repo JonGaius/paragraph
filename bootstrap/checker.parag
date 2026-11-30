@@ -22,7 +22,9 @@ this is class Symbol with :
   column is int,
   inferred is bool = false,
   global is bool = false,
-  percent is bool = false
+  percent is bool = false,
+  lockable is bool = false,
+  linked is bool = false
 close_class
 
 # a function of the program, and the versions of it that were checked (one per kind of arguments) #
@@ -216,6 +218,7 @@ end
 # "an int", "a text", "an array of int" #
 define article with t gives text to_do
   if t == "anything": return "anything"
+  if t == "address": return "an address"
   if t == "nothing": return "nothing"
   if is_union(t) do
     members = union_members(t)
@@ -300,6 +303,11 @@ this is class Checker with :
   self_type is text = "",
   it_class is text = "",
   narrow is map of text to text = {},
+  unsafe_depth is int = 0,
+  lock_names is array of text = [],
+  needed_permissions is array of text = [],
+  needed_what is array of text = [],
+  needed_nodes is array of Node = [],
 
   define create to_do
     nobody has new Spec("", "")
@@ -518,6 +526,7 @@ this is class Checker with :
     f has my find_function(name)
     if f.name != "": my fail_at("{quote}{name}{quote} is already the name of a function (line {f.node.line})", line, column)
     s has new Symbol(name, kind, vtype, line, column, inferred: inferred)
+    if my lock_names contains name: s.lockable = true
     if kind == "constant" and my scope_kind == "main" do
       s.global = true
       add s to my globals
@@ -648,6 +657,46 @@ this is class Checker with :
     end
     if kind == "TypeTest": return my type_test(n)
     if kind == "As": return my conversion(n)
+    if kind == "System" do
+      name = n.field("name").value
+      t = ""
+      if name == "args": t = "array of text"
+      if name == "today": t = "Date"
+      if name == "now": t = "DateTime"
+      if name == "os": t = "text"
+      if t == "" do
+        capitals = name[1] >= "A" and name[1] <= "Z"
+        for_each c in split name by "" do
+          if not (c >= "A" and c <= "Z" or c >= "0" and c <= "9" or c == "_"): capitals = false
+        end
+        if not capitals: my fail("unknown system value {quote}${name}{quote} (known: $args, $today, $now, $os, or an environment variable in capitals, like $HOME)", n)
+        t = "text"
+      end
+      my needs("system", n, "{quote}${name}{quote}")
+      return t
+    end
+    if kind == "Read" do
+      t = my value(n.field("file"))
+      if t != "File" do
+        extra = ""
+        if is_text(t): extra = ": write read new File({quote}…{quote})"
+        my fail("{quote}read{quote} reads a File, found {article(t)}{extra}", n.field("file"))
+      end
+      my needs("files", n, "{quote}read{quote}")
+      return "text"
+    end
+    if kind == "Get" do
+      my text_value(n.field("url"), "{quote}get{quote}")
+      my needs("network", n, "{quote}get{quote}")
+      return "text"
+    end
+    if kind == "Exists" do
+      t = my value(n.field("operand"))
+      if t != "File" and t != "Folder": my fail("{quote}exists{quote} works on a File or a Folder, found {article(t)}", n.field("operand"))
+      my needs("files", n, "{quote}exists{quote}")
+      return "bool"
+    end
+    if kind == "LinkTest": return my link_test(n)
     if kind == "Duration" do
       amount has n.field("amount")
       t = my value(amount)
@@ -695,8 +744,17 @@ this is class Checker with :
 
   define unary with n gives text to_do
     operator = n.field("operator").value
-    if operator == "@": my not_yet("@")
     t = my value(n.field("operand"))
+    if operator == "@" do
+      operand has n.field("operand")
+      if not my is_class(t) and my unsafe_depth > 0 and operand.kind == "Variable" and not my find(operand.field("name").value).global: return "address"
+      if not my is_class(t) do
+        extra = ""
+        if operand.kind == "Variable": extra = " (inside {quote}unsafe{quote}, {quote}@{quote} also gives where a variable lives)"
+        my fail("{quote}@{quote} gives where an object lives, but this is {article(t)}{extra}", n)
+      end
+      return "address"
+    end
     if operator == "-" and not is_number(t): my fail("{quote}-{quote} needs a number, found {article(t)}", n)
     if operator == "not" and t != "bool": my fail("{quote}not{quote} needs true or false, found {article(t)}", n)
     if operator == "empty" do
@@ -787,6 +845,13 @@ this is class Checker with :
       my fail("{who} can be {article(t)}: check it first, like {quote}if {shown_name} != nothing do … end{quote}", side)
     end
 
+    # @x + 8: calculations on addresses, only inside "unsafe" #
+    if (left == "address" or right == "address") and (op == "+" or op == "-") do
+      if my unsafe_depth == 0: my fail("calculations on addresses are only allowed inside {quote}unsafe{quote}", n)
+      if left != "address" or not is_whole(right): my fail("an address moves by a whole number of bytes: write {quote}@x {op} 8{quote}", n)
+      return "address"
+    end
+
     # price - 10% #
     if my is_percent(right_node) and (op == "+" or op == "-") do
       if not is_number(left): my fail("{quote}{op} …%{quote} needs a number on the left, found {article(left)}", left_node)
@@ -807,12 +872,12 @@ this is class Checker with :
       if left != "Duration" or right != "Duration": my not_yet("dates")
       my fail("{quote}{op}{quote} cannot be used between {article(left)} and {article(right)}", n)
     end
-    if my is_class(left) or my is_class(right) do
+    if my is_class(left) or my is_class(right) or left == "address" or right == "address" do
       common = left
       if left != right: common = my common_object(left, right)
       if (op == "==" or op == "!=") and common != "": return "bool"
       shown = right
-      if my is_class(left): shown = left
+      if my is_class(left) or left == "address": shown = left
       my fail("{quote}{op}{quote} cannot be used with {article(shown)}", n)
     end
     if my is_choice(left) or my is_choice(right) do
@@ -936,6 +1001,32 @@ this is class Checker with :
     end
     if n.value != "" and is_map(n.value) and is_union(map_value(n.value)): return n.value
     return "map of {key} to {wrap(val)}"
+  end
+
+  # this touches the system: the permission must be given somewhere in the program #
+  define needs with permission, n, what to_do
+    add permission to my needed_permissions
+    add what to my needed_what
+    add n to my needed_nodes
+  end
+
+  define link_test with n gives text to_do
+    operand has n.field("operand")
+    if operand.kind != "Variable": my fail("{quote}is linked{quote} works on a variable", operand)
+    s has my find(operand.field("name").value)
+    if s.kind == "none": my fail("{quote}is linked{quote} works on a variable", operand)
+    my value(operand, allow_union: true)
+    to has n.field("to")
+    if to.kind != "#null": my value(to, allow_union: true)
+    if s.linked do
+      if to.kind != "#null" do
+        target has my find(to.field("name").value)
+        if target.kind == "none" or target.kind == "constant": my fail("{quote}{to.field("name").value}{quote} is not a variable", to)
+      end
+    but if my is_shared(s.vtype) and to.kind != "#null" do
+      if my find(to.field("name").value).vtype != s.vtype and my common_object(s.vtype, to.vtype) == "": my fail("{quote}{operand.field("name").value}{quote} and {quote}{to.field("name").value}{quote} cannot hold the same object", n)
+    end
+    return "bool"
   end
 
   define conversion with n gives text to_do
@@ -2067,6 +2158,83 @@ this is class Checker with :
       if my scope_kind != "main": my fail("a choice is defined at the top level of the program", n)
       return
     end
+    if kind == "Unsafe" do
+      known = my names()
+      my unsafe_depth = my unsafe_depth + 1
+      try_it do
+        my run(n.field("body"))
+      if_wrong with problem do
+        my unsafe_depth = my unsafe_depth - 1
+        oops problem
+      end
+      my unsafe_depth = my unsafe_depth - 1
+      nothing_kept is array of text = []
+      my forget_created(known, nothing_kept)
+      return
+    end
+    if kind == "FilePut" do
+      file_type = my value(n.field("file"))
+      if file_type != "File" do
+        extra = ""
+        if is_map(file_type): extra = ", or in a map with {quote}at{quote}: put value in ages at key"
+        my fail("{quote}put … in{quote} writes in a File{extra}, found {article(file_type)}", n.field("file"))
+      end
+      my value(n.field("value"))
+      my needs("files", n, "{quote}put … in{quote} a file")
+      return
+    end
+    if kind == "Link" do
+      target has n.field("target")
+      target_name = target.field("name").value
+      linked_to has my find(target_name)
+      if linked_to.kind == "none": my fail("unknown variable {quote}{target_name}{quote}", target)
+      if linked_to.kind == "constant" or linked_to.kind == "counter": my fail("{quote}{target_name}{quote} cannot change, so nothing can be linked to it", target)
+      t = my value(target, allow_union: true)
+      name = n.field("name").value
+      if my is_shared(t): my fail("{quote}{target_name}{quote} holds an object: share it with {quote}{name} has {target_name}{quote} (no {quote}&{quote})", n)
+      if is_collection(t): my fail("{quote}&{quote} links a simple value (a number, a text…); a list is shared by giving it to a function with {quote}&{quote}", n)
+      if linked_to.lockable: my fail("{quote}{target_name}{quote} can be locked: nothing can be linked to it", target)
+      s has my find(name)
+      if s.kind == "none" do
+        if my scope_kind != "main" and my main_has(name): my fail("a function cannot change the variables of the program", n)
+        made has my define_name(name, "variable", t, n.line, n.column, true)
+        made.linked = true
+        made.lockable = false
+      but if not s.linked do
+        my fail("{quote}{name}{quote} already exists (line {s.line}): a link is made when the variable is created, like {quote}b = &a{quote}", n)
+      but if s.vtype != t do
+        my fail("{quote}{name}{quote} is {article(s.vtype)}, it cannot be linked to {article(t)}", n)
+      end
+      my assign_name(name)
+      my unknow(name)
+      return
+    end
+    if kind == "Unlink" do
+      target has n.field("target")
+      target_name = target.field("name").value
+      s has my find(target_name)
+      if s.kind == "none": my fail("unknown variable {quote}{target_name}{quote}", target)
+      if not s.linked do
+        if my is_class(s.vtype) do
+          if not (my assigned contains target_name): my fail("{quote}{target_name}{quote} has no value yet", target)
+        else do
+          my fail("{quote}{target_name}{quote} is not linked: it was made with {quote}={quote} (a link is made with {quote}{target_name} = &other{quote})", target)
+        end
+      end
+      return
+    end
+    if kind == "Lock" or kind == "Unlock" do
+      target has n.field("target")
+      s has my find(target.field("name").value)
+      if s.kind == "none": my fail("unknown variable {quote}{target.field("name").value}{quote}", target)
+      if s.kind == "constant": my fail("{quote}{target.field("name").value}{quote} is a constant: it never changes anyway", target)
+      my value(target, allow_union: true)
+      return
+    end
+    if kind == "Take" do
+      my take(n)
+      return
+    end
     if kind == "Round" do
       target has n.field("target")
       s has my mutable_target(target, "round")
@@ -2564,6 +2732,7 @@ this is class Checker with :
           s has my find(target_name)
           if s.kind == "none": my fail("unknown variable {quote}{target_name}{quote}", given)
           if s.kind == "constant" or s.kind == "counter": my fail("{quote}{target_name}{quote} cannot be changed, so it cannot be given with {quote}&{quote}", given)
+        if s.lockable: my fail("{quote}{target_name}{quote} can be locked: it cannot be given with {quote}&{quote}", given)
           my expression(given)
         but if arg.value == "default" do
           # a default value is computed where the function is called, with constants and written values only #
@@ -2877,6 +3046,38 @@ this is class Checker with :
     return out
   end
 
+  # take name, age from ana  →  name = ana.name, age = ana.age  (a map: config["host"]) #
+  define take with n to_do
+    source has n.field("source")
+    if source.kind != "Variable" and source.kind != "Field" and source.kind != "My": my fail("{quote}take … from{quote} reads a variable or a field: put the value in a variable first", source)
+    t = my value(source)
+    if t == "Document": my not_yet("documents")
+    if not my is_class(t) and not is_map(t): my fail("{quote}take … from{quote} reads the fields of an object, the keys of a map or a document, found {article(t)}", source)
+    if is_map(t) and not is_text(map_key(t)): my fail("{quote}take … from{quote} reads a map whose keys are texts, found {article(t)}", source)
+    for_each r in n.field("names").kids do
+      field_name = r.field("field").value
+      name = r.field("name").value
+      e has new Node("Field", line: r.line, column: r.column, placed: true)
+      if is_map(t) do
+        e.kind = "Index"
+        e.attach("collection", source)
+        key_text has new Node("Text", line: r.line, column: r.column, placed: true)
+        key_text.set_texts("parts", [field_name])
+        e.attach("from", key_text)
+        e.set_null("to")
+      else do
+        e.attach("object", source)
+        e.set_text("field", field_name)
+      end
+      field_type = my value(e, allow_union: true)
+      if my is_shared(field_type) do
+        my assign(name, field_type, r, e, true)
+      else do
+        my assign(name, field_type, r, e)
+      end
+    end
+  end
+
   define check_test with n to_do
     title has n.field("name")
     for_each part in title.field("parts").kids do
@@ -2927,6 +3128,7 @@ this is class Checker with :
     for_each n in body.kids do
       if n.kind == "Use": my not_yet(n.kind)
     end
+    my find_locks(root)
     my collect_types(body)
     for_each n in body.kids do
       if n.kind == "Define": my collect_function(n)
@@ -2934,6 +3136,20 @@ this is class Checker with :
     try_it do
       for_each n in body.kids do
       if n.kind != "Define": my guarded(n)
+    end
+    if size of my needed_nodes > 0 do
+      for_each k in 1 to size of my needed_nodes do
+        permission = my needed_permissions[k]
+        if not (my granted contains permission) do
+          place has my needed_nodes[k]
+          try_it do
+            my fail("{my needed_what[k]} needs the permission {quote}{permission}{quote}: write {quote}authorize {permission}{quote} before (a program has no access to the system by default)", place)
+          if_wrong with problem do
+            if not (my errors contains problem): add problem to my errors
+            if size of my errors >= 10: oops "#errors"
+          end
+        end
+      end
     end
     if_wrong with problem do
       if problem != "#errors": oops problem
@@ -2957,6 +3173,12 @@ this is class Checker with :
   end
 
   # functions can be called before they are written: they are collected first #
+  # the names written after "lock" or "unlock" anywhere #
+  define find_locks with n to_do
+    if n.kind == "Lock" or n.kind == "Unlock": add n.field("target").field("name").value to my lock_names
+    for_each k in n.kids: my find_locks(k)
+  end
+
   define collect_function with n to_do
     name = n.field("name").value
     f has my find_function(name)

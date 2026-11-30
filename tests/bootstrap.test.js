@@ -178,5 +178,5 @@ test('bootstrap checker: the programs it covers', () => {
   });
   console.log(`# the checker in Paragraph covers ${covered} of ${sources.length} programs`);
   assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
-  assert.ok(covered >= 275, `only ${covered} programs covered`);
+  assert.ok(covered >= 295, `only ${covered} programs covered`);
 });
