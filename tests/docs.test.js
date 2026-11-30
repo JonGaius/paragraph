@@ -1,4 +1,4 @@
-// The examples of the language documentation (docs/learn, docs/from) must stay true:
+// The examples of the language documentation (docs/learn, docs/from, docs/reference) must stay true:
 // every ```paragraph block followed by a ```text block is compiled, run, and its output compared.
 // Expected outputs containing "…" are only sketches and are skipped.
 
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { run, compile, ParagraphError, formatError } from '../src/index.js';
 
 // the guide (docs/learn) and the pages for developers coming from other languages (docs/from)
-const folders = ['learn', 'from'].map((f) => join(import.meta.dirname, '..', 'docs', f)).filter((d) => existsSync(d));
+const folders = ['learn', 'from', 'reference'].map((f) => join(import.meta.dirname, '..', 'docs', f)).filter((d) => existsSync(d));
 const pages = folders.flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.md')).sort().map((f) => join(d, f)));
 const BLOCK = /```paragraph\n((?:(?!```)[\s\S])*?)```\s*\n```text\n((?:(?!```)[\s\S])*?)```/g;
 

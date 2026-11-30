@@ -56,4 +56,4 @@ Utilisez le modèle « Bug » : le programme le plus court qui montre le problè
 
 ## Code de conduite
 
-Ce projet suit le [code de conduite](CODE_OF_CONDUCT.md). Soyez bienveillants.
+Ce projet suit le [code de conduite](https://github.com/JonGaius/paragraph/blob/main/CODE_OF_CONDUCT.md). Soyez bienveillants.

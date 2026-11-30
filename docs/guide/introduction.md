@@ -35,4 +35,4 @@ Le projet a deux parties :
 | Le compilateur | Transforme un fichier `.parag` en programme natif | `src/`, `bin/` |
 | Cette documentation | Explique comment tout ça fonctionne | `docs/` |
 
-Le compilateur avance version par version ; le [journal](/guide/journal) dit ce que chacune a apporté.
+Le compilateur avance version par version ; le [journal](/contribute/journal) dit ce que chacune a apporté.
