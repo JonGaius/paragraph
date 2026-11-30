@@ -189,16 +189,83 @@ define map_value with t gives text to_do
   return unwrap(rest[position of " to " in rest + 4 to size of rest])
 end
 
-# the type of a calculation between two numbers #
+# the type of a calculation between two numbers (exact apart) #
 define number_result with a, b gives text to_do
   if a == "decimal" or b == "decimal": return "decimal"
+  if a == "float" or b == "float" do
+    if a == b or is_whole(a) or is_whole(b): return "float"
+    return "decimal"
+  end
+  big = ["bigint", "unsigned bigint", "unsigned int"]
+  if big contains a or big contains b: return "bigint"
   return "int"
+end
+
+# the numbers kept as 64-bit integers #
+define is_wide with t gives bool: return t == "bigint" or t == "unsigned bigint" or t == "exact"
+
+# the smallest and biggest value of a whole type, written as texts #
+define lowest with t gives text to_do
+  depending_on t do
+    is "tinyint": return "-128"
+    is "smallint": return "-32768"
+    is "int": return "-2147483648"
+    is "bigint": return "-9223372036854775808"
+    otherwise: return "0"
+  end
+end
+define highest with t gives text to_do
+  depending_on t do
+    is "tinyint": return "127"
+    is "smallint": return "32767"
+    is "int": return "2147483647"
+    is "bigint": return "9223372036854775807"
+    is "unsigned tinyint": return "255"
+    is "unsigned smallint": return "65535"
+    is "unsigned int": return "4294967295"
+    otherwise: return "18446744073709551615"
+  end
+end
+
+# compares two whole numbers written as texts ("-12", "4000000000"): -1, 0 or 1 #
+define compare_whole with a, b gives int to_do
+  a_negative = a starts_with "-"
+  b_negative = b starts_with "-"
+  if a_negative and not b_negative: return -1
+  if b_negative and not a_negative: return 1
+  x = a
+  y = b
+  if a_negative do
+    x = b[2 to size of b]
+    y = a[2 to size of a]
+  end
+  while size of x > 1 and x[1] == "0": x = x[2 to size of x]
+  while size of y > 1 and y[1] == "0": y = y[2 to size of y]
+  if size of x != size of y do
+    if size of x < size of y: return -1
+    return 1
+  end
+  if x < y: return -1
+  if x > y: return 1
+  return 0
+end
+
+# the digits after the dot of a number written as text (more than 6: not an exact number) #
+define decimals_of with raw gives int to_do
+  if not (raw contains "."): return 0
+  return size of raw - position of "." in raw
 end
 
 # the common type of two values that go in the same place, or "" #
 define unify with a, b gives text to_do
   if a == b: return a
-  if is_number(a) and is_number(b): return number_result(a, b)
+  if is_number(a) and is_number(b) do
+    if a == "exact" or b == "exact" do
+      if is_whole(a) or is_whole(b): return "exact"
+      return ""
+    end
+    return number_result(a, b)
+  end
   if is_text(a) and is_text(b): return "text"
   if is_array(a) and is_array(b) do
     if container_of(a) != container_of(b): return ""
@@ -593,10 +660,14 @@ this is class Checker with :
   define expression_type with n gives text to_do
     kind = n.kind
     if kind == "Number" do
+      if n.value == "exact": return "exact"
       if n.field("isDecimal").value == "true": return "decimal"
+      if n.value == "exact": return "exact"
       raw = n.field("raw").value
-      if size of raw > 10 or size of raw == 10 and raw > "2147483647": my not_yet("bigint")
-      return "int"
+      if compare_whole(raw, "2147483647") <= 0: return "int"
+      if compare_whole(raw, "18446744073709551615") > 0: my fail("{raw} is too big, even for an unsigned bigint", n)
+      if compare_whole(raw, "9223372036854775807") > 0: return "unsigned bigint"
+      return "bigint"
     end
     if kind == "Percent": return "decimal"
     if kind == "Boolean": return "bool"
@@ -859,6 +930,26 @@ this is class Checker with :
       return left
     end
 
+    # exact numbers: with other exact numbers, whole numbers, or numbers written as is #
+    if (left == "exact" or right == "exact") and is_number(left) and is_number(right) do
+      for_each role in ["left", "right"] do
+        side has n.field(role)
+        side_type = side.vtype
+        if side_type == "exact" or is_whole(side_type) or my is_percent(side) or side.value == "exact": skip
+        if side.kind == "Number" and side.field("isDecimal").value == "true" do
+          if decimals_of(side.field("raw").value) > 6: my fail("an exact number has at most 6 digits after the dot, found {side.field("raw").value}", side)
+          side.value = "exact"
+          skip
+        end
+        my fail("exact and {side_type} numbers cannot be mixed: convert with {quote}as exact{quote} or {quote}as {side_type}{quote}", side)
+      end
+      if op == "mod" or op == "^" or op == "~": my fail("{quote}{op}{quote} is not available for exact numbers", n)
+      my value(left_node)
+      my value(right_node)
+      if ["<", ">", "<=", ">=", "==", "!="] contains op: return "bool"
+      return "exact"
+    end
+
     # durations (and later dates) #
     time_like = ["Date", "Time", "DateTime", "Duration"]
     if time_like contains left or time_like contains right do
@@ -1037,8 +1128,11 @@ this is class Checker with :
       return "text"
     end
     my check_declared(to, n)
-    if is_whole(to) and to != "int" or to == "float" or to == "exact" or to == "int" and (from == "exact" or is_whole(from) and from != "int"): my not_yet("wide numbers")
-    if to == "decimal" and from == "exact": my not_yet("exact")
+    if is_whole(to) and to != "int" or to == "float" or to == "exact" or to == "int" and (from == "exact" or is_whole(from) and from != "int") do
+      if not is_text(from) and not is_number(from): my fail("cannot convert {article(from)} into {article(to)}", n)
+      return to
+    end
+    if to == "decimal" and from == "exact": return to
     ok = from == to
     if to == "text": ok = true
     if to == "int" and (is_number(from) or is_text(from)): ok = true
@@ -1462,7 +1556,32 @@ this is class Checker with :
       my fail("{quote}{name}{quote} is {target}{origin}, but this value can be {article(t)}: check it first", n)
     end
     if is_number(target) and is_number(t) do
-      if is_whole(target) and not is_whole(t): my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
+      literal = n.kind == "Number" or n.kind == "Unary" and n.field("operator").value == "-" and n.field("operand").kind == "Number"
+      raw = ""
+      if n.kind == "Number": raw = n.field("raw").value
+      if literal and n.kind == "Unary": raw = "-" + n.field("operand").field("raw").value
+      if target == "exact" do
+        if t == "exact": return
+        if literal do
+          if decimals_of(raw) > 6: my fail("an exact number has at most 6 digits after the dot, found {raw}", n)
+          my make_literal(n, "exact")
+          return
+        end
+        if is_whole(t): return
+        my fail("{quote}{name}{quote} is exact: a {t} must be converted first, with {quote}as exact{quote}", n)
+      end
+      if t == "exact": my fail("{quote}{name}{quote} is {target}: an exact number must be converted first, with {quote}as {target}{quote}", n)
+      if is_whole(target) do
+        if not is_whole(t): my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
+        if literal do
+          if compare_whole(raw, lowest(target)) < 0 or compare_whole(raw, highest(target)) > 0 do
+            if my unsafe_depth == 0 or is_wide(target): my fail("{raw} does not fit in {article(target)} ({lowest(target)} to {highest(target)})", n)
+            return
+          end
+          if is_wide(target): my make_literal(n, "wide")
+        end
+        return
+      end
       return
     end
     if target == t: return
@@ -1535,7 +1654,7 @@ this is class Checker with :
 
   # a declared type this first part knows: int, decimal, bool, text, letter, arrays and maps of them #
   define known_type with t gives bool to_do
-    if t == "int" or t == "decimal" or t == "bool" or t == "text" or t == "letter": return true
+    if is_number(t) or t == "bool" or t == "text" or t == "letter": return true
     if my is_class(t) or my is_choice(t): return true
     if is_plain_array(t): return my known_type(element_of(t))
     if is_map(t) do
@@ -1869,6 +1988,41 @@ this is class Checker with :
     if size of results == 1: return results[1]
     n.vtypes = results
     return "tuple"
+  end
+
+  # a written number becomes a number of the type it goes into (an exact, a bigint): the compiler rewrites it #
+  define make_literal with n, how to_do
+    if n.kind == "Unary" do
+      raw = "-" + n.field("operand").field("raw").value
+      empty_kids is array of Node = []
+      n.kids = empty_kids
+      n.kind = "Number"
+      n.set_flag("isDecimal", false)
+      if how == "wide": n.set_text("raw", raw)
+    end
+    if how == "exact": n.value = "exact"
+  end
+
+  # a value goes where a number type is expected: a decimal cannot become a wide number as it is #
+  define coerce with n, target to_do
+    if is_array(target) and n.kind == "ArrayLiteral" do
+      for_each item in n.field("items").kids: my coerce(item, element_of(target))
+      return
+    end
+    if is_map(target) and n.kind == "MapLiteral" do
+      for_each e in n.field("entries").kids do
+        my coerce(e.field("key"), map_key(target))
+        my coerce(e.field("value"), map_value(target))
+      end
+      return
+    end
+    if is_union(target) or not is_number(target) or not is_number(n.vtype) or n.vtype == target: return
+    if target == "exact" and n.kind == "Number" and n.field("isDecimal").value == "true" do
+      if decimals_of(n.field("raw").value) > 6: my fail("an exact number has at most 6 digits after the dot, found {n.field("raw").value}", n)
+      n.value = "exact"
+      return
+    end
+    if is_wide(target) and not is_wide(n.vtype) and not is_whole(n.vtype): my fail("{article(n.vtype)} cannot go where {article(target)} is expected: convert it with {quote}as {target}{quote}", n)
   end
 
   # ---------- blocks ---------- #
