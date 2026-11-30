@@ -722,6 +722,17 @@ this is class Checker with :
     if kind == "Index": return my index(n)
     if kind == "Call": return my call(n)
     if kind == "Action": return my make_action(n)
+    if kind == "ChoiceValue": return n.field("object").field("name").value
+    if kind == "Cut" do
+      target has n.field("target")
+      s has my mutable_target(target, "cut")
+      if not is_array(s.vtype): my fail("{quote}cut{quote} works on an array, but {quote}{target.field("name").value}{quote} is {article(s.vtype)}", target)
+      for_each role in ["from", "to"] do
+        if n.field(role).kind != "#null": my whole_number(n.field(role), "a position")
+      end
+      if n.field("to").kind != "#null": return s.vtype
+      return element_of(s.vtype)
+    end
     if kind == "CallValue": return my call_value(n, n.field("callee"))
     if kind == "Library": return my library(n)
     if kind == "New": return my new_object(n, false)
@@ -1867,21 +1878,35 @@ this is class Checker with :
     if n.kind == "ArrayLiteral" and is_array(target) do
       fits = true
       for_each item in n.field("items").kids do
-        if my unify(element_of(target), item.vtype) != element_of(target): fits = false
+        if not my fits_item(element_of(target), item): fits = false
       end
-      if fits: return
+      if fits do
+        my coerce(n, target)
+        return
+      end
     end
     if n.kind == "MapLiteral" and is_map(target) do
       fits = true
       for_each entry in n.field("entries").kids do
-        if my unify(map_key(target), entry.field("key").vtype) != map_key(target): fits = false
-        if my unify(map_value(target), entry.field("value").vtype) != map_value(target): fits = false
+        if not my fits_item(map_key(target), entry.field("key")): fits = false
+        if not my fits_item(map_value(target), entry.field("value")): fits = false
       end
-      if fits: return
+      if fits do
+        my coerce(n, target)
+        return
+      end
     end
     if (is_array(target) or is_map(target)) and my unify(target, t) == target: return
     if my is_class(target) and my is_class(t): my fail("{quote}{name}{quote} is {article(target)}, it cannot receive {article(t)} ({t} does not come from {target})", n)
     my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
+  end
+
+  # [1.5, 2] into an array of exact, {9007199254740993: "x"} into a map of bigint: each item takes the type #
+  define fits_item with t, item gives bool to_do
+    if my unify(t, item.vtype) == t: return true
+    if t == "exact" and item.kind == "Number" and item.field("isDecimal").value == "true": return true
+    if is_wide(t) and is_whole(item.vtype) and my unify(t, item.vtype) == t: return true
+    return is_collection(t) and my unify(t, item.vtype) == t
   end
 
   define check_question with question, t, n to_do
@@ -1949,7 +1974,7 @@ this is class Checker with :
     if is_plain_array(t): return my known_type(element_of(t))
     if is_map(t) do
       k = map_key(t)
-      return (k == "int" or k == "text" or k == "letter") and my known_type(map_value(t))
+      return (is_whole(k) or k == "text" or k == "letter") and my known_type(map_value(t))
     end
     return false
   end
