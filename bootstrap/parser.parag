@@ -66,6 +66,16 @@ this is class Node with :
     my attach(role, list)
   end
 
+  # puts a node in place of the field with this role #
+  define replace_field with role, child to_do
+    kept is array of Node = []
+    for_each k in my kids do
+      if k.role != role: add k to kept
+    end
+    my kids = kept
+    my attach(role, child)
+  end
+
   # the field with this role (a null leaf if there is none) #
   define field with role gives Node to_do
     for_each k in my kids do

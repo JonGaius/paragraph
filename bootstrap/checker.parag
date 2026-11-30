@@ -84,7 +84,8 @@ this is class Saved with :
   return_line is int,
   spec is Spec,
   self_type is text,
-  it_class is text
+  it_class is text,
+  narrow is map of text to text
 close_class
 
 # ---------- types, written as texts: "int", "array of text", "map of text to int" ---------- #
@@ -93,9 +94,77 @@ define is_whole with t gives bool: return WHOLE contains t
 define is_number with t gives bool: return is_whole(t) or t == "float" or t == "decimal" or t == "exact"
 define is_text with t gives bool: return t == "text" or t == "letter"
 define is_simple with t gives bool: return is_number(t) or t == "bool" or t == "text" or t == "letter"
-define is_array with t gives bool: return t starts_with "array of " or t starts_with "List of " or t starts_with "Set of "
-define is_plain_array with t gives bool: return t starts_with "array of "
-define is_map with t gives bool: return t starts_with "map of "
+define is_array with t gives bool: return not is_union(t) and (t starts_with "array of " or t starts_with "List of " or t starts_with "Set of ")
+define is_plain_array with t gives bool: return not is_union(t) and t starts_with "array of "
+define is_map with t gives bool: return not is_union(t) and t starts_with "map of "
+
+# the " or " that are not between parentheses: "int or nothing" yes, "array of (int or nothing)" no #
+define top_level_parts with t gives array of text to_do
+  parts is array of text = []
+  depth = 0
+  piece = ""
+  k = 1
+  while k <= size of t do
+    c = t[k]
+    if c == "(": depth = depth + 1
+    if c == ")": depth = depth - 1
+    if depth == 0 and c == " " and k + 3 <= size of t and t[k to k + 3] == " or " do
+      add piece to parts
+      piece = ""
+      k = k + 4
+      skip
+    end
+    piece = piece + c
+    k = k + 1
+  end
+  add piece to parts
+  return parts
+end
+
+# a type that can be several types: "int or nothing", "int or text", "anything" #
+define is_union with t gives bool to_do
+  if t == "anything": return true
+  if not (t contains " or "): return false
+  return size of top_level_parts(t) > 1
+end
+
+define union_members with t gives array of text to_do
+  if t == "anything" do
+    none is array of text = []
+    return none
+  end
+  return top_level_parts(t)
+end
+
+# a union in order: the types sorted, nothing last; one type alone is not a union #
+define make_union with members gives text to_do
+  types is array of text = []
+  has_nothing = false
+  for_each m in members do
+    if m == "nothing" do
+      has_nothing = true
+    but if not (types contains m) do
+      add m to types
+    end
+  end
+  sort types
+  if has_nothing: add "nothing" to types
+  return join types with " or "
+end
+
+# "T or nothing": a plain T with a special value for nothing; the other unions are boxed #
+define is_optional with t gives bool to_do
+  if not is_union(t) or t == "anything": return false
+  members = union_members(t)
+  return size of members == 2 and members[2] == "nothing"
+end
+define is_boxed with t gives bool: return is_union(t) and not is_optional(t)
+
+# a union inside a container type goes between parentheses #
+define wrap with t gives text to_do
+  if is_union(t) and t != "anything": return "({t})"
+  return t
+end
 define is_collection with t gives bool: return is_plain_array(t) or is_map(t)
 define is_item with t gives bool: return is_simple(t) or is_plain_array(t) or is_map(t)
 
@@ -135,7 +204,7 @@ define unify with a, b gives text to_do
     if element_of(b) == "?": return a
     item = unify(element_of(a), element_of(b))
     if item == "": return ""
-    return "{container_of(a)} of {item}"
+    return "{container_of(a)} of {wrap(item)}"
   end
   if is_map(a) and is_map(b) do
     if a == "map of ? to ?": return b
@@ -146,6 +215,14 @@ end
 
 # "an int", "a text", "an array of int" #
 define article with t gives text to_do
+  if t == "anything": return "anything"
+  if t == "nothing": return "nothing"
+  if is_union(t) do
+    members = union_members(t)
+    rest is array of text = []
+    for_each k in 2 to size of members: add members[k] to rest
+    return "{article(members[1])} or {join rest with " or "}"
+  end
   if t == "int": return "an int"
   if is_plain_array(t): return "an {t}"
   c = t[1]
@@ -222,6 +299,7 @@ this is class Checker with :
   choices is array of Node = [],
   self_type is text = "",
   it_class is text = "",
+  narrow is map of text to text = {},
 
   define create to_do
     nobody has new Spec("", "")
@@ -231,7 +309,7 @@ this is class Checker with :
   # ---------- scopes: each function has its own variables ---------- #
 
   define enter with kind, name to_do
-    saved has new Saved(my symbols, my assigned, my only_inside, my loop_depth, my block_depth, my scope_kind, my scope_name, my return_types, my has_returns, my return_line, my spec, my self_type, my it_class)
+    saved has new Saved(my symbols, my assigned, my only_inside, my loop_depth, my block_depth, my scope_kind, my scope_name, my return_types, my has_returns, my return_line, my spec, my self_type, my it_class, my narrow)
     add saved to my stack
     no_symbols is array of Symbol = []
     no_names is array of text = []
@@ -248,6 +326,7 @@ this is class Checker with :
     my return_line = 0
     my self_type = ""
     my it_class = ""
+    my narrow = no_places
   end
 
   define leave to_do
@@ -265,6 +344,7 @@ this is class Checker with :
     my spec has saved.spec
     my self_type = saved.self_type
     my it_class = saved.it_class
+    my narrow = saved.narrow
     remove pick size of my stack of my stack
   end
 
@@ -343,13 +423,18 @@ this is class Checker with :
     if a == b: return a
     common = my common_object(a, b)
     if common != "": return common
+    if a == "nothing" and not is_union(b) and b != "void": return make_union([b, "nothing"])
+    if b == "nothing" and not is_union(a) and a != "void": return make_union([a, "nothing"])
+    if is_optional(a) and (b == union_members(a)[1] or b == "nothing"): return a
+    if is_optional(b) and (a == union_members(b)[1] or a == "nothing"): return b
+    if is_union(a) or is_union(b): return ""
     if is_array(a) and is_array(b) do
       if container_of(a) != container_of(b): return ""
       if element_of(a) == "?": return b
       if element_of(b) == "?": return a
       item = my unify(element_of(a), element_of(b))
       if item == "": return ""
-      return "{container_of(a)} of {item}"
+      return "{container_of(a)} of {wrap(item)}"
     end
     return unify(a, b)
   end
@@ -460,8 +545,18 @@ this is class Checker with :
 
   # ---------- values ---------- #
 
-  define value with n, allow_empty = false gives text to_do
+  define value with n, allow_empty = false, allow_union = false gives text to_do
     t = my expression(n)
+    if is_union(t) and not allow_union do
+      if n.kind != "Variable": my fail("this value can be {article(t)}: give it to a variable, then check it (like {quote}if x != nothing{quote})", n)
+      name = n.field("name").value
+      members = union_members(t)
+      first_member = "int"
+      if size of members > 0: first_member = members[1]
+      hint = "if {name} is {first_member} do … end"
+      if t ends_with " or nothing": hint = "if {name} != nothing do … end"
+      my fail("{quote}{name}{quote} can be {article(t)}: check it first, like {quote}{hint}{quote}", n)
+    end
     if not allow_empty and t contains "?" do
       if is_map(t): my fail("an empty map needs its type: declare it first, like {quote}x is map of text to int = {{}}{quote}", n)
       my fail("an empty array needs its type: declare it first, like {quote}x is array of int = []{quote}", n)
@@ -490,7 +585,7 @@ this is class Checker with :
     if kind == "Letter": return "letter"
     if kind == "Text" do
       for_each part in n.field("parts").kids do
-        if not (part.kind starts_with "#"): my value(part)
+        if not (part.kind starts_with "#"): my value(part, allow_union: true)
       end
       return "text"
     end
@@ -534,6 +629,15 @@ this is class Checker with :
       return "int"
     end
     if kind == "RandomDecimal": return "decimal"
+    if kind == "Nothing": return "nothing"
+    if kind == "Safe" do
+      e has n.field("expression")
+      t = my value(e, allow_union: true)
+      if not is_union(t): return make_union([t, "nothing"])
+      if t == "anything" or t ends_with "nothing": return t
+      my fail("{quote}safe{quote} cannot add nothing to {article(t)}", n)
+    end
+    if kind == "TypeTest": return my type_test(n)
     return my not_yet(kind)
   end
 
@@ -566,6 +670,7 @@ this is class Checker with :
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
       my fail("{quote}{name}{quote} has no value yet (declared at line {s.line})", n)
     end
+    if (is_union(s.vtype) or my is_class(s.vtype)) and my narrow contains name: return my narrow[name]
     return s.vtype
   end
 
@@ -604,7 +709,21 @@ this is class Checker with :
     end
     if op == "and" or op == "or" do
       l = my value(left_node)
-      r = my value(right_node)
+      left_yes, left_no = my facts_of(left_node)
+      saved_narrow = my narrow
+      if op == "and" do
+        my know(left_yes)
+      else do
+        my know(left_no)
+      end
+      r = ""
+      try_it do
+        r = my value(right_node)
+      if_wrong with problem do
+        my narrow = saved_narrow
+        oops problem
+      end
+      my narrow = saved_narrow
       if l != "bool" or r != "bool" do
         wrong = r
         if l != "bool": wrong = l
@@ -612,9 +731,42 @@ this is class Checker with :
       end
       return "bool"
     end
-    if left_node.kind == "Nothing" or right_node.kind == "Nothing": my not_yet("nothing")
-    left = my value(left_node)
-    right = my value(right_node)
+    comparing = op == "==" or op == "!="
+    with_nothing = comparing and (left_node.kind == "Nothing" or right_node.kind == "Nothing")
+    left = my read_side(left_node, with_nothing, comparing)
+    right = my read_side(right_node, with_nothing, comparing)
+    if op == "contains" and right == "nothing" and is_array(left) and is_union(element_of(left)): return "bool"
+    if left == "nothing" or right == "nothing" do
+      if not comparing: my fail("{quote}{op}{quote} cannot be used with nothing", n)
+      other = left
+      side has left_node
+      if left == "nothing" do
+        other = right
+        side has right_node
+      end
+      if other != "nothing" and not (is_union(other) and (other == "anything" or union_members(other) contains "nothing")) do
+        who = "this value"
+        if side.kind == "Variable": who = "{quote}{side.field("name").value}{quote}"
+        my fail("{who} is {article(other)}: it is never nothing", n)
+      end
+      return "bool"
+    end
+    if is_union(left) or is_union(right) do
+      if comparing and left == right: return "bool"
+      side has right_node
+      t = right
+      if is_union(left) do
+        side has left_node
+        t = left
+      end
+      who = "this value"
+      shown_name = "x"
+      if side.kind == "Variable" do
+        who = "{quote}{side.field("name").value}{quote}"
+        shown_name = side.field("name").value
+      end
+      my fail("{who} can be {article(t)}: check it first, like {quote}if {shown_name} != nothing do … end{quote}", side)
+    end
 
     # price - 10% #
     if my is_percent(right_node) and (op == "+" or op == "-") do
@@ -685,7 +837,35 @@ this is class Checker with :
     return number_result(left, right)
   end
 
+  # a side of a comparison: "x == nothing" looks at x as declared #
+  define read_side with side, with_nothing, comparing gives text to_do
+    if not with_nothing or side.kind != "Variable": return my value(side, allow_union: comparing)
+    name = side.field("name").value
+    if not is_union(my find(name).vtype): return my value(side, allow_union: comparing)
+    known = ""
+    if my narrow contains name: known = my narrow[name]
+    my unknow(name)
+    t = ""
+    try_it do
+      t = my value(side, allow_union: true)
+    if_wrong with problem do
+      if known != "": put known in my narrow at name
+      oops problem
+    end
+    if known != "": put known in my narrow at name
+    return t
+  end
+
   define array_literal with n gives text to_do
+    expected = n.value
+    if expected != "" and is_array(expected) and is_union(element_of(expected)) do
+      target = element_of(expected)
+      for_each element in n.field("items").kids do
+        t = my value(element, allow_empty: true, allow_union: true)
+        if t != target and not my fits_union(target, t): my fail("an {expected} cannot contain {article(t)}", element)
+      end
+      return expected
+    end
     item = "?"
     for_each element in n.field("items").kids do
       t = my value(element, allow_empty: true)
@@ -695,7 +875,7 @@ this is class Checker with :
       if merged == "": my fail("all the items of an array have the same type: found {article(item)} and {article(t)}", element)
       item = merged
     end
-    return "array of {item}"
+    return "array of {wrap(item)}"
   end
 
   define map_literal with n gives text to_do
@@ -703,8 +883,15 @@ this is class Checker with :
     val = "?"
     for_each entry in n.field("entries").kids do
       k = my value(entry.field("key"))
-      v = my value(entry.field("value"), allow_empty: true)
+      v = my value(entry.field("value"), allow_empty: true, allow_union: n.value != "" and is_map(n.value) and is_union(map_value(n.value)))
       if not is_whole(k) and k != "text" and k != "letter": my fail("the keys of a map are whole numbers, text or letter, found {article(k)}", entry.field("key"))
+      expected = n.value
+      if expected != "" and is_map(expected) and is_union(map_value(expected)) do
+        target = map_value(expected)
+        if v != target and v != "nothing" and not my fits_union(target, v): my fail("the values of {article(expected)} are not {article(v)}s", entry.field("value"))
+        if v == "nothing" and target != "anything" and not (union_members(target) contains "nothing"): my fail("the values of {article(expected)} cannot be nothing", entry.field("value"))
+        skip
+      end
       if not my item_type(v): my fail("the values of a map are simple values, choices or objects for now", entry.field("value"))
       mk = k
       if key != "?": mk = my unify(key, k)
@@ -715,7 +902,163 @@ this is class Checker with :
       key = mk
       val = mv
     end
-    return "map of {key} to {val}"
+    if n.value != "" and is_map(n.value) and is_union(map_value(n.value)): return n.value
+    return "map of {key} to {wrap(val)}"
+  end
+
+  define type_test with n gives text to_do
+    operand has n.field("operand")
+    test_type = n.field("testType").value
+    who = "this value"
+    if operand.kind == "Variable": who = "{quote}{operand.field("name").value}{quote}"
+    t = ""
+    declared_union = operand.kind == "Variable" and is_union(my find(operand.field("name").value).vtype)
+    if declared_union do
+      # "x is int" looks at the declared type of x, even where x is already known #
+      name = operand.field("name").value
+      known = ""
+      if my narrow contains name: known = my narrow[name]
+      my unknow(name)
+      try_it do
+        t = my value(operand, allow_union: true)
+      if_wrong with problem do
+        if known != "": put known in my narrow at name
+        oops problem
+      end
+      if known != "": put known in my narrow at name
+    else do
+      t = my value(operand, allow_union: true)
+    end
+    if test_type != "nothing": my check_declared(test_type, n)
+    if not is_union(t) and my is_class(t) and my is_class(test_type) do
+      if not my subtype(test_type, t): my fail("{who} is {article(t)}: it is never {article(test_type)}", n)
+      return "bool"
+    end
+    if not is_union(t): my fail("{who} is always {article(t)}: {quote}is {test_type}{quote} is only for a value that {quote}can be{quote} several types", n)
+    if t != "anything" and not (union_members(t) contains test_type): my fail("{who} can be {article(t)}, never {article(test_type)}", n)
+    return "bool"
+  end
+
+  # can a value of this type go where the union "target" is expected? #
+  define fits_union with target, t gives bool to_do
+    if target == "anything": return true
+    for_each m in union_members(target) do
+      if m == t: return true
+      if is_number(m) and is_number(t) and my unify(m, t) == m: return true
+      if m == "text" and t == "letter": return true
+    end
+    return false
+  end
+
+  # the member of a union that receives a value (as the compiler chooses it), or "" #
+  define member_for with target, t gives text to_do
+    if target == "anything": return t
+    for_each m in union_members(target) do
+      if m == t: return m
+      if m == "decimal" and is_number(t) and t != "exact": return m
+      if m == "text" and t == "letter": return m
+      if is_whole(m) and is_whole(t) and my unify(m, t) == m: return m
+      if m == "exact" and is_whole(t): return m
+      if (is_array(m) or is_map(m)) and my unify(m, t) == m: return m
+    end
+    return ""
+  end
+
+  # what a condition tells about union variables: (yes, no), each a map name → narrower type #
+  define facts_of with cond gives map of text to text, map of text to text to_do
+    yes is map of text to text = {}
+    no is map of text to text = {}
+    if cond.kind == "TypeTest" and cond.field("operand").kind == "Variable" do
+      name = cond.field("operand").field("name").value
+      s has my find(name)
+      to = cond.field("testType").value
+      if s.kind != "none" and my is_class(s.vtype) and my is_class(to) and my subtype(to, s.vtype) do
+        put to in yes at name
+        return yes, no
+      end
+    end
+    if cond.kind == "Binary" and (cond.field("operator").value == "==" or cond.field("operator").value == "!=") do
+      v has cond.field("left")
+      other has cond.field("right")
+      if v.kind == "Nothing" do
+        v has cond.field("right")
+        other has cond.field("left")
+      end
+      t = my union_of(v)
+      if t == "" or other.kind != "Nothing": return yes, no
+      rest = ""
+      if t != "anything" do
+        others is array of text = []
+        for_each m in union_members(t) do
+          if m != "nothing": add m to others
+        end
+        rest = make_union(others)
+      end
+      name = v.field("name").value
+      # the facts of "!= nothing" #
+      if my fits_fact(t, rest): put rest in yes at name
+      if my fits_fact(t, "nothing"): put "nothing" in no at name
+      if cond.field("operator").value == "!=": return yes, no
+      return no, yes
+    end
+    if cond.kind == "TypeTest" do
+      t = my union_of(cond.field("operand"))
+      if t == "": return yes, no
+      name = cond.field("operand").field("name").value
+      test_type = cond.field("testType").value
+      rest = ""
+      if t != "anything" do
+        others is array of text = []
+        for_each m in union_members(t) do
+          if m != test_type: add m to others
+        end
+        rest = make_union(others)
+      end
+      if my fits_fact(t, test_type): put test_type in yes at name
+      if my fits_fact(t, rest): put rest in no at name
+      return yes, no
+    end
+    if cond.kind == "Unary" and cond.field("operator").value == "not" do
+      inner_yes, inner_no = my facts_of(cond.field("operand"))
+      return inner_no, inner_yes
+    end
+    if cond.kind == "Binary" and cond.field("operator").value == "and" do
+      a_yes, a_no = my facts_of(cond.field("left"))
+      b_yes, b_no = my facts_of(cond.field("right"))
+      for_each k in keys of b_yes: put b_yes[k] in a_yes at k
+      return a_yes, no
+    end
+    if cond.kind == "Binary" and cond.field("operator").value == "or" do
+      a_yes, a_no = my facts_of(cond.field("left"))
+      b_yes, b_no = my facts_of(cond.field("right"))
+      for_each k in keys of b_no: put b_no[k] in a_no at k
+      return yes, a_no
+    end
+    return yes, no
+  end
+
+  # a boxed variable narrows to one type only #
+  define fits_fact with t, narrower gives bool: return narrower != "" and (not is_boxed(t) or not is_union(narrower))
+
+  define union_of with n gives text to_do
+    if n.kind != "Variable": return ""
+    s has my find(n.field("name").value)
+    if s.kind != "none" and is_union(s.vtype): return s.vtype
+    return ""
+  end
+
+  # what is known while a part is checked; afterwards, what it changes is forgotten #
+  define unknow with name to_do
+    if my narrow contains name: remove name from my narrow
+  end
+
+  define know with facts to_do
+    for_each k in keys of facts: put facts[k] in my narrow at k
+  end
+
+  define forget_changed with saved, tree to_do
+    my narrow = saved
+    for_each name in my assigned_names(tree): my unknow(name)
   end
 
   define text_value with n, what to_do
@@ -919,6 +1262,21 @@ this is class Checker with :
     target = s.vtype
     origin = ""
     if s.inferred: origin = " (from its first value, line {s.line})"
+    if is_union(target) do
+      if t == target or t == "nothing" do
+        if t == "nothing" and target != "anything" and not (union_members(target) contains "nothing"): my fail("{quote}{name}{quote} can be {article(target)}, not nothing", n)
+        return
+      end
+      if is_union(t): my fail("{quote}{name}{quote} can be {article(target)}: it cannot receive a value that can be {article(t)}", n)
+      if t == "void": my fail("{quote}{name}{quote} cannot receive {article(t)}", n)
+      if target == "anything": return
+      if my member_for(target, t) == "": my fail("{quote}{name}{quote} can be {article(target)}, not {article(t)}", n)
+      return
+    end
+    if is_union(t) or t == "nothing" do
+      if t == "nothing": my fail("{quote}{name}{quote} is {target}{origin}, it cannot be nothing: declare it with {quote}can be{quote}, like {quote}{name} can be {target} or nothing{quote}", n)
+      my fail("{quote}{name}{quote} is {target}{origin}, but this value can be {article(t)}: check it first", n)
+    end
     if is_number(target) and is_number(t) do
       if is_whole(target) and not is_whole(t): my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
       return
@@ -956,6 +1314,7 @@ this is class Checker with :
     if share and not my is_shared(t): my fail("{quote}has{quote} shares an object; for {article(t)}, write {quote}{name} = …{quote}", value_node)
     s has my find(name)
     if s.kind == "object": my fail("{quote}{name}{quote} is a unique object (line {s.line}), it cannot be replaced", n)
+    if s.kind == "none" and t == "nothing": my fail("{quote}nothing{quote} alone has no type: declare {quote}{name}{quote} first, like {quote}{name} can be int or nothing{quote}", value_node)
     if s.kind == "none" and t contains "?" do
       if is_map(t): my fail("an empty map needs its type: write {quote}{name} is map of text to int = {{}}{quote}", value_node)
       my fail("an empty array needs its type: write {quote}{name} is array of int = []{quote}", value_node)
@@ -969,6 +1328,25 @@ this is class Checker with :
       my check_fits(name, s, t, value_node)
     end
     my assign_name(name)
+    my narrow_after(name, t)
+  end
+
+  # after "x = 5", x is surely an int (until it changes again) #
+  define narrow_after with name, t to_do
+    my unknow(name)
+    declared = my find(name).vtype
+    if not is_union(declared) or is_union(t): return
+    member = ""
+    if t == "nothing" do
+      member = "nothing"
+    but if declared == "anything" or is_boxed(declared) do
+      member = my member_for(declared, t)
+    else do
+      for_each m in union_members(declared) do
+        if member == "" and (m == t or my unify(m, t) == m): member = m
+      end
+    end
+    if member != "": put member in my narrow at name
   end
 
   # a declared type this first part knows: int, decimal, bool, text, letter, arrays and maps of them #
@@ -983,12 +1361,55 @@ this is class Checker with :
     return false
   end
 
+  # a declared type, with every union in order #
+  define normalize_type with t gives text to_do
+    if t == "anything": return t
+    if is_union(t) do
+      members is array of text = []
+      for_each m in union_members(t): add my normalize_type(unwrap(m)) to members
+      return make_union(members)
+    end
+    if is_array(t): return "{container_of(t)} of {wrap(my normalize_type(element_of(t)))}"
+    if is_map(t): return "map of {map_key(t)} to {wrap(my normalize_type(map_value(t)))}"
+    return t
+  end
+
+  # the union written with "can be": checked and put in order #
+  define check_union_type with t, n gives text to_do
+    if t == "anything": return t
+    members = union_members(t)
+    for_each m in members do
+      if m != "nothing": my check_declared(m, n)
+    end
+    seen is array of text = []
+    numbers = 0
+    for_each m in members do
+      if seen contains m: my fail("{quote}{t}{quote} lists the same type twice", n)
+      add m to seen
+      if is_number(m): numbers = numbers + 1
+    end
+    if numbers > 1: my fail("a {quote}can be{quote} has one type of number at most (int or decimal: write decimal)", n)
+    return make_union(members)
+  end
+
   # a declared type: a class or a choice must exist; the types this part does not know yet stop it #
   define check_declared with t, n to_do
+    inner = ""
+    if is_array(t): inner = element_of(t)
+    if is_map(t): inner = map_value(t)
+    if inner != "" and is_union(inner) do
+      if inner != "anything" do
+        for_each m in union_members(inner) do
+          if m != "nothing": my check_declared(m, n)
+        end
+      end
+      if is_map(t): my check_declared("map of {map_key(t)} to int", n)
+      return
+    end
     base = t
     if is_plain_array(t): base = element_of(t)
     if is_map(t): base = map_value(t)
-    if base contains " or " or t contains " or ": my not_yet("the type {t}")
+    if is_union(t): my not_yet("the type {t}")
     if base != "" and base[1] >= "A" and base[1] <= "Z" and not my is_class(base) and not my is_choice(base) do
       if BUILT_IN contains base or base starts_with "List" or base starts_with "Set": my not_yet("the type {t}")
       my fail("unknown type {quote}{base}{quote}: no class, ability or choice has this name", n)
@@ -1227,7 +1648,7 @@ this is class Checker with :
       if arg_ref do
         my expression(given)
       else do
-        my value(given)
+        my value(given, allow_union: true)
       end
       add given.vtype to types
       add arg_ref to refs
@@ -1290,19 +1711,33 @@ this is class Checker with :
   end
 
   # several cases (if … but if … else): what gets a value in every case surely has one after #
-  define branches with bodies, last_body, place to_do
+  define branches with bodies, last_body, place, facts to_do
     my block_depth = my block_depth + 1
     known = my names()
     before = my assigned
     outcomes is array of array of text = []
+    all_bodies has new Node("#list")
+    for_each body in bodies: all_bodies.kids = all_bodies.kids + [body]
+    if last_body.kind != "#null": all_bodies.kids = all_bodies.kids + [last_body]
+    k = 0
     for_each body in bodies do
+      k = k + 1
       my assigned = before
+      saved_narrow = my narrow
+      if k <= size of facts: my know(facts[k])
       my run(body)
+      my forget_changed(saved_narrow, all_bodies)
       add my assigned to outcomes
     end
     my assigned = before
-    if last_body.kind != "#null": my run(last_body)
+    if last_body.kind != "#null" do
+      saved_narrow = my narrow
+      if size of bodies + 1 <= size of facts: my know(facts[size of bodies + 1])
+      my run(last_body)
+      my forget_changed(saved_narrow, all_bodies)
+    end
     add my assigned to outcomes
+    for_each name in my assigned_names(all_bodies): my unknow(name)
     sure is array of text = []
     for_each name in outcomes[1] do
       everywhere = true
@@ -1325,9 +1760,13 @@ this is class Checker with :
 
   define statement with n to_do
     kind = n.kind
+    # a loop may change a variable at the end of a turn: forget what was known about it before the loop #
+    if kind == "Repeat" or kind == "While" or kind == "ForEach" or kind == "ForEachItem" do
+      for_each name in my assigned_names(n.field("body")): my unknow(name)
+    end
     if kind == "Show" do
       e has n.field("expression")
-      t = my value(e)
+      t = my value(e, allow_union: true)
       my check_question(n.field("question").value == "true", t, e)
       if n.field("table").value == "true" and not (is_array(t) and my item_type(element_of(t))) do
         my fail("{quote}as table{quote} shows an array (or a List) as a table, found {article(t)}", e)
@@ -1340,7 +1779,8 @@ this is class Checker with :
     end
     if kind == "Assign" do
       e has n.field("expression")
-      t = my value(e, allow_empty: true)
+      if (e.kind == "ArrayLiteral" or e.kind == "MapLiteral") and my find(n.field("name").value).kind != "none": e.value = my find(n.field("name").value).vtype
+      t = my value(e, allow_empty: true, allow_union: true)
       my check_question(n.field("question").value == "true", t, e)
       my assign(n.field("name").value, t, n, e)
       return
@@ -1359,19 +1799,7 @@ this is class Checker with :
       return
     end
     if kind == "If" do
-      bodies is array of Node = []
-      for_each b in n.field("branches").kids do
-        condition has b.field("condition")
-        t = my value(condition)
-        if t != "bool" do
-          hint = "a comparison"
-          if is_number(t): hint = "x != 0"
-          if is_text(t): hint = "answer == {quote}yes{quote}"
-          my fail("the condition of an {quote}if{quote} must be true or false, found {article(t)} (write for example: {hint})", condition)
-        end
-        add b.field("body") to bodies
-      end
-      my branches(bodies, n.field("elseBody"), "the {quote}if{quote} at line {n.line}")
+      my check_if(n)
       return
     end
     if kind == "Repeat" do
@@ -1387,7 +1815,21 @@ this is class Checker with :
       condition has n.field("condition")
       t = my value(condition)
       if t != "bool": my fail("the condition of {quote}{word}{quote} must be true or false, found {article(t)}", condition)
-      my loop_body("the {quote}{word}{quote} at line {n.line}", n.field("body"), "")
+      yes, no = my facts_of(condition)
+      for_each name in my assigned_names(n.field("body")): my unknow(name)
+      saved_narrow = my narrow
+      if n.field("until").value == "true" do
+        my know(no)
+      else do
+        my know(yes)
+      end
+      try_it do
+        my loop_body("the {quote}{word}{quote} at line {n.line}", n.field("body"), "")
+      if_wrong with problem do
+        my forget_changed(saved_narrow, n.field("body"))
+        oops problem
+      end
+      my forget_changed(saved_narrow, n.field("body"))
       return
     end
     if kind == "ForEach" do
@@ -1613,7 +2055,8 @@ this is class Checker with :
       end
       add b.field("body") to bodies
     end
-    my branches(bodies, n.field("otherwiseBody"), "the {quote}depending_on{quote} at line {n.line}")
+    no_facts is array of map of text to text = []
+    my branches(bodies, n.field("otherwiseBody"), "the {quote}depending_on{quote} at line {n.line}", no_facts)
   end
 
   # the variable changed by add, remove, sort…: it exists, has a value, and can change #
@@ -1657,8 +2100,15 @@ this is class Checker with :
         if my unify(element_of(t), r) == "": my fail("{article(t)} cannot contain {article(r)}", n.field("reference"))
         return
       end
-      v = my value(n.field("value"), allow_empty: true)
+      v = my value(n.field("value"), allow_empty: true, allow_union: true)
       at_node has n.field("at")
+      if is_array(t) and is_union(element_of(t)) do
+        item = element_of(t)
+        nothing_ok = v == "nothing" and (item == "anything" or union_members(item) contains "nothing")
+        if v != item and not nothing_ok and not my fits_union(item, v): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+        if at_node.kind != "#null": my whole_number(at_node, "the position of {quote}add … at{quote}")
+        return
+      end
       if is_text(t) do
         if t == "letter": my fail("a letter is one character: add to a text instead", target)
         if not is_text(v): my fail("add a text or a letter to a text, not {article(v)} (write it inside a text: {quote}{{x}}{quote})", n.field("value"))
@@ -1697,8 +2147,9 @@ this is class Checker with :
         return
       end
       if not is_array(t): my fail(not_for, target)
-      v = my value(n.field("value"))
-      if my unify(element_of(t), v) == "": my fail("{article(t)} cannot contain {article(v)}", n.field("value"))
+      v = my value(n.field("value"), allow_union: true)
+      union_item = is_union(element_of(t)) and (v == "nothing" or my fits_union(element_of(t), v))
+      if my unify(element_of(t), v) == "" and not union_item: my fail("{article(t)} cannot contain {article(v)}", n.field("value"))
       return
     end
     if kind == "RemovePick" do
@@ -1762,11 +2213,49 @@ this is class Checker with :
     end
   end
 
+  define check_if with n to_do
+    bodies is array of Node = []
+    for_each b in n.field("branches").kids do
+      condition has b.field("condition")
+      t = my value(condition)
+      if t != "bool" do
+        hint = "a comparison"
+        if is_number(t): hint = "x != 0"
+        if is_text(t): hint = "answer == {quote}yes{quote}"
+        my fail("the condition of an {quote}if{quote} must be true or false, found {article(t)} (write for example: {hint})", condition)
+      end
+      add b.field("body") to bodies
+    end
+    # each branch knows what its condition tells, and what the conditions before it denied #
+    facts is array of map of text to text = []
+    denied is map of text to text = {}
+    for_each b in n.field("branches").kids do
+      yes, no = my facts_of(b.field("condition"))
+      here = denied
+      for_each k in keys of yes: put yes[k] in here at k
+      add here to facts
+      for_each k in keys of no: put no[k] in denied at k
+    end
+    add denied to facts
+    my branches(bodies, n.field("elseBody"), "the {quote}if{quote} at line {n.line}", facts)
+    # if x == nothing: return  →  after it, x is not nothing #
+    if size of bodies == 1 and n.field("elseBody").kind == "#null" do
+      body has bodies[1]
+      if size of body.kids > 0 and ["Return", "Quit", "Oops", "EndHere", "Skip"] contains (last of body.kids).kind do
+        yes, no = my facts_of(n.field("branches").kids[1].field("condition"))
+        changed = my assigned_names(body)
+        for_each k in keys of no do
+          if not (changed contains k): put no[k] in my narrow at k
+        end
+      end
+    end
+  end
+
   define return_statement with n to_do
     if my scope_kind == "main": my fail("{quote}return{quote} can only be used inside a function", n)
     values has n.field("values")
     types is array of text = []
-    for_each v in values.kids: add my value(v) to types
+    for_each v in values.kids: add my value(v, allow_union: true) to types
     if not my has_returns do
       my return_types = types
       my has_returns = true
@@ -1894,7 +2383,7 @@ this is class Checker with :
           end
           my leave()
         else do
-          my value(given)
+          my value(given, allow_union: true)
         end
         add given.vtype to types
         add arg_ref to refs
@@ -1945,8 +2434,13 @@ this is class Checker with :
   define declared_gives with f gives array of text to_do
     if not f.declared_ready do
       for_each t in f.node.field("gives").kids do
-        if t.value contains " or " or not my known_type(t.value): my not_yet("gives {t.value}")
-        add t.value to f.declared
+        written = my normalize_type(t.value)
+        if is_union(written) do
+          written = my check_union_type(written, f.node)
+        else do
+          my check_declared(written, f.node)
+        end
+        add written to f.declared
       end
       f.declared_ready = true
     end
@@ -2041,7 +2535,10 @@ this is class Checker with :
         if size of results > 0 do
           for_each k in 1 to size of results do
             want = declared[k]
-            if results[k] != want and my unify(want, results[k]) != want do
+            fits = results[k] == want or my subtype(results[k], want)
+          if not fits and is_union(want): fits = results[k] == "nothing" and union_members(want) contains "nothing" or my fits_union(want, results[k])
+          if not fits and not is_union(want): fits = my unify(want, results[k]) == want
+          if not fits do
               line = my return_line
               my leave()
               my fail("{quote}{f.name}{quote} says it gives {article(want)}, but its {quote}return{quote} gives {article(results[k])} (line {line})", f.node)
@@ -2069,14 +2566,26 @@ this is class Checker with :
   end
 
   define declaration with d to_do
-    var_type = d.field("varType").value
-    my check_declared(var_type, d)
+    var_type = my normalize_type(d.field("varType").value)
+    if is_union(var_type) do
+      var_type = my check_union_type(var_type, d)
+      if var_type == "anything": add "{quote}{d.field("name").value}{quote} can be anything (line {d.line}): check its type with {quote}is{quote} before using it" to my warnings
+      if d.field("expression").kind == "#null" and (var_type == "anything" or var_type ends_with " or nothing") do
+        # it starts as nothing #
+        start has new Node("Nothing", line: d.line, column: d.column, placed: true)
+        d.replace_field("expression", start)
+      end
+    else do
+      my check_declared(var_type, d)
+    end
     e has d.field("expression")
     name_written = d.field("name").value
     if my is_shared(var_type) and e.kind != "#null": my fail("{quote}{name_written}{quote} holds an object: declare it alone ({quote}{name_written} is {var_type}{quote}), then share an object with {quote}has{quote}", e)
+    e has d.field("expression")
     t = ""
     if e.kind != "#null" do
-      t = my value(e, allow_empty: true)
+      if e.kind == "ArrayLiteral" or e.kind == "MapLiteral": e.value = var_type
+      t = my value(e, allow_empty: true, allow_union: true)
       my check_question(d.field("question").value == "true", t, e)
     end
     name = d.field("name").value
@@ -2084,6 +2593,19 @@ this is class Checker with :
     if t != "" do
       my check_fits(name, s, t, e)
       my assign_name(name)
+      if is_union(var_type) and not is_union(t) do
+        member = ""
+        if t == "nothing" do
+          member = "nothing"
+        but if var_type == "anything" or is_boxed(var_type) do
+          member = my member_for(var_type, t)
+        else do
+          for_each m in union_members(var_type) do
+            if member == "" and (m == t or my unify(m, t) == m): member = m
+          end
+        end
+        if member != "": put member in my narrow at name
+      end
     end
   end
 
