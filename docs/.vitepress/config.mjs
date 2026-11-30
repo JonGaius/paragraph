@@ -10,7 +10,7 @@ export default defineConfig({
   lang: 'fr-FR',
   title: 'Paragraph',
   description: 'Documentation interne du langage Paragraph et de son compilateur',
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }]],
   cleanUrls: true,
 
   markdown: {
@@ -25,7 +25,7 @@ export default defineConfig({
   lastUpdated: false,
 
   themeConfig: {
-    logo: '/logo.svg',
+    logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
     nav: [
       { text: 'Apprendre', link: '/learn/' },
       { text: 'Aide-mémoire', link: '/learn/reference' },
