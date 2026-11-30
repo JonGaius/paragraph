@@ -1,0 +1,22 @@
+# a range counts down only with a negative step #
+for_each i in 3 to 1 step -1: show i
+for_each i in 1 to 0: show "never"
+empty_list is array of int = []
+for_each k in 1 to size of empty_list: show "never either"
+
+# a function of another file can have its own "words" and "total" #
+use count_words from "modules/counter_lib.parag"
+words = "not the same words"
+total = 0
+show count_words("one two three")
+show words
+
+# a parameter can say its type: an empty default value is possible #
+define add_all with items, into is array of text = [] to_do
+  for_each x in items: add x to into
+  return into
+end
+show add_all(["a", "b"])
+show add_all(["c"], into: ["z"])
+define half with n is decimal: return n / 2
+show half(3)

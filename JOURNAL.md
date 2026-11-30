@@ -1,5 +1,10 @@
 # Journal
 
+## 2026-11-30 — v1.6
+
+- **Fait** : la documentation est réorganisée en quatre parties (Guide, Référence, Notes techniques, Contribuer), avec une Référence d'environ 150 fiches (une par mot du langage, chacune avec un exemple vérifié par les tests) et une section pour les développeurs qui viennent de Python, JavaScript, Java ou C#.
+- **Fait, dans le langage** : une plage ne compte à rebours qu'avec un pas négatif (`for_each i in 3 to 1 step -1`) : `for_each k in 1 to size of t` ne fait aucun tour quand `t` est vide ; un paramètre peut dire son type (`into is array of text = []`), ce qui permet une valeur par défaut vide ; une fonction d'un fichier utilisé avec `use` peut avoir ses propres variables, même si le programme a les mêmes noms. Le parser et le vérificateur écrits en Paragraph suivent (382 programmes identiques).
+
 ## 2026-11-30 — v1.5
 
 - **Fait, dans le langage** : `<` `>` `<=` `>=` entre textes et lettres ; tableaux et dictionnaires sur plusieurs lignes ; `gives` (une fonction dit ce qu'elle donne) ; `take name, age from ana` (plusieurs champs d'un coup) ; `oops` termine un chemin ; une constante `TAX is always 20%` marche comme `20%` ; un `if …:` d'une ligne est seul (pas de `else` après lui) ; une variable vit dans son bloc ; `to`, `step`, `from`, `by`, `where`, `descending`, `check`, `stop` ne sont plus réservés. Corrigé : un enfant entre dans un tableau de son parent avec `add`. Nouvel exemple : `examples/bookshop.parag` (tout le langage en un programme).

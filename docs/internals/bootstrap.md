@@ -91,11 +91,8 @@ Ce qui reste à voir pour la suite :
 - pas de test « est une lettre » pour toutes les langues : `is_letter` reconnaît les lettres latines, grecques, cyrilliques, chinoises, japonaises et coréennes ;
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
 - `first (size of t) - 1 of t` ne se lit pas : le nombre devant `of` ne peut pas être un calcul (écrire `t[1 to size of t - 1]`, ou passer par une variable) ;
-- une fonction (même dans un autre fichier) ne peut pas donner une valeur à un nom qui est aussi une variable du programme principal ;
-- une valeur par défaut ne peut pas être un tableau vide (`facts = []`), faute de pouvoir écrire son type ;
-- `for_each k in 1 to size of t` sur un tableau vide fait deux tours (1, puis 0) : une plage va à rebours toute seule, même avec `step 1` ;
 - un tableau donné à une fonction est copié : pour qu'elle le remplisse, il faut `&` (`define collect with n, &out`) ;
-- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés.
+- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés (v1.5) ; une plage ne compte à rebours qu'avec un pas négatif, un paramètre peut dire son type (et avoir une liste vide par défaut), une fonction d'un autre fichier a ses propres variables (v1.6).
 
 ## La suite
 

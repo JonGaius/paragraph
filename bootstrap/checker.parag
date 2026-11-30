@@ -97,7 +97,8 @@ this is class Saved with :
   spec is Spec,
   self_type is text,
   it_class is text,
-  narrow is map of text to text
+  narrow is map of text to text,
+  other_file is bool
 close_class
 
 # ---------- types, written as texts: "int", "array of text", "map of text to int" ---------- #
@@ -584,6 +585,7 @@ this is class Checker with :
   self_type is text = "",
   it_class is text = "",
   narrow is map of text to text = {},
+  in_other_file is bool = false,
   unsafe_depth is int = 0,
   lock_names is array of text = [],
   needed_permissions is array of text = [],
@@ -612,7 +614,7 @@ this is class Checker with :
   # ---------- scopes: each function has its own variables ---------- #
 
   define enter with kind, name to_do
-    saved has new Saved(my symbols, my assigned, my only_inside, my loop_depth, my block_depth, my scope_kind, my scope_name, my return_types, my has_returns, my return_line, my spec, my self_type, my it_class, my narrow)
+    saved has new Saved(my symbols, my assigned, my only_inside, my loop_depth, my block_depth, my scope_kind, my scope_name, my return_types, my has_returns, my return_line, my spec, my self_type, my it_class, my narrow, my in_other_file)
     add saved to my stack
     no_symbols is array of Symbol = []
     no_names is array of text = []
@@ -630,6 +632,7 @@ this is class Checker with :
     my self_type = ""
     my it_class = ""
     my narrow = no_places
+    my in_other_file = false
   end
 
   define leave to_do
@@ -648,12 +651,14 @@ this is class Checker with :
     my self_type = saved.self_type
     my it_class = saved.it_class
     my narrow = saved.narrow
+    my in_other_file = saved.other_file
     remove pick size of my stack of my stack
   end
 
   # does the main program have a variable with this name (seen from a function)? #
   define main_has with name gives bool to_do
-    if size of my stack == 0: return false
+    # a function of a file used with "use" does not know the variables of the program #
+    if size of my stack == 0 or my in_other_file: return false
     for_each s in my stack[1].symbols do
       if s.name == name: return true
     end
@@ -3941,8 +3946,10 @@ this is class Checker with :
         but if arg.value == "default" do
           # a default value is computed where the function is called, with constants and written values only #
           my enter("function", name)
+          typed = param.field("varType").kind != "#null"
+          if typed and (given.kind == "ArrayLiteral" or given.kind == "MapLiteral"): given.value = param.field("varType").value
           try_it do
-            my value(given)
+            my value(given, allow_empty: typed)
           if_wrong with problem do
             my leave()
             oops problem
@@ -3951,7 +3958,14 @@ this is class Checker with :
         else do
           my value(given, allow_union: true)
         end
-        add given.vtype to types
+        given_type = given.vtype
+        if param.field("varType").kind != "#null" do
+          # a parameter with its type: the value given must fit it, and the function sees that type #
+          holder has new Symbol(param_name, "parameter", param.field("varType").value, param.line, param.column)
+          my check_fits(param_name, holder, given_type, given)
+          given_type = param.field("varType").value
+        end
+        add given_type to types
         add arg_ref to refs
       end
     end
@@ -4065,6 +4079,8 @@ this is class Checker with :
       my enter("function", f.name)
       my spec has sp
       my self_type = self_type
+      my in_other_file = f.node.value starts_with "module:"
+      if self_type != "" and f.owner != "" and my find_class(f.owner).node.value starts_with "module:": my in_other_file = true
       try_it do
         if f.owner starts_with "#action" do
           info has my find_action(f.owner[8 to size of f.owner] as int)
@@ -4413,6 +4429,15 @@ this is class Checker with :
     k = 0
     for_each param in n.field("params").kids do
       k = k + 1
+      if param.field("varType").kind != "#null" do
+        written = my normalize_type(param.field("varType").value)
+        if is_union(written) do
+          written = my check_union_type(written, param)
+        else do
+          my check_declared(written, param)
+        end
+        param.rename("varType", written)
+      end
       p = param.field("name").value
       if seen contains p: my fail("the parameter {quote}{p}{quote} appears twice", param)
       add p to seen

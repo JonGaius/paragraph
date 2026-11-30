@@ -1,0 +1,5 @@
+public define count_words with source to_do
+  words = split source by " "
+  total = size of words
+  return total
+end

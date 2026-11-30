@@ -85,6 +85,29 @@ show price(100, tax: 5)
 105
 ```
 
+## Paramètres typés
+
+**Écriture** : `define f with n is decimal` · `define f with names is array of text = []`
+
+Un paramètre peut dire son type, comme une déclaration. La valeur donnée doit lui convenir, et la fonction voit ce type. C'est ce qui permet une valeur par défaut vide (`[]`, `{}`).
+
+- **Erreurs** : `"n" is int, it cannot receive a text`.
+
+```paragraph
+define collect with items, into is array of text = [] to_do
+  for_each x in items: add x to into
+  return into
+end
+show collect(["a", "b"])
+define half with n is decimal: return n / 2
+show half(3)
+```
+
+```text
+["a", "b"]
+1.5
+```
+
 ## Paramètres avec & {#parametres-avec}
 
 **Écriture** : `define f with &x` · appel : `f(&variable)`

@@ -1614,6 +1614,12 @@ this is class Parser with :
         r has node_at("", p)
         r.set_text("name", p.value)
         r.set_flag("byRef", by_ref)
+        # a parameter can say its type, like a declaration: names is array of text = [] #
+        if my check_keyword("is") do
+          my advance()
+          if not my is_type_start(my peek()): my fail("expected the type of {quote}{p.value}{quote} after {quote}is{quote}, found {my describe_next()}")
+          r.set_text("varType", my type_name())
+        end
         if my accept("EQUAL") do
           if my sees("COMMA") or my check_keyword("to_do") or my sees("COLON"): my fail("expected a default value after {quote}{p.value} ={quote}")
           r.attach("defaultValue", my expression())

@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Paragraph
   text: Un langage qui se lit comme un livre
-  tagline: "Compilé en programme natif x86-64. Des erreurs qui parlent. Rien de caché. Version 1.5."
+  tagline: "Compilé en programme natif x86-64. Des erreurs qui parlent. Rien de caché. Version 1.6."
   image:
     light: /logo.svg
     dark: /logo-dark.svg

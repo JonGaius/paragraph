@@ -2807,27 +2807,17 @@ export function generate(program, options = {}) {
     const body = newLabel('for_body');
     const next = newLabel('for_next');
     const done = newLabel('end_for');
-    const goingUp = newLabel('going_up');
 
     expression(node.from);
     emit(`movsd ${start}, xmm0`);
     expression(node.to);
     emit(`movsd ${end}, xmm0`);
+    // the step goes up (1 by default); a range counts down only with a negative step: 3 to 1 step -1 (v1.6)
     if (node.step) expression(node.step);
     else emit(`movsd xmm0, qword ptr [rip + ${constant(1)}]`);
-    emit(`movsd xmm1, qword ptr [rip + ${constant(-0)}]`);
-    emit('andnpd xmm1, xmm0           # |step|');
+    emit('movapd xmm1, xmm0');
     failIfZero(node.step ?? node, 'the step of a range cannot be zero');
     emit(`movsd ${step}, xmm1`);
-    // from > to: count down
-    emit(`movsd xmm0, ${start}`);
-    emit(`ucomisd xmm0, ${end}`);
-    emit(`jbe ${goingUp}`);
-    emit(`movsd xmm1, ${step}`);
-    emit('xorpd xmm0, xmm0');
-    emit('subsd xmm0, xmm1');
-    emit(`movsd ${step}, xmm0             # negative step`);
-    label(goingUp);
     // end += step × 0.000000001 (the margin, in the direction of the step)
     emit(`movsd xmm0, ${step}`);
     emit(`mulsd xmm0, qword ptr [rip + ${constant(1e-9)}]`);

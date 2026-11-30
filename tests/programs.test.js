@@ -90,7 +90,7 @@ test('the garbage collector frees what is not used any more', () => {
 });
 
 // PG_GC_STRESS=1 collects at every allocation: a block still in use must never be freed.
-for (const name of ['v1-5-features', 'tasks', 'tasks-shared', 'mixed-actions', 'functions-as-values', 'v1-features', 'wide-numbers', 'polymorphism', 'links-and-locks', 'nothing', 'narrowing', 'nested-arrays', 'reactions-objects', 'arrays', 'maps', 'copies', 'classes', 'documents', 'dates', 'files', 'texts', 'text-tools', 'lists-and-sets', 'timers']) {
+for (const name of ['v1-6-features', 'v1-5-features', 'tasks', 'tasks-shared', 'mixed-actions', 'functions-as-values', 'v1-features', 'wide-numbers', 'polymorphism', 'links-and-locks', 'nothing', 'narrowing', 'nested-arrays', 'reactions-objects', 'arrays', 'maps', 'copies', 'classes', 'documents', 'dates', 'files', 'texts', 'text-tools', 'lists-and-sets', 'timers']) {
   if (!existsSync(join(dir, `${name}.parag`))) continue;
   test(`fixture ${name}.parag, collecting at every allocation`, (t) => {
     const cwd = mkdtempSync(join(tmpdir(), 'paragraph-stress-'));

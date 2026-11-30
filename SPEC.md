@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.5.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.6.
 > Extension de fichier : `.parag`
 
 ---
@@ -1020,12 +1020,16 @@ for_each i in 0 to 100 step 25 do
   show i               #0, 25, 50, 75, 100#
 end
 
-for_each i in 3 to 1 do
-  show i               #3, 2, 1 : à l'envers si a > b#
+for_each i in 3 to 1 step -1 do
+  show i               #3, 2, 1 : à rebours avec un pas négatif#
 end
 
-numbers = 1 to 5       #[1, 2, 3, 4, 5]#
+for_each i in 1 to 0 do
+  show i               #rien : la fin est déjà dépassée#
+end
 ```
+
+Décision (v1.6) : une plage avance de son pas (1 par défaut) ; elle ne compte à rebours que si le pas est négatif. Ainsi `for_each k in 1 to size of t` ne fait aucun tour quand `t` est vide. Un pas de zéro est une erreur.
 
 ### 8.4 Choix multiples avec `depending_on`
 Plus lisible qu'une longue suite de `but if` quand on compare **une seule valeur** à plusieurs possibilités.
@@ -1141,6 +1145,10 @@ greet("Ana", n: 3)         #arguments nommés, comme pour new#
 ```
 
 Les paramètres avec une valeur par défaut se placent après les autres.
+
+Décision (v1.6) : un paramètre peut dire son type, comme une déclaration : `define collect with items, into is array of text = []`. La valeur donnée doit lui convenir (sinon : `"into" is array of text, it cannot receive …`), et la fonction voit ce type ; c'est ce qui permet une valeur par défaut vide. Sans type écrit, un paramètre prend le type de la valeur reçue, et chaque façon d'appeler la fonction est vérifiée à part.
+
+Décision (v1.6) : une fonction écrite dans le fichier principal ne peut pas donner une valeur à un nom qui est aussi une variable du programme (pour ne pas croire la changer) ; une fonction d'un fichier utilisé avec `use` ne connaît pas les variables du programme, et peut avoir les siennes, du même nom.
 
 ### 9.3 Renvoyer plusieurs valeurs
 
@@ -2097,6 +2105,7 @@ Hello, I am Ana
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
 | v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
+| v1.6 ✅ | Une plage ne compte à rebours qu'avec un pas négatif (`3 to 1 step -1`) ; paramètres typés (`names is array of text = []`) ; une fonction d'un autre fichier a ses propres variables, même si le programme a les mêmes noms |
 | après | Le générateur d'assembleur en Paragraph (le lexer, le parser et le vérificateur sont faits), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
 
 ---

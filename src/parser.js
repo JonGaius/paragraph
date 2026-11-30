@@ -61,7 +61,7 @@
 //   try_it      = "try_it" body [ "if_wrong" [ "with" NAME ] body ] [ "if_good" body ] [ "anyway" body ]
 //                 (with ":", no "end"; all the parts use the same form)
 //   define      = "define" NAME [ "with" param { "," param } ] [ "gives" type { "," type } ] ( "to_do" block "end" | ":" statement )
-//   param       = [ "&" ] NAME [ "=" expression ]
+//   param       = [ "&" ] NAME [ "is" type ] [ "=" expression ]       names is array of text = [] (v1.6)
 //   call        = NAME "(" [ argument { "," argument } ] ")"
 //   argument    = "&" NAME | NAME ":" expression | expression
 //   declaration = NAME "is" type [ "=" expression [ "?" ] ]
@@ -1282,12 +1282,19 @@ function createParser(tokens) {
         const byRef = match('AMP');
         if (!check('WORD')) fail(`expected the name of a parameter, found ${describe(peek())}`);
         const param = advance();
+        // a parameter can say its type, like a declaration: names is array of text = [] (v1.6)
+        let varType = null;
+        if (checkKeyword('is')) {
+          advance();
+          if (!isTypeStart(peek())) fail(`expected the type of "${param.value}" after "is", found ${describe(peek())}`);
+          varType = typeName();
+        }
         let defaultValue = null;
         if (match('EQUAL')) {
           if (check('COMMA') || checkKeyword('to_do') || check('COLON')) fail(`expected a default value after "${param.value} ="`);
           defaultValue = expression();
         }
-        params.push({ name: param.value, byRef, defaultValue, ...at(param) });
+        params.push({ name: param.value, byRef, defaultValue, ...at(param), ...(varType ? { varType } : {}) });
       } while (match('COMMA'));
     }
     // what the function gives (v1.5): define parse gives Node to_do …, define bounds gives int, int: …

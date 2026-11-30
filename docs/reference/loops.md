@@ -56,13 +56,14 @@ show n
 
 **Écriture** : `for_each i in a to b` · `for_each i in a to b step s`
 
-Parcourt les nombres de `a` à `b`, bornes comprises. Si `b` est plus petit que `a`, la plage va à rebours. Le compteur se lit, mais ne se change pas, et n'existe que dans la boucle.
+Parcourt les nombres de `a` à `b`, bornes comprises, en avançant de `s` (1 par défaut). Pour compter à rebours, le pas est négatif : `3 to 1 step -1`. Si la fin est déjà dépassée (`1 to 0`), la boucle ne fait aucun tour. Le compteur se lit, mais ne se change pas, et n'existe que dans la boucle.
 
 - **Erreurs** : `"i" is the counter of a "for_each" (line 1), it cannot be changed`, `a range goes from a number to a number, found a text`.
 
 ```paragraph
 for_each i in 1 to 9 step 4: show i
-for_each i in 3 to 1: show i
+for_each i in 3 to 1 step -1: show i
+for_each i in 1 to 0: show "never"
 ```
 
 ```text

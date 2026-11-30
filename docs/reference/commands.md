@@ -52,4 +52,4 @@ Arrête le programme à cet endroit et attend des commandes : taper un nom (`x`,
 
 **Écriture** : `paragraph --version`
 
-Affiche la version : `Paragraph 1.5`.
+Affiche la version : `Paragraph 1.6`.

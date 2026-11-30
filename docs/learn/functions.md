@@ -89,6 +89,22 @@ Hello Tom!
 - un paramètre peut avoir une **valeur par défaut** (`name = "friend"`) ; ces paramètres viennent après les autres ;
 - à l'appel, une valeur peut être donnée **par son nom** (`count: 2`) ; les valeurs nommées viennent en dernier.
 
+Un paramètre peut aussi **dire son type**, comme une déclaration. La valeur donnée doit alors lui convenir, et une liste vide peut servir de valeur par défaut :
+
+```paragraph
+define collect with items, into is array of text = [] to_do
+  for_each x in items: add x to into
+  return into
+end
+show collect(["a", "b"])
+show collect(["c"], into: ["z"])
+```
+
+```text
+["a", "b"]
+["z", "c"]
+```
+
 ## Plusieurs résultats
 
 ```paragraph

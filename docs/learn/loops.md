@@ -72,8 +72,9 @@ for_each i in 1 to 5: show i
 |---|---|
 | `1 to 5` | 1, 2, 3, 4, 5 (bornes comprises) |
 | `0 to 100 step 25` | 0, 25, 50, 75, 100 |
-| `3 to 1` | 3, 2, 1 (à rebours, tout seul) |
-| `10 to 0 step 5` | 10, 5, 0 |
+| `3 to 1 step -1` | 3, 2, 1 (à rebours : un pas négatif) |
+| `10 to 0 step -5` | 10, 5, 0 |
+| `1 to 0` | rien : la fin est déjà dépassée |
 | `0 to 1 step 0.25` | 0, 0.25, 0.5, 0.75, 1 |
 
 Le nom après `for_each` est le **compteur**. On peut le lire, pas le modifier :

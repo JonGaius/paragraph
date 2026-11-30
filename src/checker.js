@@ -602,6 +602,14 @@ export function check(program, options = {}) {
     return node.type === 'Percent' || (node.type === 'Variable' && lookup(node.name)?.percent === true);
   }
 
+  /**
+   * Is this name a variable of the main program, seen from a function of the same file? (A function of a
+   * file used with "use" does not know the variables of the program: it can have its own with the same names.)
+   */
+  function seesProgram(name) {
+    return scope !== mainScope && !scope.otherFile && mainScope.symbols.has(name);
+  }
+
   function lookup(name) {
     return scope.symbols.get(name) ?? globalByName.get(name);
   }
@@ -827,7 +835,7 @@ export function check(program, options = {}) {
       fail(`an empty ${isMap(valueType) ? 'map' : 'array'} needs its type: write "${name} is ${isMap(valueType) ? 'map of text to int = {}' : 'array of int = []'}"`, valueNode);
     }
     if (!symbol) {
-      if (scope !== mainScope && mainScope.symbols.has(name)) {
+      if (seesProgram(name)) {
         fail(`a function cannot change the variables of the program: give "${name}" with "&" (like "&${name}") to change it`, node);
       }
       // f = to_do …, and later f = another to_do: f holds both kinds from the start
@@ -958,7 +966,7 @@ export function check(program, options = {}) {
         if (!symbol && isChoice(node.name)) fail(`"${node.name}" is a choice: write one of its values, like "${node.name}.${choices.get(node.name).values[0]}"`, node);
         if (!symbol && isClass(node.name)) fail(`"${node.name}" is a class: create an object with "new ${node.name}(…)"`, node);
         if (!symbol) {
-          if (scope !== mainScope && mainScope.symbols.has(node.name)) {
+          if (seesProgram(node.name)) {
             const who = scope.kind === 'action' ? 'an action' : `"${scope.name}"`;
             fail(`${who} only sees its parameters, its own variables and the constants: give "${node.name}" as a parameter`, node);
           }
@@ -1562,7 +1570,7 @@ export function check(program, options = {}) {
     }
     const symbol = lookup(target.name);
     if (!symbol) {
-      if (scope !== mainScope && mainScope.symbols.has(target.name)) {
+      if (seesProgram(target.name)) {
         fail(`a function cannot change the variables of the program: give "${target.name}" with "&" to change it`, target);
       }
       const inside = scope.onlyInside.get(target.name);
@@ -2708,7 +2716,8 @@ export function check(program, options = {}) {
         const saved = scope;
         scope = createScope('function', node.name);
         try {
-          value(arg.value);
+          if (param.varType && ['ArrayLiteral', 'MapLiteral'].includes(arg.value.type)) arg.value.expected = param.varType;
+          value(arg.value, { allowEmpty: Boolean(param.varType) });
         } finally {
           scope = saved;
         }
@@ -2716,7 +2725,13 @@ export function check(program, options = {}) {
         value(arg.value, { allowUnion: true });
         arg.copy = readsCollection(arg.value);
       }
-      types.push(arg.value.valueType);
+      let type = arg.value.valueType;
+      if (param.varType) {
+        // a parameter with its type: the value given must fit it, and the function sees that type
+        checkFits(param.name, { type: param.varType, inferred: false, line: param.line }, type, arg.value);
+        type = param.varType;
+      }
+      types.push(type);
       refs.push(arg.byRef);
     });
     const spec = specialize(fn, types, refs, node);
@@ -2828,6 +2843,8 @@ export function check(program, options = {}) {
       const saved = scope;
       scope = createScope('function', fn.node.name);
       scope.spec = spec;
+      // a function (or a method) written in a file used with "use" (v1.6)
+      scope.otherFile = Boolean(fn.node.module || (selfType && fn.owner && classes.get(fn.owner)?.node.module));
       try {
         if (selfType) scope.self = { type: selfType, storage: { kind: 'frame', slot: scope.slotCount++ } };
         if (fn.actionId) {
@@ -3171,7 +3188,7 @@ export function check(program, options = {}) {
         if (node.target.storage.lockable) fail(`"${node.target.name}" can be locked: nothing can be linked to it`, node.target);
         let symbol = lookup(node.name);
         if (!symbol) {
-          if (scope !== mainScope && mainScope.symbols.has(node.name)) fail(`a function cannot change the variables of the program`, node);
+          if (seesProgram(node.name)) fail(`a function cannot change the variables of the program`, node);
           const slot = scope.slotCount++;
           symbol = define(node.name, 'variable', type, node, { inferred: true, storage: { kind: 'ref', slot } });
           symbol.linkSlot = hiddenSlot(); // its own case, used after "unlink"
@@ -3819,6 +3836,11 @@ export function check(program, options = {}) {
     }
     const seen = new Set();
     for (const param of node.params) {
+      if (param.varType) {
+        param.varType = normalizeType(param.varType);
+        if (isUnion(param.varType)) param.varType = checkUnionType(param.varType, param);
+        else checkDeclaredType(param.varType, param);
+      }
       if (seen.has(param.name)) fail(`the parameter "${param.name}" appears twice`, param);
       seen.add(param.name);
       if (param.byRef && param.defaultValue) fail(`"&${param.name}" cannot have a default value: it must receive a variable`, param);
