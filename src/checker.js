@@ -385,9 +385,11 @@ export function check(program, options = {}) {
   /** The names given a value somewhere inside a piece of program (to forget what we knew about them). */
   function assignedNames(tree) {
     const names = new Set();
+    const seen = new WeakSet(); // a checked tree can loop (a call inside the function it calls): visit each node once
     const visit = (node) => {
+      if (!node || typeof node !== 'object' || seen.has(node)) return;
+      seen.add(node);
       if (Array.isArray(node)) return node.forEach(visit);
-      if (!node || typeof node !== 'object') return;
       if (['Assign', 'HasAssign', 'Constant'].includes(node.type)) names.add(node.name);
       if (node.type === 'MultiAssign') node.names.forEach((n) => names.add(n));
       if (node.type === 'Take') node.names.forEach((n) => names.add(n.name));
@@ -2707,7 +2709,8 @@ export function check(program, options = {}) {
   function alwaysReturns(body) {
     const last = body.at(-1);
     if (!last) return false;
-    if (last.type === 'Return') return true;
+    // oops and quit end the path too: nothing comes after them (v1.5)
+    if (last.type === 'Return' || last.type === 'Oops' || last.type === 'Quit') return true;
     if (last.type === 'If') {
       return last.elseBody !== null && last.branches.every((b) => alwaysReturns(b.body)) && alwaysReturns(last.elseBody);
     }
@@ -2830,6 +2833,8 @@ export function check(program, options = {}) {
         let results = scope.returnTypes ?? [];
         if (declared) {
           const shown = declared.map(article).join(', ');
+          // a function that always ends with "oops" gives nothing, but says what it would give: return my fail(…)
+          if (results.length === 0 && alwaysReturns(body)) results = declared;
           if (results.length !== declared.length) {
             fail(`"${fn.node.name}" says it gives ${shown}, but ${results.length ? `gives ${results.length} value(s)` : 'never gives a value with "return"'}`, fn.node);
           }
@@ -3362,7 +3367,11 @@ export function check(program, options = {}) {
         if (node.expression.valueTypes.length !== node.names.length) {
           fail(`"${node.expression.name ?? node.expression.method ?? 'this action'}" gives ${node.expression.valueTypes.length} values, but ${node.names.length} names receive them`, node);
         }
-        node.storages = node.names.map((name, i) => assign(name, node.expression.valueTypes[i], node, node.expression).storage);
+        // an object among the results is shared, as with "has": node, ok = my parse_value() (v1.5)
+        node.storages = node.names.map((name, i) => {
+          const type = node.expression.valueTypes[i];
+          return assign(name, type, node, node.expression, { share: isShared(type) }).storage;
+        });
         return;
       }
 

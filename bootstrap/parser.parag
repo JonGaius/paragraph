@@ -1,0 +1,2521 @@
+#
+  The parser of Paragraph, written in Paragraph: the second step of the bootstrap (v1.5).
+  It does what src/parser.js does: from the tokens of tokenize, it builds the tree of the program.
+
+    "show 2 + 3"  →  (Show expression=(Binary operator="+" left=(Number raw="2") right=(Number raw="3")))
+
+  Every node of the tree is a Node: its kind ("Show", "Binary"…), its place (line and column), and its
+  fields, each one a Node that knows its role in its parent ("left", "right"…). A field that holds a
+  text, a number, true / false or nothing is a small Node too, a leaf (its kind starts with a hash:
+  text, int, bool or null). A list of nodes is a list node. Show a tree with dump(node).
+#
+
+use tokenize from "lexer.parag"
+
+# the words of the library: functions when "of" comes after them (size of tab) #
+LIBRARY is always ["first", "last", "size", "sum", "average", "top", "bottom", "sorted", "reversed", "unique",
+  "copy", "keys", "values", "position", "count",
+  "rounded", "floor", "ceil", "abs", "root", "upper", "lower", "capitalize", "trim", "random", "next", "previous",
+  "files", "folders", "name", "path", "code",
+  "max", "min", "product"]
+
+# library words that take a number before "of": first 3 of tab #
+COUNTABLE is always ["first", "last", "top", "bottom"]
+# library words that accept "where": first of books where … #
+WITH_WHERE is always ["first", "last", "count"]
+# the words that close a block, and cannot start an instruction #
+CLOSING_WORDS is always ["end", "else", "but", "otherwise", "if_wrong", "if_good", "anyway"]
+UNITS is always {
+  "millisecond": 0, "milliseconds": 0, "second": 1, "seconds": 1, "minute": 2, "minutes": 2, "hour": 3, "hours": 3,
+  "day": 4, "days": 4, "week": 5, "weeks": 5, "month": 6, "months": 6, "year": 7, "years": 7
+}
+COMPARISONS is always {"LESS": "<", "GREATER": ">", "LESS_EQUAL": "<=", "GREATER_EQUAL": ">="}
+EQUALITIES is always {"EQUAL_EQUAL": "==", "NOT_EQUAL": "!=", "TILDE": "~"}
+
+
+this is class Node with :
+  kind is text,
+  line is int = 0,
+  column is int = 0,
+  placed is bool = false,
+  role is text = "",
+  value is text = "",
+  kids is array of Node = [],
+
+  # a field that holds a node (or a leaf, a list…) #
+  define attach with role, child to_do
+    child.role = role
+    add child to my kids
+  end
+  define set_text with role, word: my attach(role, leaf("#text", word))
+  define set_int with role, n: my attach(role, leaf("#int", "{n}"))
+  define set_flag with role, b: my attach(role, leaf("#bool", "{b}"))
+  define set_null with role: my attach(role, leaf("#null", "null"))
+  define set_list with role, items to_do
+    list has new Node("#list")
+    for_each item in items: list.attach("", item)
+    my attach(role, list)
+  end
+  define set_texts with role, words to_do
+    list has new Node("#list")
+    for_each w in words: list.attach("", leaf("#text", w))
+    my attach(role, list)
+  end
+
+  # the field with this role (a null leaf if there is none) #
+  define field with role gives Node to_do
+    for_each k in my kids do
+      if k.role == role: return k
+    end
+    return leaf("#null", "null")
+  end
+close_class
+
+# a small node that holds a value #
+define leaf with kind, word gives Node to_do
+  n has new Node(kind)
+  n.value = word
+  return n
+end
+
+define null_node gives Node: return leaf("#null", "null")
+
+# a node at the place of a token #
+define node_at with kind, t gives Node to_do
+  n has new Node(kind, line: t.line, column: t.column, placed: true)
+  return n
+end
+
+# a text written as in JSON: "Ana", with \" \\ \n… #
+define json_text with word gives text to_do
+  digits = "0123456789abcdef"
+  out = "{quote}"
+  for_each c in split word by "" do
+    n = code of (c as letter)
+    if c == "{quote}" do
+      out = out + "\{quote}"
+    but if c == "\" do
+      out = out + "\\"
+    but if n == 10 do
+      out = out + "\n"
+    but if n == 9 do
+      out = out + "\t"
+    but if n == 13 do
+      out = out + "\r"
+    but if n == 8 do
+      out = out + "\b"
+    but if n == 12 do
+      out = out + "\f"
+    but if n < 32 do
+      out = out + "\u00" + digits[n / 16 + 1 as int] + digits[n mod 16 + 1]
+    else do
+      out = out + c
+    end
+  end
+  return out + "{quote}"
+end
+
+#
+  A tree on one line: (Kind@line:column role=… role=…), the fields in the order of their names;
+  [ … ] for a list, "…" for a text, null for nothing.
+#
+public define dump with n gives text to_do
+  if n.kind == "#text": return json_text(n.value)
+  if n.kind == "#int" or n.kind == "#bool" or n.kind == "#null": return n.value
+  if n.kind == "#list" do
+    items is array of text = []
+    for_each k in n.kids: add dump(k) to items
+    return "[" + join items with " " + "]"
+  end
+  fields is array of text = []
+  for_each k in n.kids: add "{k.role}={dump(k)}" to fields
+  sort fields
+  out = "(" + n.kind
+  if n.placed: out = out + "@{n.line}:{n.column}"
+  for_each f in fields: out = out + " " + f
+  return out + ")"
+end
+
+
+this is class Parser with :
+  tokens is array of Token,
+  current is int = 1,
+  limit is int = 1,
+  form is text = "",
+
+  define create with tokens to_do
+    my tokens = tokens
+    my limit = size of tokens
+  end
+
+  # ---------- reading the tokens ---------- #
+
+  define peek with ahead = 0 gives Token to_do
+    place = my current + ahead
+    if place > my limit: place = my limit
+    return my tokens[place]
+  end
+
+  define previous gives Token: return my tokens[my current - 1]
+
+  define advance gives Token to_do
+    t has my tokens[my current]
+    my current = my current + 1
+    return t
+  end
+
+  define sees with kind gives bool: return my peek().kind == kind
+
+  define is_keyword with t, word gives bool: return t.kind == "KEYWORD" and t.value == word
+
+  define check_keyword with word gives bool: return my is_keyword(my peek(), word)
+
+  define accept with kind gives bool to_do
+    if my sees(kind) do
+      my advance()
+      return true
+    end
+    return false
+  end
+
+  define match_separator gives bool: return my accept("NEWLINE") or my accept("SEMICOLON")
+
+  # an error at a place (the parser stops there) #
+  define fail_at with message, line, column gives Node: oops "{line}:{column}: {message}"
+
+  define fail with message gives Node: return my fail_at(message, my peek().line, my peek().column)
+
+  define fail_token with message, t gives Node: return my fail_at(message, t.line, t.column)
+
+  # how a token is named in the errors #
+  define describe with t gives text to_do
+    if t.kind == "EOF": return "the end of the file"
+    if t.kind == "NEWLINE": return "the end of the line"
+    if t.kind == "NUMBER": return "the number {t.value}"
+    if t.kind == "TEXT": return "a text"
+    if t.kind == "LETTER": return "the letter '{t.value}'"
+    if t.kind == "DOLLAR": return "{quote}${t.value}{quote}"
+    return "{quote}{t.value}{quote}"
+  end
+
+  define describe_next gives text: return my describe(my peek())
+
+  # the end of an instruction: a separator, the end of the file, or a word that closes a block #
+  define is_instruction_end with t gives bool to_do
+    if t.kind == "NEWLINE" or t.kind == "SEMICOLON" or t.kind == "EOF": return true
+    return t.kind == "KEYWORD" and CLOSING_WORDS contains t.value
+  end
+
+  define at_instruction_end gives bool: return my is_instruction_end(my peek())
+
+  define skip_separators to_do
+    while my match_separator(): skip
+  end
+
+  define expect_keyword with word, after to_do
+    if not my check_keyword(word): my fail("expected {quote}{word}{quote} after {after}, found {my describe_next()}")
+    my advance()
+  end
+
+  # a type starts with a type word or a capital letter: int, Person #
+  define is_type_start with t gives bool to_do
+    if t.kind == "TYPE": return true
+    return t.kind == "WORD" and capital(t.value)
+  end
+
+  # ---------- blocks ---------- #
+
+  # instructions until one of the closers (or the end of the file) #
+  define block with closers, opener gives Node to_do
+    body is array of Node = []
+    my skip_separators()
+    while true do
+      t has my peek()
+      if t.kind == "EOF" do
+        if opener.kind != "EOF": my fail_token("the {quote}{opener.value}{quote} opened at line {opener.line} has no {quote}end{quote}", t)
+        end_here
+      end
+      if t.kind == "KEYWORD" and closers contains t.value: end_here
+      if t.kind == "KEYWORD" and CLOSING_WORDS contains t.value do
+        owner = "an {quote}if{quote}"
+        if t.value == "otherwise": owner = "a {quote}depending_on{quote}"
+        if t.value == "end": owner = "a block"
+        if t.value == "if_wrong" or t.value == "if_good" or t.value == "anyway": owner = "a {quote}try_it{quote}"
+        my fail_token("{quote}{t.value}{quote} without {owner} to go with it", t)
+      end
+      add my statement() to body
+      after has my peek()
+      if after.kind == "EOF" or after.kind == "KEYWORD" and closers contains after.value: skip
+      if not my match_separator(): my fail("expected the end of the line, found {my describe(after)}")
+      my skip_separators()
+    end
+    list has new Node("#list")
+    for_each s in body: list.attach("", s)
+    return list
+  end
+
+  define program gives Node to_do
+    root has new Node("Program")
+    closers is array of text = []
+    root.attach("body", my block(closers, my tokens[size of my tokens]))
+    return root
+  end
+
+  # expression [ "?" ] #
+  define parse_value gives Node, bool to_do
+    e has my expression()
+    question = my accept("QUESTION")
+    if my check_keyword("to"): my fail("a range {quote}a to b{quote} can only be used with for_each or depending_on for now")
+    return e, question
+  end
+
+  # after ":", the single instruction is on the same line #
+  define colon_statement gives Node to_do
+    colon has my advance()
+    t has my peek()
+    if t.kind == "NEWLINE" or t.kind == "SEMICOLON" or t.kind == "EOF" do
+      my fail_token("after {quote}:{quote}, write the instruction on the same line, or use {quote}do … end{quote} for several lines", colon)
+    end
+    list has new Node("#list")
+    list.attach("", my statement())
+    return list
+  end
+
+  # ":" statement | "do" block "end" #
+  define loop_body with opener, what gives Node to_do
+    if my sees("COLON"): return my colon_statement()
+    if not my check_keyword("do"): my fail("expected {quote}do{quote} or {quote}:{quote} after {what}, found {my describe_next()}")
+    my advance()
+    body has my block(["end"], opener)
+    my advance()
+    return body
+  end
+
+  # ---------- instructions ---------- #
+
+  define statement gives Node to_do
+    t has my peek()
+    after has my peek(1)
+
+    if (t.kind == "KEYWORD" or t.kind == "TYPE") and not my is_keyword(t, "this") and (after.kind == "EQUAL" or my is_keyword(after, "is")) do
+      return my fail_token("{quote}{t.value}{quote} is a reserved word, it cannot be a variable name", t)
+    end
+
+    # take name, age from ana #
+    if t.kind == "WORD" and t.value == "take" and after.kind == "WORD" and (my peek(2).kind == "COMMA" or my is_keyword(my peek(2), "from") or my is_keyword(my peek(2), "as")) do
+      my advance()
+      names is array of Node = []
+      while true do
+        if not my sees("WORD"): my fail("expected the name of a field after {quote}take{quote}, found {my describe_next()}")
+        field_token has my advance()
+        name_token has field_token
+        if my check_keyword("as") do
+          my advance()
+          if not my sees("WORD"): my fail("expected the name of the variable after {quote}as{quote}, found {my describe_next()}")
+          name_token has my advance()
+        end
+        r has node_at("", name_token)
+        r.set_text("field", field_token.value)
+        r.set_text("name", name_token.value)
+        add r to names
+        if not my accept("COMMA"): end_here
+      end
+      if not my check_keyword("from"): my fail("expected {quote}from{quote} after the names, like {quote}take name, age from ana{quote}, found {my describe_next()}")
+      my advance()
+      if my at_instruction_end(): my fail("expected an object, a map or a document after {quote}from{quote}")
+      n has node_at("Take", t)
+      n.set_list("names", names)
+      n.attach("source", my expression())
+      return n
+    end
+
+    if my is_keyword(t, "show") do
+      my advance()
+      bold = false
+      if my sees("WORD") and my peek().value == "bold" and not my is_instruction_end(my peek(1)) and my peek(1).kind != "EQUAL" do
+        my advance()
+        bold = true
+      end
+      if my at_instruction_end(): my fail("expected something to show after {quote}show{quote}")
+      shown, question = my parse_value()
+      table = false
+      if my check_keyword("as") and my peek(1).kind == "WORD" and my peek(1).value == "table" do
+        my advance()
+        my advance()
+        table = true
+      end
+      color has null_node()
+      if my check_keyword("in") do
+        my advance()
+        if not my sees("WORD"): my fail("expected a color after {quote}in{quote}, like {quote}in red{quote}, found {my describe_next()}")
+        c has my advance()
+        color has node_at("", c)
+        color.set_text("name", c.value)
+      end
+      n has node_at("Show", t)
+      n.attach("expression", shown)
+      n.set_flag("question", question)
+      n.set_flag("bold", bold)
+      n.set_flag("table", table)
+      n.attach("color", color)
+      return n
+    end
+
+    if my is_keyword(t, "if"): return my if_statement()
+    if my is_keyword(t, "repeat"): return my repeat_statement()
+    if my is_keyword(t, "while"): return my while_statement()
+    if my is_keyword(t, "for_each"): return my for_each_statement()
+    if my is_keyword(t, "depending_on"): return my depending_on_statement()
+    if my is_keyword(t, "define"): return my define_statement()
+    if my is_keyword(t, "return") do
+      my advance()
+      values is array of Node = []
+      if not my at_instruction_end() do
+        add my expression() to values
+        while my accept("COMMA"): add my expression() to values
+      end
+      n has node_at("Return", t)
+      n.set_list("values", values)
+      return n
+    end
+    if my is_keyword(t, "do_it") do
+      my advance()
+      if my at_instruction_end(): my fail("expected an action after {quote}do_it{quote}, like {quote}do_it greeting{quote}")
+      n has node_at("DoIt", t)
+      n.attach("expression", my expression())
+      return n
+    end
+    if t.kind == "TEXT" do
+      n has node_at("Description", t)
+      n.attach("text", my primary())
+      return n
+    end
+    if my is_keyword(t, "this"): return my this_statement()
+
+    if my is_keyword(t, "bof"): return my bof_statement()
+    if my is_keyword(t, "authorize") or my is_keyword(t, "unauthorize"): return my authorize_statement()
+    if my is_keyword(t, "use") do
+      my advance()
+      used_names is array of Node = []
+      listed is array of text = []
+      if my sees("WORD") do
+        while true do
+          if not my sees("WORD"): my fail("expected the name of a function after {quote},{quote}, found {my describe_next()}")
+          w has my advance()
+          r has node_at("", w)
+          r.set_text("name", w.value)
+          add r to used_names
+          add w.value to listed
+          if not my accept("COMMA"): end_here
+        end
+        my expect_keyword("from", "{quote}use {join listed with ", "}{quote}")
+      end
+      if not my sees("TEXT"): my fail("expected the name of a file after {quote}use{quote}, like use {quote}math.parag{quote}, found {my describe_next()}")
+      file has my advance()
+      file_path = ""
+      while my peek().kind != "TEXT_END" do
+        part has my advance()
+        if part.kind != "PART": my fail_token("the file of {quote}use{quote} is written as it is, without {quote}{{…}}{quote}", file)
+        file_path = file_path + part.value
+      end
+      my advance()
+      n has node_at("Use", t)
+      n.set_text("path", file_path)
+      n.set_list("names", used_names)
+      n.set_int("pathLine", file.line)
+      n.set_int("pathColumn", file.column)
+      return n
+    end
+    if my is_keyword(t, "launch") do
+      my advance()
+      if my at_instruction_end(): my fail("expected the file to launch, like launch {quote}hello.parag{quote}")
+      n has node_at("Launch", t)
+      n.attach("path", my expression())
+      args is array of Node = []
+      if my check_keyword("with") do
+        my advance()
+        add my expression() to args
+        while my accept("COMMA"): add my expression() to args
+      end
+      n.set_list("args", args)
+      return n
+    end
+    if my is_keyword(t, "quit") do
+      my advance()
+      n has node_at("Quit", t)
+      if my at_instruction_end() do
+        n.set_null("message")
+      else do
+        n.attach("message", my expression())
+      end
+      return n
+    end
+    if my is_keyword(t, "public") do
+      my advance()
+      if my check_keyword("define") do
+        n has my define_statement()
+        n.set_flag("exported", true)
+        return n
+      end
+      if my sees("WORD") and my is_keyword(my peek(1), "is") and my is_keyword(my peek(2), "always") do
+        n has my statement()
+        n.set_flag("exported", true)
+        return n
+      end
+      return my fail("{quote}public{quote} shares a function ({quote}public define …{quote}) or a constant ({quote}public NAME is always …{quote}) with the files that use this one")
+    end
+
+    if my is_keyword(t, "round") do
+      my advance()
+      n has node_at("Round", t)
+      n.attach("target", my target())
+      if my check_keyword("to") do
+        my advance()
+        n.attach("digits", my expression())
+      else do
+        n.set_null("digits")
+      end
+      return n
+    end
+    if my is_keyword(t, "shuffle") do
+      my advance()
+      n has node_at("Shuffle", t)
+      n.attach("target", my target())
+      return n
+    end
+    if my is_keyword(t, "when") or my is_keyword(t, "every") do
+      n has node_at("BackgroundStatement", t)
+      n.attach("task", my background())
+      return n
+    end
+    if my is_keyword(t, "pause") or my is_keyword(t, "resume") or my is_keyword(t, "stop") do
+      my advance()
+      if my at_instruction_end() do
+        if t.value == "pause": return node_at("Pause", t)
+        my fail("expected what to {t.value}, like {quote}{t.value} clock{quote}")
+      end
+      if not my sees("WORD"): my fail("expected the name of a timer or a reaction after {quote}{t.value}{quote}, found {my describe_next()}")
+      w has my advance()
+      n has node_at("Control", t)
+      n.set_text("action", t.value)
+      n.attach("target", variable(w))
+      return n
+    end
+    if my is_keyword(t, "unlink") or my is_keyword(t, "lock") or my is_keyword(t, "unlock") do
+      my advance()
+      if not my sees("WORD"): my fail("expected the name of a variable after {quote}{t.value}{quote}, found {my describe_next()}")
+      w has my advance()
+      kind_name = "Unlock"
+      if t.value == "unlink": kind_name = "Unlink"
+      if t.value == "lock": kind_name = "Lock"
+      n has node_at(kind_name, t)
+      n.attach("target", variable(w))
+      return n
+    end
+    if my is_keyword(t, "unsafe") do
+      my advance()
+      n has node_at("Unsafe", t)
+      n.attach("body", my loop_body(t, "{quote}unsafe{quote}"))
+      return n
+    end
+    if my is_keyword(t, "wait") and my peek(1).kind == "WORD" and my peek(1).value == "for" do
+      n has node_at("WaitForStatement", t)
+      n.attach("wait", my primary())
+      return n
+    end
+    if my is_keyword(t, "wait") do
+      my advance()
+      if my check_keyword("until") do
+        my advance()
+        if my at_instruction_end(): my fail("expected a condition after {quote}wait until{quote}")
+        n has node_at("WaitUntil", t)
+        n.attach("condition", my expression())
+        return n
+      end
+      if my at_instruction_end(): my fail("expected how long to wait, like {quote}wait 2 seconds{quote}")
+      n has node_at("Wait", t)
+      n.attach("duration", my expression())
+      return n
+    end
+    if my is_keyword(t, "swap") do
+      my advance()
+      n has node_at("Swap", t)
+      n.attach("a", my postfix())
+      my expect_keyword("and", "the first value to swap")
+      n.attach("b", my postfix())
+      return n
+    end
+    if my is_keyword(t, "convert") do
+      my advance()
+      spot has my target()
+      my expect_keyword("in", "{quote}convert {spot.field("name").value}{quote}")
+      if not my is_type_start(my peek()): my fail("expected a type after {quote}in{quote}, like {quote}convert {spot.field("name").value} in int{quote}")
+      n has node_at("Convert", t)
+      n.attach("target", spot)
+      n.set_text("targetType", my type_name())
+      return n
+    end
+
+    # my age = …, my greet() #
+    if my is_keyword(t, "my"): return my field_statement(t)
+
+    if my is_keyword(t, "hum") or my is_keyword(t, "oops") do
+      my advance()
+      if my at_instruction_end(): my fail("expected a message after {quote}{t.value}{quote}, like {t.value} {quote}something is wrong{quote}")
+      kind_name = "Oops"
+      if t.value == "hum": kind_name = "Hum"
+      n has node_at(kind_name, t)
+      n.attach("message", my expression())
+      return n
+    end
+    if my is_keyword(t, "check") do
+      my advance()
+      if my at_instruction_end(): my fail("expected a condition after {quote}check{quote}, like {quote}check age >= 0{quote}")
+      start = my current
+      condition has my expression()
+      finish = my current
+      n has node_at("Check", t)
+      n.attach("condition", condition)
+      if my accept("COMMA") do
+        n.attach("message", my expression())
+      else do
+        n.set_null("message")
+      end
+      n.set_text("text", my source_between(start, finish))
+      return n
+    end
+    if my is_keyword(t, "try_it"): return my try_statement()
+    if my is_keyword(t, "retry") do
+      my advance()
+      if my at_instruction_end(): my fail("expected how many times after {quote}retry{quote}, like {quote}retry 3 times{quote}")
+      n has node_at("Retry", t)
+      n.attach("count", my expression())
+      if not my check_keyword("times"): my fail("expected {quote}times{quote} after the number of tries, found {my describe_next()}")
+      my advance()
+      return n
+    end
+    if my is_keyword(t, "test") do
+      my advance()
+      if not my sees("TEXT"): my fail("expected the name of the test, in quotes: test {quote}addition works{quote} do … end")
+      n has node_at("Test", t)
+      n.attach("name", my primary())
+      if my sees("COLON") do
+        n.attach("body", my colon_statement())
+      else do
+        if not my check_keyword("do"): my fail("expected {quote}do{quote} or {quote}:{quote} after the name of the test, found {my describe_next()}")
+        my advance()
+        n.attach("body", my block(["end"], t))
+        my advance()
+      end
+      return n
+    end
+
+    collection has my collection_statement()
+    if collection.kind != "#null": return collection
+    if my is_keyword(t, "end_here"): return my single("EndHere")
+    if my is_keyword(t, "skip"): return my single("Skip")
+
+    if t.kind == "WORD": return my name_statement(t, after)
+
+    return my fail_token("a line must start with an instruction like {quote}show{quote}, {quote}if{quote}, {quote}repeat{quote} or a name, found {my describe(t)}", t)
+  end
+
+  define single with kind gives Node to_do
+    t has my advance()
+    return node_at(kind, t)
+  end
+
+  # the tokens of an instruction, as check shows them: check age >= 0 #
+  define source_between with start, finish gives text to_do
+    words is array of text = []
+    k = start
+    while k < finish do
+      t has my tokens[k]
+      if t.kind == "TEXT" do
+        add "{quote}…{quote}" to words
+        depth = 1
+        while depth > 0 do
+          k = k + 1
+          if my tokens[k].kind == "TEXT": depth = depth + 1
+          if my tokens[k].kind == "TEXT_END": depth = depth - 1
+        end
+      else do
+        add t.value to words
+      end
+      k = k + 1
+    end
+    return join words with " "
+  end
+
+  # the instructions that start with a name #
+  define name_statement with t, after gives Node to_do
+    # f(…) used as an instruction #
+    if after.kind == "LPAREN" do
+      called has my primary()
+      if not my at_instruction_end(): my fail("expected the end of the line after the call, found {my describe_next()}")
+      n has node_at("CallStatement", t)
+      n.attach("call", called)
+      return n
+    end
+
+    # p has new Person(…) #
+    if my is_keyword(after, "has") do
+      my advance()
+      my advance()
+      if my at_instruction_end(): my fail("expected an object after {quote}{t.value} has{quote}")
+      n has node_at("HasAssign", t)
+      n.set_text("name", t.value)
+      n.attach("expression", my expression())
+      return n
+    end
+
+    # p.age = 31, p.greet() #
+    if after.kind == "DOT": return my field_statement(t)
+
+    # tab[2] = 99, grid[2][1] = 5 #
+    if after.kind == "LBRACKET" do
+      my advance()
+      indices is array of Node = []
+      opens is array of Token = []
+      while my sees("LBRACKET") do
+        open has my advance()
+        add my expression() to indices
+        add open to opens
+        if not my accept("RBRACKET"): my fail("expected {quote}]{quote} after the position, found {my describe_next()}")
+      end
+      if not my accept("EQUAL"): my fail("expected {quote}={quote} after {quote}{t.value}[…]{quote}, to change an item")
+      if my at_instruction_end(): my fail("expected a value after {quote}{t.value}[…] ={quote}")
+      spot has my target_named(t)
+      if size of indices > 1 do
+        path has variable(t)
+        for_each k in 1 to size of indices - 1 do
+          step_node has node_at("Index", opens[k])
+          step_node.attach("collection", path)
+          step_node.attach("from", indices[k])
+          step_node.set_null("to")
+          path has step_node
+        end
+        spot.attach("path", path)
+      end
+      n has node_at("IndexAssign", t)
+      n.attach("target", spot)
+      n.attach("index", last of indices)
+      n.attach("value", my expression())
+      return n
+    end
+
+    # low, high = min_max(t) #
+    if after.kind == "COMMA" and my peek(2).kind == "WORD" do
+      names is array of text = []
+      add my advance().value to names
+      while my accept("COMMA") do
+        if not my sees("WORD"): my fail("expected a name after {quote},{quote}, found {my describe_next()}")
+        add my advance().value to names
+      end
+      if not my accept("EQUAL"): my fail("expected {quote}={quote} after {quote}{join names with ", "}{quote}, found {my describe_next()}")
+      if my at_instruction_end(): my fail("expected a value after {quote}{join names with ", "} ={quote}")
+      n has node_at("MultiAssign", t)
+      n.set_texts("names", names)
+      n.attach("expression", my expression())
+      return n
+    end
+
+    # b = &a #
+    if after.kind == "EQUAL" and my peek(2).kind == "AMP" do
+      my advance()
+      my advance()
+      my advance()
+      if not my sees("WORD"): my fail("expected the name of a variable after {quote}&{quote}, found {my describe_next()}")
+      w has my advance()
+      n has node_at("Link", t)
+      n.set_text("name", t.value)
+      n.attach("target", variable(w))
+      return n
+    end
+
+    # name = expression #
+    if after.kind == "EQUAL" do
+      my advance()
+      my advance()
+      if my at_instruction_end(): my fail("expected a value after {quote}{t.value} ={quote}")
+      n has node_at("Assign", t)
+      n.set_text("name", t.value)
+      e, question = my parse_value()
+      n.attach("expression", e)
+      n.set_flag("question", question)
+      return n
+    end
+
+    # id can be int or text [= value] #
+    if my is_keyword(after, "can") and my peek(2).kind == "WORD" and my peek(2).value == "be" do
+      my advance()
+      my advance()
+      my advance()
+      d has node_at("", t)
+      d.set_text("name", t.value)
+      d.set_text("varType", my union_type(t.value))
+      if my accept("EQUAL") do
+        if my at_instruction_end(): my fail("expected a value after {quote}{t.value} can be … ={quote}")
+        e, question = my parse_value()
+        d.attach("expression", e)
+        d.set_flag("question", question)
+      else do
+        d.set_null("expression")
+        d.set_flag("question", false)
+      end
+      n has node_at("Declare", t)
+      n.set_list("declarations", [d])
+      return n
+    end
+
+    # NAME is always expression #
+    if my is_keyword(after, "is") and my is_keyword(my peek(2), "always") do
+      my advance()
+      my advance()
+      my advance()
+      if my at_instruction_end(): my fail("expected a value after {quote}{t.value} is always{quote}")
+      n has node_at("Constant", t)
+      n.set_text("name", t.value)
+      e, question = my parse_value()
+      n.attach("expression", e)
+      n.set_flag("question", question)
+      return n
+    end
+
+    # a is int [= value], b is decimal … #
+    if my is_keyword(after, "is") do
+      declarations is array of Node = []
+      add my declaration() to declarations
+      while my accept("COMMA") do
+        if not my sees("WORD"): my fail("expected a name to declare after {quote},{quote}, found {my describe_next()}")
+        add my declaration() to declarations
+      end
+      n has node_at("Declare", t)
+      n.set_list("declarations", declarations)
+      return n
+    end
+
+    return my fail_token("expected {quote}={quote} or {quote}is{quote} after {quote}{t.value}{quote}, found {my describe(after)}", after)
+  end
+
+  # NAME "is" type [ "=" expression ] #
+  define declaration gives Node to_do
+    w has my advance()
+    if not my check_keyword("is"): my fail("expected {quote}is{quote} after {quote}{w.value}{quote}, found {my describe_next()}")
+    my advance()
+    type_token has my peek()
+    if not my is_type_start(type_token) do
+      if my is_keyword(type_token, "always"): my fail_token("{quote}is always{quote} declares a constant on its own line, it cannot be mixed with other declarations", type_token)
+      my fail_token("unknown type {my describe(type_token)}, expected int, decimal, bool, text, letter, array, map or the name of a class", type_token)
+    end
+    var_type = my type_name()
+    d has node_at("", w)
+    d.set_text("name", w.value)
+    d.set_text("varType", var_type)
+    if my accept("EQUAL") do
+      if my at_instruction_end() or my sees("COMMA"): my fail("expected a value after {quote}{w.value} is {var_type} ={quote}")
+      e, question = my parse_value()
+      d.attach("expression", e)
+      d.set_flag("question", question)
+    else do
+      d.set_null("expression")
+      d.set_flag("question", false)
+    end
+    return d
+  end
+
+  # int, array of text, map of text to int, List of Person, unsigned int… #
+  define type_name gives text to_do
+    t has my advance()
+    if t.kind == "TYPE" and t.value == "unsigned" do
+      sizes = ["tinyint", "smallint", "int", "bigint"]
+      if not (my peek().kind == "TYPE" and sizes contains my peek().value) do
+        my fail("expected tinyint, smallint, int or bigint after {quote}unsigned{quote}, found {my describe_next()}")
+      end
+      return "unsigned {my advance().value}"
+    end
+    if t.kind == "WORD" and (t.value == "List" or t.value == "Set") and my check_keyword("of") do
+      my advance()
+      if not my is_type_start(my peek()): my fail("expected the type of the items after {quote}{t.value} of{quote}, found {my describe_next()}")
+      return "{t.value} of {my type_name()}"
+    end
+    if t.kind == "WORD": return t.value
+    if t.value == "array" do
+      if not my check_keyword("of"): my fail("expected {quote}of{quote} after {quote}array{quote}, like {quote}array of int{quote}")
+      my advance()
+      if my sees("LPAREN"): return "array of {my union_in_parentheses("the items")}"
+      if not my is_type_start(my peek()): my fail("expected the type of the items after {quote}array of{quote}, found {my describe_next()}")
+      return "array of {my type_name()}"
+    end
+    if t.value == "map" do
+      if not my check_keyword("of"): my fail("expected {quote}of{quote} after {quote}map{quote}, like {quote}map of text to int{quote}")
+      my advance()
+      if not my is_type_start(my peek()): my fail("expected the type of the keys after {quote}map of{quote}, found {my describe_next()}")
+      key = my type_name()
+      if not my check_keyword("to"): my fail("expected {quote}to{quote} after {quote}map of {key}{quote}, like {quote}map of text to int{quote}")
+      my advance()
+      if my sees("LPAREN"): return "map of {key} to {my union_in_parentheses("the values")}"
+      if not my is_type_start(my peek()): my fail("expected the type of the values after {quote}to{quote}, found {my describe_next()}")
+      return "map of {key} to {my type_name()}"
+    end
+    return t.value
+  end
+
+  # the variable changed by add, remove, sort…: a name, a field (shelf.books) or an item (grid[2]) #
+  define target gives Node to_do
+    t has my peek()
+    if my is_keyword(t, "my") or t.kind == "WORD" and (my peek(1).kind == "DOT" or my peek(1).kind == "LBRACKET") do
+      path has my postfix()
+      if path.kind != "Field" and path.kind != "Index": my fail_token("expected a variable, a field or an item to change, like {quote}shelf.books{quote} or {quote}grid[2]{quote}", t)
+      r has node_at("", t)
+      if path.kind == "Field": r.set_text("name", path.field("field").value)
+      r.attach("path", path)
+      return r
+    end
+    if t.kind != "WORD": my fail_token("expected the name of a variable to change, found {my describe(t)}", t)
+    my advance()
+    return my target_named(t)
+  end
+
+  define target_named with t gives Node to_do
+    r has node_at("", t)
+    r.set_text("name", t.value)
+    return r
+  end
+
+  # add, remove, replace, put, clear, reverse, sort, truncate (a null leaf if it is none of them) #
+  define collection_statement gives Node to_do
+    t has my peek()
+    if t.kind != "KEYWORD": return null_node()
+    if t.value == "add" do
+      my advance()
+      added has my expression()
+      if my sees("WORD") and (my peek().value == "behind" or my peek().value == "ahead" and my is_keyword(my peek(1), "of")) do
+        near = my advance().value
+        if near == "ahead": my advance()
+        reference has my expression()
+        where_text = "behind"
+        if near == "ahead": where_text = "ahead of"
+        my expect_keyword("in", "{quote}add … {where_text} …{quote}")
+        n has node_at("Add", t)
+        n.attach("value", added)
+        n.set_text("near", near)
+        n.attach("reference", reference)
+        n.attach("target", my target())
+        n.set_null("at")
+        return n
+      end
+      my expect_keyword("to", "the value to add")
+      n has node_at("Add", t)
+      n.attach("value", added)
+      n.attach("target", my target())
+      if my check_keyword("at") do
+        my advance()
+        n.attach("at", my expression())
+      else do
+        n.set_null("at")
+      end
+      return n
+    end
+    if t.value == "remove" do
+      my advance()
+      if my check_keyword("pick") do
+        my advance()
+        n has node_at("RemovePick", t)
+        n.attach("from", my expression())
+        if my check_keyword("to") do
+          my advance()
+          n.attach("to", my expression())
+        else do
+          n.set_null("to")
+        end
+        my expect_keyword("of", "the position")
+        n.attach("target", my target())
+        return n
+      end
+      every_one = my check_keyword("all")
+      if every_one: my advance()
+      n has node_at("Remove", t)
+      n.attach("value", my expression())
+      n.set_flag("all", every_one)
+      my expect_keyword("from", "the value to remove")
+      n.attach("target", my target())
+      return n
+    end
+    if t.value == "replace" do
+      my advance()
+      every_one = my check_keyword("all")
+      if every_one: my advance()
+      n has node_at("Replace", t)
+      n.attach("from", my expression())
+      my expect_keyword("with", "the value to replace")
+      n.attach("to", my expression())
+      my expect_keyword("in", "the new value")
+      n.set_flag("all", every_one)
+      n.attach("target", my target())
+      return n
+    end
+    if t.value == "put" do
+      my advance()
+      put_value has my expression()
+      my expect_keyword("in", "the value to put")
+      if my check_keyword("new") do
+        n has node_at("FilePut", t)
+        n.attach("value", put_value)
+        n.attach("file", my expression())
+        return n
+      end
+      spot has my target()
+      if not my check_keyword("at") do
+        file has spot.field("path")
+        if file.kind == "#null" do
+          file has node_at("Variable", spot)
+          file.set_text("name", spot.field("name").value)
+        end
+        n has node_at("FilePut", t)
+        n.attach("value", put_value)
+        n.attach("file", file)
+        return n
+      end
+      my expect_keyword("at", "{quote}put … in {spot.field("name").value}{quote}")
+      n has node_at("Put", t)
+      n.attach("value", put_value)
+      n.attach("target", spot)
+      n.attach("key", my expression())
+      return n
+    end
+    if t.value == "clear" or t.value == "reverse" do
+      my advance()
+      kind_name = "Reverse"
+      if t.value == "clear": kind_name = "Clear"
+      n has node_at(kind_name, t)
+      n.attach("target", my target())
+      return n
+    end
+    if t.value == "sort" do
+      my advance()
+      n has node_at("Sort", t)
+      n.attach("target", my target())
+      if my check_keyword("by") do
+        my advance()
+        n.attach("by", my by_part())
+      else do
+        n.set_null("by")
+      end
+      going_down = my check_keyword("descending")
+      if going_down: my advance()
+      n.set_flag("descending", going_down)
+      return n
+    end
+    if t.value == "truncate" do
+      my advance()
+      spot has my target()
+      my expect_keyword("to", "{quote}truncate {spot.field("name").value}{quote}")
+      n has node_at("Truncate", t)
+      n.attach("target", spot)
+      n.attach("count", my expression())
+      return n
+    end
+    return null_node()
+  end
+
+  # p.age = 31 / my age = 31 / p.owner has q / p.greet() #
+  define field_statement with t gives Node to_do
+    path has my postfix()
+    if my sees("EQUAL") or my check_keyword("has") do
+      share = my check_keyword("has")
+      my advance()
+      if path.kind != "Field": my fail_token("only a field can be changed this way, like {quote}p.age = 31{quote}", t)
+      if my at_instruction_end(): my fail("expected a value after the field")
+      n has node_at("FieldAssign", t)
+      n.attach("target", path)
+      n.attach("expression", my expression())
+      n.set_flag("share", share)
+      return n
+    end
+    if path.kind == "MethodCall" do
+      if not my at_instruction_end(): my fail("expected the end of the line after the call, found {my describe_next()}")
+      n has node_at("CallStatement", t)
+      n.attach("call", path)
+      return n
+    end
+    return my fail("expected {quote}={quote} to change the field, or {quote}(…){quote} to call a function, found {my describe_next()}")
+  end
+
+  # (int or nothing): items that can be several types #
+  define union_in_parentheses with what gives text to_do
+    open has my advance()
+    union = my union_type(what)
+    if not my accept("RPAREN"): my fail("expected {quote}){quote} to close the {quote}({quote} opened at column {open.column}, found {my describe_next()}")
+    if union == "anything": return union
+    return "({union})"
+  end
+
+  # "can be" anything | int or text or nothing #
+  define union_type with owner gives text to_do
+    if my sees("WORD") and my peek().value == "anything" do
+      my advance()
+      return "anything"
+    end
+    members is array of text = []
+    more = true
+    while more do
+      if my check_keyword("nothing") do
+        my advance()
+        add "nothing" to members
+      but if my is_type_start(my peek()) do
+        add my type_name() to members
+      else do
+        my fail("expected a type or {quote}nothing{quote} after {quote}{owner} can be{quote}, like {quote}{owner} can be int or nothing{quote}, found {my describe_next()}")
+      end
+      more = my check_keyword("or")
+      if more: my advance()
+    end
+    if size of members < 2: my fail("{quote}can be{quote} lists several types, like {quote}{owner} can be {members[1]} or nothing{quote}; for one type, write {quote}{owner} is {members[1]}{quote}")
+    return join members with " or "
+  end
+
+  # after "by": a field, a function or an action #
+  define by_part gives Node to_do
+    if my check_keyword("to_do") do
+      t has my peek()
+      r has node_at("", t)
+      r.attach("rule", my primary())
+      return r
+    end
+    if not my sees("WORD"): my fail("expected a field, a function or {quote}to_do{quote} after {quote}by{quote}, found {my describe_next()}")
+    w has my advance()
+    r has node_at("", w)
+    r.set_text("name", w.value)
+    return r
+  end
+
+  # when count changes do … end / every 1 seconds do … end #
+  define background gives Node to_do
+    t has my advance()
+    if t.value == "when" do
+      if not my sees("WORD"): my fail("expected the name of a variable after {quote}when{quote}, like {quote}when count changes{quote}, found {my describe_next()}")
+      w has my advance()
+      if my check_keyword("is"): my fail("{quote}when {w.value} is …{quote} (events like clicks) comes with pages; for now, write {quote}when {w.value} changes{quote}")
+      if not (my sees("WORD") and my peek().value == "changes"): my fail("expected {quote}changes{quote} after {quote}when {w.value}{quote}, found {my describe_next()}")
+      my advance()
+      n has node_at("When", t)
+      n.attach("target", variable(w))
+      n.attach("body", my loop_body(t, "{quote}when {w.value} changes{quote}"))
+      return n
+    end
+    if my at_instruction_end() or my check_keyword("do"): my fail("expected how often after {quote}every{quote}, like {quote}every 1 seconds{quote}")
+    n has node_at("Every", t)
+    n.attach("interval", my expression())
+    n.attach("body", my loop_body(t, "{quote}every …{quote}"))
+    return n
+  end
+
+  # bof … end: the header of the file #
+  define bof_statement gives Node to_do
+    t has my advance()
+    if my current - 1 != my first_statement(): my fail_token("{quote}bof{quote} is the header of the file: it must be its very first instruction", t)
+    fields is array of Node = []
+    permissions is array of Node = []
+    my skip_separators()
+    repeat until my check_keyword("end") do
+      if my sees("EOF"): my fail("the {quote}bof{quote} opened at line {t.line} has no {quote}end{quote}")
+      if my check_keyword("authorize") do
+        granted has my authorize_statement()
+        for_each p in granted.field("permissions").kids: add p to permissions
+      else do
+        if not my sees("WORD") or my peek(1).kind != "EQUAL": my fail("inside {quote}bof{quote}, write NAME = {quote}…{quote} (name, author, version, description) or {quote}authorize …{quote}, found {my describe_next()}")
+        w has my advance()
+        my advance()
+        if my at_instruction_end(): my fail("expected a value after {quote}{w.value} ={quote}")
+        r has node_at("", w)
+        r.set_text("name", w.value)
+        r.attach("value", my expression())
+        add r to fields
+      end
+      if not my check_keyword("end") and not my match_separator(): my fail("expected the end of the line, found {my describe_next()}")
+      my skip_separators()
+    end
+    my advance()
+    n has node_at("Bof", t)
+    n.set_list("fields", fields)
+    n.set_list("permissions", permissions)
+    return n
+  end
+
+  # the place of the first token that is not a separator #
+  define first_statement gives int to_do
+    k = 1
+    while my tokens[k].kind == "NEWLINE" or my tokens[k].kind == "SEMICOLON": k = k + 1
+    return k
+  end
+
+  # authorize files, network / unauthorize files #
+  define authorize_statement gives Node to_do
+    t has my advance()
+    permissions is array of Node = []
+    while true do
+      if not my sees("WORD"): my fail("expected what to {t.value}: files, network or system, found {my describe_next()}")
+      w has my advance()
+      r has node_at("", w)
+      r.set_text("name", w.value)
+      add r to permissions
+      if not my accept("COMMA"): end_here
+    end
+    n has node_at("Authorize", t)
+    n.set_flag("grant", t.value == "authorize")
+    n.set_list("permissions", permissions)
+    return n
+  end
+
+  # this is class / this is object / this is choice / this is ability #
+  define this_statement gives Node to_do
+    t has my advance()
+    if not my check_keyword("is"): my fail("expected {quote}is{quote} after {quote}this{quote}, like {quote}this is class Person with :{quote}")
+    my advance()
+    kind_token has my peek()
+    if my is_keyword(kind_token, "choice"): return my choice_definition(t)
+    if my is_keyword(kind_token, "ability"): return my ability_definition(t)
+    if not my is_keyword(kind_token, "class") and not my is_keyword(kind_token, "object") do
+      my fail_token("expected {quote}class{quote}, {quote}object{quote} or {quote}choice{quote} after {quote}this is{quote}, found {my describe(kind_token)}", kind_token)
+    end
+    my advance()
+    what = kind_token.value
+    if not my sees("WORD"): my fail("expected the name of the {what}, found {my describe_next()}")
+    w has my advance()
+    if what == "class" and not capital(w.value): my fail_token("a class name starts with a capital letter, like {quote}{upper of w.value[1]}{w.value[2 to size of w.value]}{quote}", w)
+    n has node_at("ClassDef", t)
+    n.set_text("kind", what)
+    n.set_text("name", w.value)
+    if my check_keyword("from") do
+      if what == "object": my fail("a unique object cannot come from a class yet")
+      my advance()
+      if not my sees("WORD"): my fail("expected the name of a class after {quote}from{quote}, found {my describe_next()}")
+      p has my advance()
+      r has node_at("", p)
+      r.set_text("name", p.value)
+      n.attach("parent", r)
+    else do
+      n.set_null("parent")
+    end
+    abilities is array of Node = []
+    if my check_keyword("can") do
+      my advance()
+      while true do
+        if not my sees("WORD"): my fail("expected the name of an ability after {quote}can{quote}, found {my describe_next()}")
+        a has my advance()
+        r has node_at("", a)
+        r.set_text("name", a.value)
+        add r to abilities
+        if not my accept("COMMA"): end_here
+      end
+    end
+    my expect_keyword("with", "{quote}this is {what} {w.value}{quote}")
+    if not my accept("COLON"): my fail("expected {quote}:{quote} after {quote}with{quote}, found {my describe_next()}")
+    closer = "close_object"
+    if what == "class": closer = "close_class"
+
+    fields is array of Node = []
+    methods is array of Node = []
+    while true do
+      while my match_separator() or my accept("COMMA"): skip
+      if my check_keyword(closer) do
+        my advance()
+        end_here
+      end
+      if my sees("EOF"): my fail("the {what} {quote}{w.value}{quote} (line {t.line}) has no {quote}{closer}{quote}")
+      visibility = "public"
+      if my check_keyword("private") or my check_keyword("readonly") or my check_keyword("public"): visibility = my advance().value
+      if my check_keyword("define") do
+        method has my define_statement()
+        if visibility == "readonly": my fail_token("{quote}readonly{quote} is for fields; a function can be {quote}private{quote}", method)
+        method.set_text("visibility", visibility)
+        add method to methods
+        skip
+      end
+      if not my sees("WORD"): my fail("expected a field ({quote}name is text{quote}) or a function ({quote}define …{quote}) in the {what}, found {my describe_next()}")
+      field_token has my advance()
+      var_type = ""
+      if my check_keyword("can") and my peek(1).kind == "WORD" and my peek(1).value == "be" do
+        my advance()
+        my advance()
+        var_type = my union_type(field_token.value)
+      else do
+        if not my check_keyword("is"): my fail("expected {quote}is{quote} and a type after {quote}{field_token.value}{quote}, like {quote}{field_token.value} is text{quote}")
+        my advance()
+        if not my is_type_start(my peek()): my fail("expected the type of {quote}{field_token.value}{quote}, found {my describe_next()}")
+        var_type = my type_name()
+      end
+      r has node_at("", field_token)
+      r.set_text("name", field_token.value)
+      r.set_text("varType", var_type)
+      if my accept("EQUAL") do
+        r.attach("defaultValue", my expression())
+      else do
+        r.set_null("defaultValue")
+      end
+      r.set_text("visibility", visibility)
+      add r to fields
+      if not my sees("COMMA") and not my sees("NEWLINE") and not my sees("SEMICOLON") and not my sees("EOF") and not my check_keyword(closer) do
+        my fail("expected {quote},{quote} or a new line after the field {quote}{field_token.value}{quote}, found {my describe_next()}")
+      end
+    end
+    n.set_list("abilities", abilities)
+    n.set_list("fields", fields)
+    n.set_list("methods", methods)
+    return n
+  end
+
+  # this is ability Printable with : define print … close_ability #
+  define ability_definition with t gives Node to_do
+    my advance()
+    if not my sees("WORD") or not capital(my peek().value): my fail("expected the name of the ability, with a capital letter, found {my describe_next()}")
+    w has my advance()
+    my expect_keyword("with", "{quote}this is ability {w.value}{quote}")
+    if not my accept("COLON"): my fail("expected {quote}:{quote} after {quote}with{quote}, found {my describe_next()}")
+    methods is array of Node = []
+    while true do
+      while my match_separator() or my accept("COMMA"): skip
+      if my check_keyword("close_ability") do
+        my advance()
+        end_here
+      end
+      if my sees("EOF"): my fail("the ability {quote}{w.value}{quote} (line {t.line}) has no {quote}close_ability{quote}")
+      if not my check_keyword("define"): my fail("an ability lists functions without their body, like {quote}define print{quote}, found {my describe_next()}")
+      define_token has my advance()
+      if not my sees("WORD"): my fail("expected the name of a function after {quote}define{quote}, found {my describe_next()}")
+      m has my advance()
+      params is array of text = []
+      if my check_keyword("with") do
+        my advance()
+        while true do
+          if not my sees("WORD"): my fail("expected the name of a parameter, found {my describe_next()}")
+          add my advance().value to params
+          if not my accept("COMMA"): end_here
+        end
+      end
+      if my check_keyword("to_do") or my sees("COLON"): my fail("in an ability, {quote}{m.value}{quote} has no body: each class that {quote}can {w.value}{quote} writes its own")
+      r has node_at("", define_token)
+      r.set_text("name", m.value)
+      r.set_texts("params", params)
+      add r to methods
+    end
+    n has node_at("AbilityDef", t)
+    n.set_text("name", w.value)
+    n.set_list("methods", methods)
+    return n
+  end
+
+  # this is choice Size between: small, medium, large #
+  define choice_definition with t gives Node to_do
+    my advance()
+    if not my sees("WORD"): my fail("expected the name of the choice, found {my describe_next()}")
+    w has my advance()
+    if not capital(w.value): my fail_token("a choice name starts with a capital letter, like {quote}{upper of w.value[1]}{w.value[2 to size of w.value]}{quote}", w)
+    my expect_keyword("between", "{quote}this is choice {w.value}{quote}")
+    if not my accept("COLON"): my fail("expected {quote}:{quote} after {quote}between{quote}, found {my describe_next()}")
+    values is array of text = []
+    multiline = my sees("NEWLINE")
+    while true do
+      if multiline do
+        while my accept("NEWLINE") or my accept("COMMA"): skip
+      end
+      if multiline and my check_keyword("close_choice") do
+        my advance()
+        end_here
+      end
+      if not my sees("WORD"): my fail("expected the name of a choice, found {my describe_next()}")
+      v has my advance()
+      if values contains v.value: my fail_token("{quote}{v.value}{quote} appears twice in the choice {quote}{w.value}{quote}", v)
+      add v.value to values
+      if my accept("COMMA"): skip
+      if not multiline: end_here
+      if not my sees("NEWLINE") and not my check_keyword("close_choice"): my fail("expected {quote},{quote} between two choices, found {my describe_next()}")
+    end
+    n has node_at("ChoiceDef", t)
+    n.set_text("name", w.value)
+    n.set_texts("values", values)
+    return n
+  end
+
+  # if … do … but if … do … else do … end  (or the same with ":") #
+  define if_statement gives Node to_do
+    saved_form = my form
+    my form = ""
+    if_token has my advance()
+    branches is array of Node = []
+    add my if_branch(if_token, "if", if_token) to branches
+    my next_case_on_next_line(["but", "else"])
+    has_else = false
+    else_body has null_node()
+    while my check_keyword("but") do
+      but_token has my advance()
+      if not my check_keyword("if"): my fail("expected {quote}if{quote} after {quote}but{quote}, found {my describe_next()}")
+      my advance()
+      add my if_branch(but_token, "but if", if_token) to branches
+      my next_case_on_next_line(["but", "else"])
+    end
+    if my check_keyword("else") do
+      my advance()
+      else_body has my case_body("else", if_token, "an {quote}if{quote}", ["end", "else", "but"])
+      if my form == "colon": my next_case_on_next_line(["but", "else"])
+      if my check_keyword("else"): my fail("an {quote}if{quote} can only have one {quote}else{quote}")
+      if my check_keyword("but"): my fail("{quote}but if{quote} cannot come after {quote}else{quote}: {quote}else{quote} is always the last case")
+    end
+    if my form == "block" do
+      if not my check_keyword("end"): my fail("the {quote}if{quote} opened at line {if_token.line} has no {quote}end{quote}")
+      my advance()
+    end
+    my form = saved_form
+    n has node_at("If", if_token)
+    n.set_list("branches", branches)
+    n.attach("elseBody", else_body)
+    return n
+  end
+
+  define if_branch with keyword_token, label, if_token gives Node to_do
+    if my at_instruction_end() or my check_keyword("do") or my sees("COLON"): my fail("expected a condition after {quote}{label}{quote}")
+    condition has my expression()
+    if my sees("QUESTION"): my fail("no {quote}?{quote} in an {quote}{label}{quote}: write {quote}{label} … do{quote}, as you would write it in a sentence")
+    r has node_at("", keyword_token)
+    r.attach("condition", condition)
+    r.attach("body", my case_body(label, if_token, "an {quote}if{quote}", ["end", "else", "but"]))
+    return r
+  end
+
+  # the body of a case of an if or a try_it: all the cases use ":" or all use "do … end" #
+  define case_body with label, opener, owner, closers gives Node to_do
+    what = "if"
+    if owner != "an {quote}if{quote}": what = "try_it"
+    if my sees("COLON") do
+      if my form == "block" do
+        if what == "if" do
+          written = "{label} … do"
+          if label == "else": written = "else do"
+          my fail("this {quote}if{quote} uses {quote}do … end{quote}: write {quote}{written}{quote} here too, or use {quote}:{quote} everywhere")
+        end
+        my fail("this {quote}try_it{quote} uses {quote}do … end{quote}: write {quote}{label} do{quote} here too, or use {quote}:{quote} everywhere")
+      end
+      my form = "colon"
+      return my colon_statement()
+    end
+    if my check_keyword("do") do
+      if my form == "colon" do
+        if what == "if" do
+          written = "{label} …:"
+          if label == "else": written = "else:"
+          my fail("this {quote}if{quote} uses {quote}:{quote}: write {quote}{written}{quote} here too, or use {quote}do … end{quote} everywhere")
+        end
+        my fail("this {quote}try_it{quote} uses {quote}:{quote}: write {quote}{label}:{quote} here too, or use {quote}do … end{quote} everywhere")
+      end
+      my form = "block"
+      my advance()
+      return my block(closers, opener)
+    end
+    if what == "if": return my fail("expected {quote}do{quote} or {quote}:{quote} after the condition of the {quote}{label}{quote}, found {my describe_next()}")
+    return my fail("expected {quote}do{quote} or {quote}:{quote} after {quote}{label}{quote}, found {my describe_next()}")
+  end
+
+  # with ":", the next case is on the next line #
+  define next_case_on_next_line with words to_do
+    if my form != "colon": return
+    k = 0
+    while my peek(k).kind == "NEWLINE": k = k + 1
+    if my peek(k).kind == "KEYWORD" and words contains my peek(k).value do
+      repeat k times: my advance()
+    end
+  end
+
+  # try_it … if_wrong [ with NAME ] … if_good … anyway … #
+  define try_statement gives Node to_do
+    saved_form = my form
+    my form = ""
+    parts = ["if_wrong", "if_good", "anyway"]
+    closers = ["end", "if_wrong", "if_good", "anyway"]
+    try_token has my advance()
+    owner = "a {quote}try_it{quote}"
+    n has node_at("TryIt", try_token)
+    n.attach("body", my case_body("try_it", try_token, owner, closers))
+    problem has null_node()
+    wrong_body has null_node()
+    good_body has null_node()
+    anyway_body has null_node()
+    my next_case_on_next_line(parts)
+    reached = 0
+    while my peek().kind == "KEYWORD" and parts contains my peek().value do
+      part_token has my advance()
+      place = position of part_token.value in parts
+      if place < reached: my fail_token("{quote}{part_token.value}{quote} comes before {quote}{parts[reached]}{quote}: the order is try_it, if_wrong, if_good, anyway", part_token)
+      reached = place
+      if part_token.value == "if_wrong" do
+        if my check_keyword("with") do
+          my advance()
+          if not my sees("WORD"): my fail("expected a name after {quote}if_wrong with{quote}, like {quote}if_wrong with problem{quote}, found {my describe_next()}")
+          w has my advance()
+          problem has node_at("", w)
+          problem.set_text("name", w.value)
+        end
+        wrong_body has my case_body("if_wrong", try_token, owner, closers)
+      but if part_token.value == "if_good" do
+        good_body has my case_body("if_good", try_token, owner, closers)
+      else do
+        anyway_body has my case_body("anyway", try_token, owner, closers)
+      end
+      my next_case_on_next_line(parts)
+    end
+    if my form == "block" do
+      if not my check_keyword("end"): my fail("the {quote}try_it{quote} opened at line {try_token.line} has no {quote}end{quote}")
+      my advance()
+    end
+    my form = saved_form
+    n.attach("problem", problem)
+    n.attach("wrongBody", wrong_body)
+    n.attach("goodBody", good_body)
+    n.attach("anywayBody", anyway_body)
+    return n
+  end
+
+  # repeat … times / repeat until … #
+  define repeat_statement gives Node to_do
+    t has my advance()
+    if my check_keyword("until") do
+      my advance()
+      if my at_instruction_end() or my check_keyword("do") or my sees("COLON"): my fail("expected a condition after {quote}repeat until{quote}")
+      n has node_at("While", t)
+      n.set_flag("until", true)
+      n.attach("condition", my expression())
+      n.attach("body", my loop_body(t, "the condition of {quote}repeat until{quote}"))
+      return n
+    end
+    if my at_instruction_end() or my check_keyword("times"): my fail("expected how many times after {quote}repeat{quote}, like {quote}repeat 3 times{quote}")
+    n has node_at("Repeat", t)
+    n.attach("count", my expression())
+    if not my check_keyword("times"): my fail("expected {quote}times{quote} after the number of repetitions, found {my describe_next()}")
+    my advance()
+    n.attach("body", my loop_body(t, "{quote}times{quote}"))
+    return n
+  end
+
+  define while_statement gives Node to_do
+    t has my advance()
+    if my at_instruction_end() or my check_keyword("do") or my sees("COLON"): my fail("expected a condition after {quote}while{quote}")
+    n has node_at("While", t)
+    n.set_flag("until", false)
+    n.attach("condition", my expression())
+    n.attach("body", my loop_body(t, "the condition of the {quote}while{quote}"))
+    return n
+  end
+
+  # for_each i in 1 to 10 step 2 … / for_each x in tab … #
+  define for_each_statement gives Node to_do
+    t has my advance()
+    if not my sees("WORD"): my fail("expected a name after {quote}for_each{quote}, like {quote}for_each i in 1 to 10{quote}, found {my describe_next()}")
+    w has my advance()
+    if not my check_keyword("in"): my fail("expected {quote}in{quote} after {quote}for_each {w.value}{quote}, found {my describe_next()}")
+    my advance()
+    start has my expression()
+    if not my check_keyword("to") do
+      n has node_at("ForEachItem", t)
+      n.set_text("name", w.value)
+      n.set_int("nameLine", w.line)
+      n.set_int("nameColumn", w.column)
+      n.attach("collection", start)
+      n.attach("body", my loop_body(t, "the list of the {quote}for_each{quote}"))
+      return n
+    end
+    my advance()
+    n has node_at("ForEach", t)
+    n.set_text("name", w.value)
+    n.set_int("nameLine", w.line)
+    n.set_int("nameColumn", w.column)
+    n.attach("from", start)
+    n.attach("to", my expression())
+    if my check_keyword("step") do
+      my advance()
+      n.attach("step", my expression())
+    else do
+      n.set_null("step")
+    end
+    n.attach("body", my loop_body(t, "the range of the {quote}for_each{quote}"))
+    return n
+  end
+
+  # define NAME [ with params ] [ gives types ] ( to_do … end | : instruction ) #
+  define define_statement gives Node to_do
+    t has my advance()
+    if not my sees("WORD") do
+      if my peek().kind == "KEYWORD" or my peek().kind == "TYPE": my fail("{quote}{my peek().value}{quote} is a reserved word, it cannot be a function name")
+      my fail("expected the name of the function after {quote}define{quote}, found {my describe_next()}")
+    end
+    w has my advance()
+    params is array of Node = []
+    if my check_keyword("with") do
+      my advance()
+      while true do
+        by_ref = my accept("AMP")
+        if not my sees("WORD"): my fail("expected the name of a parameter, found {my describe_next()}")
+        p has my advance()
+        r has node_at("", p)
+        r.set_text("name", p.value)
+        r.set_flag("byRef", by_ref)
+        if my accept("EQUAL") do
+          if my sees("COMMA") or my check_keyword("to_do") or my sees("COLON"): my fail("expected a default value after {quote}{p.value} ={quote}")
+          r.attach("defaultValue", my expression())
+        else do
+          r.set_null("defaultValue")
+        end
+        add r to params
+        if not my accept("COMMA"): end_here
+      end
+    end
+    gives is array of text = []
+    says_gives = my sees("WORD") and my peek().value == "gives"
+    if says_gives do
+      my advance()
+      while true do
+        if not my is_type_start(my peek()) and not my check_keyword("nothing"): my fail("expected a type after {quote}gives{quote}, like {quote}gives int{quote}, found {my describe_next()}")
+        written = my gives_member()
+        while my check_keyword("or") do
+          my advance()
+          if not my is_type_start(my peek()) and not my check_keyword("nothing"): my fail("expected a type after {quote}or{quote}, found {my describe_next()}")
+          written = written + " or " + my gives_member()
+        end
+        add written to gives
+        if not my accept("COMMA"): end_here
+      end
+    end
+    n has node_at("Define", t)
+    n.set_text("name", w.value)
+    n.set_list("params", params)
+    if my sees("COLON") do
+      n.attach("body", my colon_statement())
+    but if my check_keyword("to_do") do
+      my advance()
+      n.attach("body", my block(["end"], t))
+      my advance()
+    but if my check_keyword("do") do
+      my fail("a function is written with {quote}to_do{quote}: define … to_do … end (or {quote}:{quote} for one line)")
+    else do
+      my fail("expected {quote}with{quote}, {quote}to_do{quote} or {quote}:{quote} after {quote}define {w.value}{quote}, found {my describe_next()}")
+    end
+    n.set_int("nameLine", w.line)
+    n.set_int("nameColumn", w.column)
+    if says_gives: n.set_texts("gives", gives)
+    return n
+  end
+
+  define gives_member gives text to_do
+    if my check_keyword("nothing"): return my advance().value
+    return my type_name()
+  end
+
+  # NAME ( arguments ) #
+  define call gives Node to_do
+    w has my advance()
+    n has node_at("Call", w)
+    n.set_text("name", w.value)
+    n.set_list("args", my argument_list(w))
+    return n
+  end
+
+  # ( [ &NAME | NAME: value | value { , … } ] ) #
+  define argument_list with owner gives array of Node to_do
+    open has my advance()
+    args is array of Node = []
+    if not my sees("RPAREN") do
+      while true do
+        if my sees("AMP") do
+          amp has my advance()
+          if not my sees("WORD"): my fail("{quote}&{quote} goes before the name of a variable, like {quote}&score{quote}")
+          v has my advance()
+          r has node_at("", amp)
+          r.set_null("name")
+          r.set_flag("byRef", true)
+          r.attach("value", variable(v))
+          add r to args
+        but if my sees("WORD") and my peek(1).kind == "COLON" do
+          arg_name has my advance()
+          my advance()
+          r has node_at("", arg_name)
+          r.set_text("name", arg_name.value)
+          r.set_flag("byRef", false)
+          r.attach("value", my expression())
+          add r to args
+        else do
+          r has node_at("", my peek())
+          r.set_null("name")
+          r.set_flag("byRef", false)
+          r.attach("value", my expression())
+          add r to args
+        end
+        if not my accept("COMMA"): end_here
+      end
+    end
+    if not my accept("RPAREN"): my fail("expected {quote}){quote} to close the call of {quote}{owner.value}{quote} opened at column {open.column}, found {my describe_next()}")
+    return args
+  end
+
+  # depending_on value do  is …: …  otherwise: …  end #
+  define depending_on_statement gives Node to_do
+    t has my advance()
+    if my at_instruction_end() or my check_keyword("do"): my fail("expected a value to look at after {quote}depending_on{quote}")
+    subject has my expression()
+    if not my check_keyword("do"): my fail("expected {quote}do{quote} after {quote}depending_on …{quote}, found {my describe_next()}")
+    my advance()
+    branches is array of Node = []
+    has_otherwise = false
+    otherwise_body has null_node()
+    while true do
+      my skip_separators()
+      if my check_keyword("end"): end_here
+      if my sees("EOF"): my fail("the {quote}depending_on{quote} opened at line {t.line} has no {quote}end{quote}")
+      if my check_keyword("is") do
+        is_token has my advance()
+        if has_otherwise: my fail_token("{quote}is{quote} cannot come after {quote}otherwise{quote}: {quote}otherwise{quote} is always the last case", is_token)
+        choices is array of Node = []
+        while true do
+          if my sees("COLON"): my fail("expected a value after {quote}is{quote}")
+          one has my expression()
+          c has new Node("")
+          if my check_keyword("to") do
+            my advance()
+            c.attach("from", one)
+            c.attach("to", my expression())
+          else do
+            c.attach("value", one)
+          end
+          add c to choices
+          if not my accept("COMMA"): end_here
+        end
+        r has node_at("", is_token)
+        r.set_list("choices", choices)
+        r.attach("body", my branch_body(t))
+        add r to branches
+        skip
+      end
+      if my check_keyword("otherwise") do
+        otherwise_token has my advance()
+        if has_otherwise: my fail_token("a {quote}depending_on{quote} can only have one {quote}otherwise{quote}", otherwise_token)
+        has_otherwise = true
+        otherwise_body has my branch_body(t)
+        skip
+      end
+      my fail("expected {quote}is{quote}, {quote}otherwise{quote} or {quote}end{quote} in the {quote}depending_on{quote}, found {my describe_next()}")
+    end
+    my advance()
+    if size of branches == 0: my fail_token("a {quote}depending_on{quote} needs at least one {quote}is{quote} branch", t)
+    n has node_at("DependingOn", t)
+    n.attach("subject", subject)
+    n.set_list("branches", branches)
+    n.attach("otherwiseBody", otherwise_body)
+    return n
+  end
+
+  # after the ":" of a branch: one instruction on the same line, or a block on the next lines #
+  define branch_body with opener gives Node to_do
+    if not my sees("COLON"): my fail("expected {quote}:{quote} after the values of the branch, found {my describe_next()}")
+    my advance()
+    if my sees("NEWLINE"): return my block(["is", "otherwise", "end"], opener)
+    if my sees("EOF"): my fail("the {quote}depending_on{quote} opened at line {opener.line} has no {quote}end{quote}")
+    list has new Node("#list")
+    list.attach("", my statement())
+    return list
+  end
+
+  # ---------- expressions ---------- #
+
+  # or { "|" step }: "x | step" is "step of x" #
+  define expression gives Node to_do
+    left has my parse_or()
+    while my sees("PIPE") do
+      pipe has my advance()
+      s has my peek()
+      if my check_keyword("all") do
+        my advance()
+        if not my check_keyword("where"): my fail("expected {quote}where{quote} after {quote}| all{quote}, like {quote}| all where it > 10{quote}")
+        my advance()
+        n has node_at("Library", s)
+        n.set_text("name", "all")
+        n.attach("arg", left)
+        n.set_null("count")
+        n.attach("where", my parse_or())
+        left has n
+        skip
+      end
+      if s.kind == "WORD" and LIBRARY contains s.value do
+        my advance()
+        n has node_at("Library", s)
+        n.set_text("name", s.value)
+        n.attach("arg", left)
+        if COUNTABLE contains s.value and not my at_instruction_end() and not my sees("PIPE") and not my check_keyword("where") and not my check_keyword("by") and not my sees("RPAREN") and not my check_keyword("do") and not my sees("COLON") and not my sees("RBRACKET") do
+          n.attach("count", my unary())
+        else do
+          n.set_null("count")
+        end
+        counted = n.field("count").kind != "#null"
+        if my check_keyword("where") do
+          if not (WITH_WHERE contains s.value) or counted: my fail("{quote}{s.value}{quote} cannot be followed by {quote}where{quote} here")
+          my advance()
+          n.attach("where", my parse_or())
+        else do
+          n.set_null("where")
+        end
+        if my check_keyword("by") and (s.value == "sorted" or s.value == "top" or s.value == "bottom") do
+          my advance()
+          n.attach("by", my by_part())
+        else do
+          n.set_null("by")
+        end
+        left has n
+        skip
+      end
+      if s.kind == "WORD" do
+        my advance()
+        arg has node_at("", s)
+        arg.set_null("name")
+        arg.set_flag("byRef", false)
+        arg.attach("value", left)
+        n has node_at("Call", s)
+        n.set_text("name", s.value)
+        n.set_list("args", [arg])
+        left has n
+        skip
+      end
+      my fail_token("expected a step after {quote}|{quote}, like {quote}sorted{quote}, {quote}first 3{quote} or a function name, found {my describe(s)}", pipe)
+    end
+    return left
+  end
+
+  define binary with op, operator, left, right gives Node to_do
+    n has node_at("Binary", op)
+    n.set_text("operator", operator)
+    n.attach("left", left)
+    n.attach("right", right)
+    return n
+  end
+
+  define parse_or gives Node to_do
+    left has my parse_and()
+    while my check_keyword("or") do
+      op has my advance()
+      left has my binary(op, "or", left, my operand_after(op, "and"))
+    end
+    return left
+  end
+
+  define parse_and gives Node to_do
+    left has my parse_not()
+    while my check_keyword("and") do
+      op has my advance()
+      left has my binary(op, "and", left, my operand_after(op, "not"))
+    end
+    return left
+  end
+
+  define parse_not gives Node to_do
+    if my check_keyword("not") do
+      op has my advance()
+      n has node_at("Unary", op)
+      n.set_text("operator", "not")
+      n.attach("operand", my operand_after(op, "not"))
+      return n
+    end
+    return my equality()
+  end
+
+  define equality gives Node to_do
+    left has my comparison()
+    if EQUALITIES contains my peek().kind do
+      op has my advance()
+      right has my operand_after(op, "comparison")
+      if EQUALITIES contains my peek().kind: my fail("compare two values at a time: use {quote}and{quote} to chain comparisons")
+      return my binary(op, EQUALITIES[op.kind], left, right)
+    end
+    return left
+  end
+
+  # additive { "as" type }: after a conversion, the calculation goes on ("x as int + 1") #
+  define conversion gives Node to_do
+    n has my additive()
+    while my check_keyword("as") do
+      if my peek(1).kind == "WORD" and my peek(1).value == "table": end_here
+      op has my advance()
+      if my sees("WORD") and (my peek().value == "hex" or my peek().value == "binary") do
+        converted has node_at("As", op)
+        converted.attach("value", n)
+        converted.set_text("targetType", my advance().value)
+        n has converted
+        skip
+      end
+      if not my is_type_start(my peek()): my fail("expected a type after {quote}as{quote}, like {quote}as int{quote} or {quote}as text{quote}, found {my describe_next()}")
+      converted has node_at("As", op)
+      converted.attach("value", n)
+      converted.set_text("targetType", my type_name())
+      n has converted
+      while my sees("STAR") or my sees("SLASH") or my check_keyword("mod") do
+        operator has my advance()
+        n has my binary(operator, operator.value, n, my operand_after(operator, "unary"))
+      end
+      while my accept("PLUS") or my accept("MINUS") do
+        operator has my previous()
+        n has my binary(operator, operator.value, n, my operand_after(operator, "term"))
+      end
+    end
+    return n
+  end
+
+  define comparison gives Node to_do
+    left has my conversion()
+    after has my peek(1)
+    if my check_keyword("is") and after.kind == "WORD" and (after.value == "before" or after.value == "after") do
+      op has my advance()
+      word = my advance().value
+      right has my operand_after(op, "conversion")
+      operator = ">"
+      if word == "before": operator = "<"
+      return my binary(op, operator, left, right)
+    end
+    if my check_keyword("contains") or my check_keyword("starts_with") or my check_keyword("ends_with") or my check_keyword("matches") do
+      op has my advance()
+      return my binary(op, op.value, left, my operand_after(op, "conversion"))
+    end
+    if my check_keyword("is") and my is_keyword(after, "empty") do
+      op has my advance()
+      my advance()
+      n has node_at("Unary", op)
+      n.set_text("operator", "empty")
+      n.attach("operand", left)
+      return n
+    end
+    if my check_keyword("is") and (after.kind == "TYPE" or my is_keyword(after, "nothing") or after.kind == "WORD" and capital(after.value)) do
+      op has my advance()
+      test_type = ""
+      if my check_keyword("nothing") do
+        my advance()
+        test_type = "nothing"
+      else do
+        test_type = my type_name()
+      end
+      n has node_at("TypeTest", op)
+      n.attach("operand", left)
+      n.set_text("testType", test_type)
+      return n
+    end
+    if my check_keyword("is") and after.kind == "WORD" and after.value == "linked" do
+      op has my advance()
+      my advance()
+      n has node_at("LinkTest", op)
+      n.attach("operand", left)
+      if my check_keyword("to") do
+        my advance()
+        if not my sees("WORD"): my fail("expected the name of a variable after {quote}linked to{quote}, found {my describe_next()}")
+        n.attach("to", variable(my advance()))
+      else do
+        n.set_null("to")
+      end
+      return n
+    end
+    if my check_keyword("can") and after.kind == "WORD" and capital(after.value) do
+      op has my advance()
+      a has my advance()
+      n has node_at("AbilityTest", op)
+      n.attach("operand", left)
+      n.set_text("ability", a.value)
+      return n
+    end
+    if my check_keyword("is") and after.kind == "WORD" and after.value == "done" do
+      op has my advance()
+      my advance()
+      n has node_at("TaskDone", op)
+      n.attach("operand", left)
+      return n
+    end
+    if my check_keyword("exists") do
+      op has my advance()
+      n has node_at("Exists", op)
+      n.attach("operand", left)
+      return n
+    end
+    if COMPARISONS contains my peek().kind do
+      op has my advance()
+      right has my operand_after(op, "conversion")
+      if COMPARISONS contains my peek().kind: my fail("compare two values at a time: write {quote}a < b and b < c{quote} instead of {quote}a < b < c{quote}")
+      return my binary(op, COMPARISONS[op.kind], left, right)
+    end
+    return left
+  end
+
+  define additive gives Node to_do
+    left has my term()
+    while my accept("PLUS") or my accept("MINUS") do
+      op has my previous()
+      left has my binary(op, op.value, left, my operand_after(op, "term"))
+    end
+    return left
+  end
+
+  define term gives Node to_do
+    left has my unary()
+    while my sees("STAR") or my sees("SLASH") or my check_keyword("mod") do
+      op has my advance()
+      left has my binary(op, op.value, left, my operand_after(op, "unary"))
+    end
+    return left
+  end
+
+  define unary gives Node to_do
+    if my accept("AT") do
+      op has my previous()
+      n has node_at("Unary", op)
+      n.set_text("operator", "@")
+      n.attach("operand", my operand_after(op, "unary"))
+      return n
+    end
+    if my accept("MINUS") do
+      op has my previous()
+      n has node_at("Unary", op)
+      n.set_text("operator", "-")
+      n.attach("operand", my operand_after(op, "unary"))
+      return n
+    end
+    return my power()
+  end
+
+  define power gives Node to_do
+    base has my postfix()
+    if my accept("CARET") do
+      op has my previous()
+      return my binary(op, "^", base, my operand_after(op, "unary"))
+    end
+    return base
+  end
+
+  # tab[1], tab[2 to 4], p.age, p.greet(), 5!, 3 days #
+  define postfix gives Node to_do
+    n has my primary()
+    while my sees("LBRACKET") do
+      n has my index_after(n, true)
+    end
+    while my sees("DOT") or my sees("LBRACKET") do
+      if my sees("LBRACKET") do
+        n has my index_after(n, false)
+        skip
+      end
+      my advance()
+      if not my sees("WORD") and not my sees("KEYWORD") and not my sees("TYPE"): my fail("expected the name of a field or a function after {quote}.{quote}, found {my describe_next()}")
+      w has my advance()
+      if my sees("LPAREN") do
+        m has node_at("MethodCall", w)
+        m.attach("object", n)
+        m.set_text("name", w.value)
+        m.set_list("args", my argument_list(w))
+        n has m
+      else do
+        f has node_at("Field", w)
+        f.attach("object", n)
+        f.set_text("field", w.value)
+        n has f
+      end
+    end
+    while my sees("BANG") do
+      bang has my advance()
+      f has node_at("Factorial", bang)
+      f.attach("operand", n)
+      n has f
+    end
+    if my sees("WORD") and UNITS contains my peek().value and my peek(1).kind != "LPAREN" do
+      unit has my advance()
+      d has node_at("Duration", unit)
+      d.attach("amount", n)
+      d.set_int("unit", UNITS[unit.value])
+      d.set_text("unitName", unit.value)
+      n has d
+    end
+    return n
+  end
+
+  define index_after with collection, first_ones gives Node to_do
+    open has my advance()
+    if first_ones and my sees("RBRACKET"): my fail("expected a position between {quote}[{quote} and {quote}]{quote}")
+    n has node_at("Index", open)
+    n.attach("collection", collection)
+    n.attach("from", my expression())
+    if my check_keyword("to") do
+      my advance()
+      n.attach("to", my expression())
+    else do
+      n.set_null("to")
+    end
+    if not my accept("RBRACKET"): my fail("expected {quote}]{quote} to close the {quote}[{quote} opened at column {open.column}, found {my describe_next()}")
+    return n
+  end
+
+  # LIBRARY [ count ] "of" …: tries to read "first 3 of", and gives up (a null leaf) if it is not that #
+  define library_call gives Node to_do
+    t has my peek()
+    if t.kind != "WORD" or not (LIBRARY contains t.value): return null_node()
+    start = my current
+    my advance()
+    count has null_node()
+    if not my check_keyword("of") do
+      if not (COUNTABLE contains t.value) or my at_instruction_end() do
+        my current = start
+        return null_node()
+      end
+      failed = false
+      try_it do
+        count has my unary()
+      if_wrong do
+        failed = true
+      end
+      if failed or not my check_keyword("of") do
+        my current = start
+        return null_node()
+      end
+    end
+    my advance()
+    if t.value == "position" or t.value == "next" or t.value == "previous" do
+      looked has my parse_or()
+      my expect_keyword("in", "{quote}{t.value} of …{quote}")
+      n has node_at("Library", t)
+      n.set_text("name", t.value)
+      n.attach("value", looked)
+      n.attach("arg", my unary())
+      n.set_null("count")
+      n.set_null("where")
+      return n
+    end
+    if t.value == "rounded" do
+      n has node_at("Library", t)
+      n.set_text("name", "rounded")
+      n.attach("arg", my unary())
+      if my check_keyword("to") do
+        my advance()
+        n.attach("digits", my unary())
+      else do
+        n.set_null("digits")
+      end
+      n.set_null("count")
+      n.set_null("where")
+      return n
+    end
+    n has node_at("Library", t)
+    n.set_text("name", t.value)
+    n.attach("arg", my unary())
+    n.attach("count", count)
+    if my check_keyword("where") do
+      if not (WITH_WHERE contains t.value) or count.kind != "#null" do
+        written = t.value
+        if count.kind != "#null": written = "{t.value} …"
+        my fail("{quote}{written} of{quote} cannot be followed by {quote}where{quote}")
+      end
+      my advance()
+      n.attach("where", my parse_or())
+    else do
+      n.set_null("where")
+    end
+    if my check_keyword("by") and (t.value == "sorted" or t.value == "top" or t.value == "bottom") do
+      my advance()
+      n.attach("by", my by_part())
+    else do
+      n.set_null("by")
+    end
+    return n
+  end
+
+  define primary gives Node to_do
+    found has my library_call()
+    if found.kind != "#null": return found
+
+    if my sees("WORD") and my peek().value == "random" and not my is_instruction_end(my peek(1)) and my peek(1).kind != "EQUAL" and not my is_keyword(my peek(1), "of") do
+      t has my advance()
+      if my peek().kind == "TYPE" and my peek().value == "decimal" do
+        my advance()
+        return node_at("RandomDecimal", t)
+      end
+      n has node_at("RandomBetween", t)
+      n.attach("from", my additive())
+      my expect_keyword("to", "{quote}random …{quote}, like {quote}random 1 to 6{quote}")
+      n.attach("to", my additive())
+      return n
+    end
+    if my check_keyword("ask") do
+      t has my advance()
+      n has node_at("Ask", t)
+      if my accept("LPAREN") do
+        if my sees("RPAREN") do
+          empty_text has node_at("Text", t)
+          empty_text.set_texts("parts", [""])
+          n.attach("prompt", empty_text)
+        else do
+          n.attach("prompt", my expression())
+        end
+        if not my accept("RPAREN") do
+          my fail("expected {quote}){quote} after the question of {quote}ask{quote}, found {my describe_next()}")
+        end
+      else do
+        n.attach("prompt", my unary())
+      end
+      return n
+    end
+
+    if my sees("LBRACKET") do
+      open has my advance()
+      items is array of Node = []
+      my skip_lines()
+      if not my sees("RBRACKET") do
+        while true do
+          my skip_lines()
+          add my expression() to items
+          my skip_lines()
+          if not my accept("COMMA"): end_here
+        end
+      end
+      if not my accept("RBRACKET"): my fail("expected {quote}]{quote} to close the array opened at column {open.column}, found {my describe_next()}")
+      n has node_at("ArrayLiteral", open)
+      n.set_list("items", items)
+      return n
+    end
+    if my sees("LBRACE") do
+      open has my advance()
+      entries is array of Node = []
+      my skip_lines()
+      if not my sees("RBRACE") do
+        while true do
+          my skip_lines()
+          key has my expression()
+          if not my accept("COLON"): my fail("expected {quote}:{quote} between a key and its value, found {my describe_next()}")
+          entry has new Node("")
+          entry.attach("key", key)
+          entry.attach("value", my expression())
+          add entry to entries
+          my skip_lines()
+          if not my accept("COMMA"): end_here
+        end
+      end
+      if not my accept("RBRACE"): my fail("expected {quote}}}{quote} to close the map opened at column {open.column}, found {my describe_next()}")
+      n has node_at("MapLiteral", open)
+      n.set_list("entries", entries)
+      return n
+    end
+    if my check_keyword("when") or my check_keyword("every"): return my background()
+    if my check_keyword("nothing"): return my single("Nothing")
+    if my check_keyword("in_background") do
+      t has my advance()
+      if my at_instruction_end(): my fail("expected an action after {quote}in_background{quote}, like {quote}in_background to_do … end{quote}")
+      n has node_at("Task", t)
+      n.attach("action", my unary())
+      return n
+    end
+    if my check_keyword("wait") and my peek(1).kind == "WORD" and my peek(1).value == "for" do
+      t has my advance()
+      my advance()
+      if my at_instruction_end(): my fail("expected a task after {quote}wait for{quote}")
+      n has node_at("WaitFor", t)
+      n.attach("task", my unary())
+      return n
+    end
+    if my check_keyword("each") do
+      t has my advance()
+      if not my sees("WORD"): my fail("expected a name for each item after {quote}each{quote}, like {quote}each x of tab becomes x * 2{quote}, found {my describe_next()}")
+      w has my advance()
+      my expect_keyword("of", "{quote}each {w.value}{quote}")
+      n has node_at("Each", t)
+      n.set_text("name", w.value)
+      n.set_int("nameLine", w.line)
+      n.set_int("nameColumn", w.column)
+      n.attach("collection", my unary())
+      if not (my sees("WORD") and my peek().value == "becomes"): my fail("expected {quote}becomes{quote} after {quote}each {w.value} of …{quote}, like {quote}each x of tab becomes x * 2{quote}, found {my describe_next()}")
+      my advance()
+      if my at_instruction_end(): my fail("expected what each item becomes, after {quote}becomes{quote}")
+      n.attach("body", my parse_or())
+      return n
+    end
+    if my check_keyword("safe") do
+      t has my advance()
+      if my at_instruction_end(): my fail("expected a value after {quote}safe{quote}, like {quote}safe pick 9 of tab{quote}")
+      n has node_at("Safe", t)
+      n.attach("expression", my conversion())
+      return n
+    end
+    if my check_keyword("read") or my check_keyword("get") do
+      t has my advance()
+      if my at_instruction_end() do
+        if t.value == "read": my fail("expected a file after {quote}read{quote}, like {quote}read notes{quote}")
+        my fail("expected an address after {quote}get{quote}, like get {quote}https://example.com{quote}")
+      end
+      if t.value == "read" do
+        n has node_at("Read", t)
+        n.attach("file", my unary())
+        return n
+      end
+      n has node_at("Get", t)
+      n.attach("url", my unary())
+      return n
+    end
+    if my accept("DOLLAR") do
+      t has my previous()
+      n has node_at("System", t)
+      n.set_text("name", t.value)
+      return n
+    end
+    if my check_keyword("all") and my peek(1).kind == "WORD" and ["files", "folders", "keys"] contains my peek(1).value and my peek(2).kind == "WORD" and my peek(2).value == "under" do
+      t has my advance()
+      what = my advance().value
+      my advance()
+      n has node_at("Under", t)
+      n.set_text("what", what)
+      n.attach("arg", my unary())
+      return n
+    end
+    if my sees("WORD") and my peek().value == "folder" and my peek(1).kind == "WORD" and my peek(1).value == "above" do
+      t has my advance()
+      my advance()
+      n has node_at("Above", t)
+      n.attach("arg", my unary())
+      return n
+    end
+    if my check_keyword("all") do
+      t has my advance()
+      my expect_keyword("of", "{quote}all{quote}")
+      n has node_at("Library", t)
+      n.set_text("name", "all")
+      n.attach("arg", my unary())
+      my expect_keyword("where", "{quote}all of …{quote} (like {quote}all of tab where it > 10{quote})")
+      n.set_null("count")
+      n.attach("where", my parse_or())
+      return n
+    end
+    if my check_keyword("pick") do
+      t has my advance()
+      n has node_at("Index", t)
+      n.attach("from", my expression())
+      if my check_keyword("to") do
+        my advance()
+        n.attach("to", my expression())
+      else do
+        n.set_null("to")
+      end
+      my expect_keyword("of", "the position")
+      n.attach("collection", my unary())
+      return n
+    end
+    if my check_keyword("cut") do
+      t has my advance()
+      my expect_keyword("pick", "{quote}cut{quote}")
+      n has node_at("Cut", t)
+      n.attach("from", my expression())
+      if my check_keyword("to") do
+        my advance()
+        n.attach("to", my expression())
+      else do
+        n.set_null("to")
+      end
+      my expect_keyword("of", "the position")
+      n.attach("target", my target())
+      return n
+    end
+    if my check_keyword("join") do
+      t has my advance()
+      n has node_at("Join", t)
+      n.attach("array", my unary())
+      my expect_keyword("with", "the array to join")
+      n.attach("separator", my unary())
+      return n
+    end
+    if my check_keyword("split") do
+      t has my advance()
+      n has node_at("Split", t)
+      n.attach("text", my unary())
+      my expect_keyword("by", "the text to split")
+      n.attach("separator", my unary())
+      return n
+    end
+
+    if my accept("NUMBER") do
+      t has my previous()
+      n has node_at("Number", t)
+      n.set_flag("isDecimal", t.value contains ".")
+      n.set_text("raw", t.value)
+      return n
+    end
+    if my accept("PERCENT") do
+      t has my previous()
+      n has node_at("Percent", t)
+      n.set_text("raw", t.value)
+      return n
+    end
+    if my sees("TEXT"): return my text_node()
+    if my accept("LETTER") do
+      t has my previous()
+      n has node_at("Letter", t)
+      n.set_text("value", t.value)
+      return n
+    end
+    if my check_keyword("true") or my check_keyword("false") do
+      t has my advance()
+      n has node_at("Boolean", t)
+      n.set_flag("value", t.value == "true")
+      return n
+    end
+    if my check_keyword("new") do
+      t has my advance()
+      if not my sees("WORD"): my fail("expected the name of a class after {quote}new{quote}, found {my describe_next()}")
+      w has my advance()
+      n has node_at("New", t)
+      n.set_text("className", w.value)
+      if my check_keyword("of") do
+        my advance()
+        if not my is_type_start(my peek()): my fail("expected the type of the items after {quote}of{quote}, found {my describe_next()}")
+        n.set_text("ofType", my type_name())
+      else do
+        n.set_null("ofType")
+      end
+      args is array of Node = []
+      if my sees("LPAREN"): args = my argument_list(w)
+      n.set_list("args", args)
+      return n
+    end
+    if my check_keyword("my") do
+      t has my advance()
+      if my sees("WORD") do
+        w has my advance()
+        self has node_at("My", t)
+        if my sees("LPAREN") do
+          m has node_at("MethodCall", w)
+          m.attach("object", self)
+          m.set_text("name", w.value)
+          m.set_list("args", my argument_list(w))
+          return m
+        end
+        f has node_at("Field", w)
+        f.attach("object", self)
+        f.set_text("field", w.value)
+        return f
+      end
+      return node_at("My", t)
+    end
+    if my sees("WORD") and UNITS contains my peek().value and my is_keyword(my peek(1), "between") do
+      unit has my advance()
+      my advance()
+      n has node_at("Between", unit)
+      n.set_int("unit", UNITS[unit.value])
+      n.set_text("unitName", unit.value)
+      n.attach("from", my additive())
+      my expect_keyword("and", "{quote}{unit.value} between …{quote}")
+      n.attach("to", my additive())
+      return n
+    end
+    if my check_keyword("it"): return variable(my advance())
+    if my sees("WORD") and my peek(1).kind == "LPAREN": return my call()
+    if my accept("WORD"): return variable(my previous())
+    if my check_keyword("to_do") do
+      t has my advance()
+      params is array of Node = []
+      if my check_keyword("with") do
+        my advance()
+        while true do
+          if not my sees("WORD"): my fail("expected the name of a parameter, found {my describe_next()}")
+          p has my advance()
+          r has node_at("", p)
+          r.set_text("name", p.value)
+          r.set_flag("byRef", false)
+          r.set_null("defaultValue")
+          add r to params
+          if not my accept("COMMA"): end_here
+        end
+      end
+      n has node_at("Action", t)
+      n.set_list("params", params)
+      if my sees("COLON") do
+        n.attach("body", my colon_statement())
+      else do
+        n.attach("body", my block(["end"], t))
+        my advance()
+      end
+      return n
+    end
+    if my accept("LPAREN") do
+      open has my previous()
+      if my sees("RPAREN"): my fail("expected a calculation between {quote}({quote} and {quote}){quote}")
+      inner has my expression()
+      if not my accept("RPAREN"): my fail("expected {quote}){quote} to close the {quote}({quote} opened at column {open.column}, found {my describe_next()}")
+      return inner
+    end
+    return my fail("expected a value (a number, a text, true, false, a name or {quote}({quote}), found {my describe_next()}")
+  end
+
+  define skip_lines to_do
+    while my sees("NEWLINE"): my advance()
+  end
+
+  #
+    A text: its pieces are PART tokens, and EXPR … EOF EXPR_END for a value between braces. The value is
+    read by this parser, limited to its own tokens (the EOF is then the last token it sees).
+  #
+  define text_node gives Node to_do
+    t has my advance()
+    parts is array of Node = []
+    while my peek().kind != "TEXT_END" do
+      piece has my advance()
+      if piece.kind == "PART" do
+        add leaf("#text", piece.value) to parts
+      else do
+        # find the EXPR_END that goes with this EXPR, and the EOF just before it #
+        depth = 1
+        k = my current
+        while depth > 0 do
+          if my tokens[k].kind == "EXPR": depth = depth + 1
+          if my tokens[k].kind == "EXPR_END": depth = depth - 1
+          k = k + 1
+        end
+        saved_limit = my limit
+        my limit = k - 2
+        inner has my expression()
+        if not my sees("EOF"): my fail("a {quote}{{…}}{quote} holds one value, but {my describe_next()} comes after it")
+        add inner to parts
+        my limit = saved_limit
+        my current = k
+      end
+    end
+    my advance()
+    n has node_at("Text", t)
+    n.set_list("parts", parts)
+    return n
+  end
+
+  # the right side of an operator, with a clear message when it is missing #
+  define operand_after with op, rule gives Node to_do
+    if my at_instruction_end() or my sees("RPAREN") or my sees("COMMA") or my check_keyword("do") or my sees("QUESTION") do
+      my fail("expected a value after {quote}{op.value}{quote}")
+    end
+    depending_on rule do
+      is "and": return my parse_and()
+      is "not": return my parse_not()
+      is "comparison": return my comparison()
+      is "conversion": return my conversion()
+      is "term": return my term()
+      otherwise: return my unary()
+    end
+  end
+close_class
+
+# does this word start with a capital letter? #
+define capital with word gives bool to_do
+  if word == "": return false
+  c = word[1]
+  return c >= "A" and c <= "Z"
+end
+
+# a Variable node, at the place of a token #
+define variable with t gives Node to_do
+  n has node_at("Variable", t)
+  n.set_text("name", t.value)
+  return n
+end
+
+# the tree of a program #
+public define parse with source gives Node to_do
+  parser has new Parser(tokenize(source))
+  return parser.program()
+end

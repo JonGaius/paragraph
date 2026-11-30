@@ -1152,7 +1152,7 @@ define bounds with t gives int, int: return bottom of t, top of t
 define find with t, x gives int or nothing to_do … end
 ```
 
-Décision (v1.5) : `gives` est facultatif. Sans lui, Paragraph devine le résultat d'après les `return` (une fonction qui s'appelle elle-même met alors son cas simple en premier). Avec lui, la fonction peut s'appeler n'importe où, ou s'appeler avec une autre (`is_even` / `is_odd`), et chaque `return` est vérifié. `gives` n'est pas un mot réservé. En français : `donne`.
+Décision (v1.5) : `oops` et `quit` terminent un chemin, comme `return` : une fonction qui finit toujours par `oops` peut annoncer ce qu'elle donnerait (`define fail with m gives Node: oops m`, puis `return fail("…")`). Un objet parmi plusieurs résultats est partagé, comme avec `has` : `node, ok = parse_value()`. `gives` est facultatif. Sans lui, Paragraph devine le résultat d'après les `return` (une fonction qui s'appelle elle-même met alors son cas simple en premier). Avec lui, la fonction peut s'appeler n'importe où, ou s'appeler avec une autre (`is_even` / `is_odd`), et chaque `return` est vérifié. `gives` n'est pas un mot réservé. En français : `donne`.
 
 ### 9.4 Décrire une fonction pour `:help`
 Si la première ligne d'une fonction est un texte seul, il sert de description.
@@ -2081,8 +2081,8 @@ Hello, I am Ana
 | v1.2 ✅ | Fin des fonctions : actions écrites séparément mêlées dans une liste ou une variable, trier selon une règle (`sorted of words by to_do with w: …`) ; installateur (`paragraph shop.parag`) |
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
-| v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer écrit en Paragraph (`bootstrap/lexer.parag`), qui donne les mêmes tokens que `src/lexer.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
-| après | Le parser en Paragraph, puis le vérificateur et le générateur. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
+| v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
+| après | Le vérificateur en Paragraph, puis le générateur. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
 
 ---
 

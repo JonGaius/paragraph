@@ -1,0 +1,18 @@
+#
+  Shows the tree of a file, one instruction per line, as the parser written in Paragraph builds it:
+    paragraph bootstrap/tree.parag examples/greetings.parag
+#
+bof
+  authorize files, system
+end
+use parse, dump from "parser.parag"
+
+check size of $args == 1, "give the file to read: paragraph bootstrap/tree.parag file.parag"
+source = read new File($args[1])
+try_it do
+  root has parse(source)
+  show "Program"
+  for_each s in root.field("body").kids: show dump(s)
+if_wrong with problem do
+  show "error {problem}"
+end

@@ -110,3 +110,19 @@ show who
 config = {"host": "example.com", "port": "80"}
 take host, port from config
 show "{host}:{port}"
+
+# an object among several results is shared; oops ends a path #
+define fail with message gives Person: oops "cannot: {message}"
+define oldest with people gives Person, int to_do
+  if people is empty: fail("nobody")
+  best has people[1]
+  for_each p in people do
+    if p.age > best.age: best has p
+  end
+  return best, size of people
+end
+crowd is array of Person = []
+add new Person("Lea", age: 20) to crowd
+add new Person("Max", age: 41) to crowd
+eldest, how_many = oldest(crowd)
+show "{eldest.name} is the oldest of {how_many}"

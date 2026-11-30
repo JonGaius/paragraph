@@ -25,7 +25,7 @@
 | **v1.2** | Actions mêlées, trier selon une règle, installateur | ✅ Fait |
 | **v1.3** | Paragraph en français, bibliothèque standard écrite en Paragraph | ✅ Fait |
 | **v1.4** | Des tâches qui avancent à tour de rôle : `in_background`, `wait for` | ✅ Fait |
-| **v1.5** | Début du bootstrap : le lexer écrit en Paragraph | ✅ Fait |
+| **v1.5** | `gives`, `take … from` ; début du bootstrap : le lexer et le parser écrits en Paragraph | ✅ Fait |
 
 ## Ce que fait le compilateur aujourd'hui
 

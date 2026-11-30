@@ -186,7 +186,7 @@ show is_even(10)
 true
 ```
 
-`gives int, text` pour plusieurs résultats, `gives int or nothing` pour un résultat qui peut manquer. Paragraph vérifie que chaque `return` donne bien ce qui est annoncé.
+`gives int, text` pour plusieurs résultats, `gives int or nothing` pour un résultat qui peut manquer. Paragraph vérifie que chaque `return` donne bien ce qui est annoncé. `oops` termine aussi un chemin : une fonction qui finit toujours par une erreur peut dire ce qu'elle donnerait (`define fail with message gives int: oops message`), puis s'écrire `return fail("…")`.
 
 Une fonction qui ne donne rien peut s'appeler elle-même n'importe où :
 
