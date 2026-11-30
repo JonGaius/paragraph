@@ -407,6 +407,7 @@ this is class Checker with :
   function_values is array of Fn = [],
   in_timer is bool = false,
   never_narrowed is array of text = [],
+  abilities is array of Node = [],
 
   define create to_do
     nobody has new Spec("", "")
@@ -493,8 +494,29 @@ this is class Checker with :
 
   define is_choice with t gives bool: return my find_choice(t).kind != "#none"
 
+  define find_ability with name gives Node to_do
+    for_each a in my abilities do
+      if a.field("name").value == name: return a
+    end
+    return new Node("#none")
+  end
+
+  define is_ability with t gives bool: return my find_ability(t).kind != "#none"
+
+  # an object type: a class or an ability #
+  define is_object with t gives bool: return my is_class(t) or my is_ability(t)
+
+  # what a class can do, with what its parents can do #
+  define abilities_of with name gives array of text to_do
+    out is array of text = []
+    for_each c in my ancestors(name) do
+      for_each a in my find_class(c).node.field("abilities").kids: add a.field("name").value to out
+    end
+    return out
+  end
+
   # shared with "has": the objects, the timers, the reactions and the tasks #
-  define is_shared with t gives bool: return my is_class(t) or t == "Timer" or t == "Reaction" or is_job(t)
+  define is_shared with t gives bool: return my is_object(t) or t == "Timer" or t == "Reaction" or is_job(t)
 
   define item_type with t gives bool to_do
     if is_union(t) do
@@ -504,7 +526,7 @@ this is class Checker with :
       end
       return true
     end
-    return is_item(t) or my is_class(t) or my is_choice(t) or t == "Duration" or is_callable(t)
+    return is_item(t) or my is_object(t) or my is_choice(t) or t == "Duration" or is_callable(t)
   end
 
   # the class and its parents: Student, Person #
@@ -520,17 +542,25 @@ this is class Checker with :
 
   define subtype with sub, sup gives bool to_do
     if sub == sup: return true
-    return my is_class(sub) and my is_class(sup) and my ancestors(sub) contains sup
+    if not my is_class(sub): return false
+    if my is_class(sup): return my ancestors(sub) contains sup
+    return my is_ability(sup) and my abilities_of(sub) contains sup
   end
 
   # the common class of two objects (Student and Teacher → Person), or "" #
   define common_object with a, b gives text to_do
-    if not my is_class(a) or not my is_class(b): return ""
+    if not my is_object(a) or not my is_object(b): return ""
     if my subtype(a, b): return b
     if my subtype(b, a): return a
-    others = my ancestors(b)
-    for_each c in my ancestors(a) do
-      if others contains c: return c
+    if my is_class(a) and my is_class(b) do
+      others = my ancestors(b)
+      for_each c in my ancestors(a) do
+        if others contains c: return c
+      end
+    end
+    for_each known_ability in my abilities do
+      ability_name = known_ability.field("name").value
+      if my subtype(a, ability_name) and my subtype(b, ability_name): return ability_name
     end
     return ""
   end
@@ -815,6 +845,13 @@ this is class Checker with :
       my fail("{quote}safe{quote} cannot add nothing to {article(t)}", n)
     end
     if kind == "TypeTest": return my type_test(n)
+    if kind == "AbilityTest" do
+      t = my value(n.field("operand"))
+      ability_name = n.field("ability").value
+      if not my is_ability(ability_name): my fail("unknown ability {quote}{ability_name}{quote}", n)
+      if not my is_object(t): my fail("{quote}can {ability_name}{quote} works on an object, found {article(t)}", n.field("operand"))
+      return "bool"
+    end
     if kind == "As": return my conversion(n)
     if kind == "System" do
       name = n.field("name").value
@@ -900,7 +937,7 @@ this is class Checker with :
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
       my fail("{quote}{name}{quote} has no value yet (declared at line {s.line})", n)
     end
-    if (is_union(s.vtype) or my is_class(s.vtype)) and my narrow contains name: return my narrow[name]
+    if (is_union(s.vtype) or my is_object(s.vtype)) and my narrow contains name: return my narrow[name]
     return s.vtype
   end
 
@@ -1054,12 +1091,12 @@ this is class Checker with :
       if left != "Duration" or right != "Duration": my not_yet("dates")
       my fail("{quote}{op}{quote} cannot be used between {article(left)} and {article(right)}", n)
     end
-    if my is_class(left) or my is_class(right) or left == "address" or right == "address" do
+    if my is_object(left) or my is_object(right) or left == "address" or right == "address" do
       common = left
       if left != right: common = my common_object(left, right)
       if (op == "==" or op == "!=") and common != "": return "bool"
       shown = right
-      if my is_class(left) or left == "address": shown = left
+      if my is_object(left) or left == "address": shown = left
       my fail("{quote}{op}{quote} cannot be used with {article(shown)}", n)
     end
     if my is_choice(left) or my is_choice(right) do
@@ -1591,7 +1628,7 @@ this is class Checker with :
       t = my value(operand, allow_union: true)
     end
     if test_type != "nothing": my check_declared(test_type, n)
-    if not is_union(t) and my is_class(t) and my is_class(test_type) do
+    if not is_union(t) and my is_object(t) and my is_object(test_type) do
       if not my subtype(test_type, t): my fail("{who} is {article(t)}: it is never {article(test_type)}", n)
       return "bool"
     end
@@ -1629,11 +1666,18 @@ this is class Checker with :
   define facts_of with cond gives map of text to text, map of text to text to_do
     yes is map of text to text = {}
     no is map of text to text = {}
-    if cond.kind == "TypeTest" and cond.field("operand").kind == "Variable" do
+    if (cond.kind == "TypeTest" or cond.kind == "AbilityTest") and cond.field("operand").kind == "Variable" do
       name = cond.field("operand").field("name").value
       s has my find(name)
-      to = cond.field("testType").value
-      if s.kind != "none" and my is_class(s.vtype) and my is_class(to) and my subtype(to, s.vtype) do
+      to = ""
+      if cond.kind == "TypeTest": to = cond.field("testType").value
+      if cond.kind == "AbilityTest": to = cond.field("ability").value
+      free = not (my never_narrowed contains name)
+      if s.kind != "none" and my is_object(s.vtype) and my is_object(to) and my subtype(to, s.vtype) and free do
+        put to in yes at name
+        return yes, no
+      end
+      if s.kind != "none" and my is_object(s.vtype) and my is_ability(to) and free do
         put to in yes at name
         return yes, no
       end
@@ -1982,7 +2026,7 @@ this is class Checker with :
       end
       return
     end
-    if my is_class(target) and my is_class(t) and my subtype(t, target): return
+    if my is_object(target) and my is_object(t) and my subtype(t, target): return
     if target == "decimal" and t == "int": return
     if target == "text" and t == "letter": return
     if n.kind == "ArrayLiteral" and is_array(target) do
@@ -2007,7 +2051,11 @@ this is class Checker with :
       end
     end
     if (is_array(target) or is_map(target)) and my unify(target, t) == target: return
-    if my is_class(target) and my is_class(t): my fail("{quote}{name}{quote} is {article(target)}, it cannot receive {article(t)} ({t} does not come from {target})", n)
+    if my is_object(target) and my is_object(t) do
+      why = "{t} does not come from {target}"
+      if my is_ability(target): why = "{t} cannot {target}"
+      my fail("{quote}{name}{quote} is {article(target)}, it cannot receive {article(t)} ({why})", n)
+    end
     my fail("{quote}{name}{quote} is {target}{origin}, it cannot receive {article(t)}", n)
   end
 
@@ -2080,7 +2128,7 @@ this is class Checker with :
   # a declared type this first part knows: int, decimal, bool, text, letter, arrays and maps of them #
   define known_type with t gives bool to_do
     if is_number(t) or t == "bool" or t == "text" or t == "letter": return true
-    if my is_class(t) or my is_choice(t): return true
+    if my is_object(t) or my is_choice(t): return true
     if is_plain_array(t): return my known_type(element_of(t))
     if is_map(t) do
       k = map_key(t)
@@ -2138,7 +2186,7 @@ this is class Checker with :
     if is_plain_array(t): base = element_of(t)
     if is_map(t): base = map_value(t)
     if is_union(t): my not_yet("the type {t}")
-    if base != "" and base[1] >= "A" and base[1] <= "Z" and not my is_class(base) and not my is_choice(base) do
+    if base != "" and base[1] >= "A" and base[1] <= "Z" and not my is_object(base) and not my is_choice(base) do
       if BUILT_IN contains base or base starts_with "List" or base starts_with "Set": my not_yet("the type {t}")
       my fail("unknown type {quote}{base}{quote}: no class, ability or choice has this name", n)
     end
@@ -2150,7 +2198,16 @@ this is class Checker with :
   # the classes, objects and choices of the program, before anything else #
   define collect_types with body to_do
     for_each n in body.kids do
-      if n.kind == "AbilityDef": my not_yet("abilities")
+      if n.kind == "AbilityDef" do
+        name = n.field("name").value
+        if my is_class(name) or my is_choice(name) or my is_ability(name) or BUILT_IN contains name: my fail("{quote}{name}{quote} is already defined", n)
+        listed is array of text = []
+        for_each m in n.field("methods").kids do
+          if listed contains m.field("name").value: my fail("{quote}{m.field("name").value}{quote} is listed twice in {name}", m)
+          add m.field("name").value to listed
+        end
+        add n to my abilities
+      end
     end
     for_each n in body.kids do
       if n.kind == "ChoiceDef" do
@@ -2162,7 +2219,6 @@ this is class Checker with :
         name = n.field("name").value
         if BUILT_IN contains name: my fail("{quote}{name}{quote} is a built-in object of Paragraph, choose another name", n)
         if my is_class(name) or my is_choice(name): my fail("{quote}{name}{quote} is already defined", n)
-        if size of n.field("abilities").kids > 0: my not_yet("abilities")
         info has new ClassInfo(name, n)
         parent has n.field("parent")
         if parent.kind != "#null": info.parent = parent.field("name").value
@@ -2230,6 +2286,24 @@ this is class Checker with :
           before_count = size of inherited.node.field("params").kids
           if before_count != size of m.field("params").kids: my fail("{quote}{method_name}{quote} has {before_count} parameter(s) in {inherited.owner}: written again in {name}, it must have the same number", m)
         end
+      end
+    end
+    # "can Printable": every function of the ability is defined, with the same number of parameters #
+    for_each a in n.field("abilities").kids do
+      ability_name = a.field("name").value
+      found_ability has my find_ability(ability_name)
+      if found_ability.kind == "#none" do
+        extra = ""
+        if my is_class(ability_name): extra = " ({ability_name} is a class: write {quote}from {ability_name}{quote})"
+        my fail("unknown ability {quote}{ability_name}{quote}{extra}", a)
+      end
+      for_each sig in found_ability.field("methods").kids do
+        sig_name = sig.field("name").value
+        m has my find_method(name, sig_name)
+        if m.name == "": my fail("{name} can {ability_name} but does not define {quote}{sig_name}{quote}", a)
+        wanted = size of sig.field("params").kids
+        written = size of m.node.field("params").kids
+        if wanted != written: my fail("{quote}{sig_name}{quote} has {wanted} parameter(s) in {ability_name}, but {written} in {name}", m.node)
       end
     end
     info.ready = true
@@ -2332,7 +2406,7 @@ this is class Checker with :
   define member_of with n gives text to_do
     receiver has n.field("object")
     t = my value(receiver)
-    if not my is_class(t): my fail("{quote}.{quote} reads a field of an object, but this is {article(t)}", receiver)
+    if not my is_object(t): my fail("{quote}.{quote} reads a field of an object, but this is {article(t)}", receiver)
     return t
   end
 
@@ -2350,6 +2424,7 @@ this is class Checker with :
     end
     my value(receiver)
     t = my member_of(n)
+    if my is_ability(t): my fail("{t} is an ability: it has functions, not fields (check first, like {quote}if x is Book{quote})", n)
     f has my find_field(t, field_name)
     if f.name == "" do
       if my find_method(t, field_name).name != "": my fail("{quote}{field_name}{quote} is a function of {t}: write {quote}{field_name}(){quote} to use it", n)
@@ -2388,15 +2463,81 @@ this is class Checker with :
     return my specialize(method, types, refs, n, class_name)
   end
 
+  # t.print() where t is a Printable (or a Person whose children write print again): one version per class #
+  define dispatched_call with n, t gives text to_do
+    method_name = n.field("name").value
+    targets is array of text = []
+    for_each c in my classes do
+      if my subtype(c.name, t): add c.name to targets
+    end
+    if my is_ability(t) do
+      found_ability has my find_ability(t)
+      listed is array of text = []
+      for_each m in found_ability.field("methods").kids: add m.field("name").value to listed
+      if not (listed contains method_name): my fail("{t} has no function {quote}{method_name}{quote} (functions: {join listed with ", "})", n)
+    end
+    if size of targets == 0: my fail("no class can {t} yet: {quote}{method_name}{quote} can never run", n)
+    if method_name == "create": my fail("{quote}create{quote} runs by itself when the object is made with {quote}new{quote}", n)
+    first_method has my find_method(targets[1], method_name)
+    for_each c in targets do
+      m has my find_method(c, method_name)
+      my check_visibility(m.name, m.visibility, m.owner, n.field("object"), n, false)
+    end
+    for_each arg in n.field("args").kids do
+      if arg.field("name").kind != "#null": my fail("{quote}{method_name}{quote} may be written differently in each class: give its values without names", n)
+    end
+    args = my resolve_arguments(first_method, n)
+    types is array of text = []
+    refs is array of bool = []
+    for_each arg in args do
+      given has arg.field("value")
+      arg_ref = arg.field("byRef").value == "true"
+      if arg_ref do
+        my expression(given)
+      else do
+        my value(given, allow_union: true)
+      end
+      add given.vtype to types
+      add arg_ref to refs
+    end
+    results is array of text = []
+    started = false
+    for_each c in targets do
+      sp has my specialize(my find_method(c, method_name), types, refs, n, c)
+      r = sp.return_types
+      if sp.checking: r = sp.assumed
+      if not started do
+        results = r
+        started = true
+      else do
+        if size of r != size of results: my fail("{quote}{method_name}{quote} gives {size of r} value(s) in {c}, but {size of results} in {targets[1]}", n)
+        merged is array of text = []
+        if size of r > 0 do
+          for_each j in 1 to size of r do
+            u = my unify(results[j], r[j])
+            if u == "": my fail("{quote}{method_name}{quote} gives {article(r[j])} in {c}, but {article(results[j])} in {targets[1]}", n)
+            add u to merged
+          end
+        end
+        results = merged
+      end
+    end
+    if size of results == 0: return "void"
+    if size of results == 1: return results[1]
+    n.vtypes = results
+    return "tuple"
+  end
+
   define method_call with n gives text to_do
     t = my member_of(n)
     method_name = n.field("name").value
+    if my is_ability(t): return my dispatched_call(n, t)
     method has my find_method(t, method_name)
     if method.name != "" do
       for_each c in my classes do
         if my subtype(c.name, t) do
           other has my find_method(c.name, method_name)
-          if other.owner != method.owner: my not_yet("a function written again in a child class")
+          if other.owner != method.owner: return my dispatched_call(n, t)
         end
       end
     end
@@ -2746,6 +2887,10 @@ this is class Checker with :
     end
     if kind == "ChoiceDef" do
       if my scope_kind != "main": my fail("a choice is defined at the top level of the program", n)
+      return
+    end
+    if kind == "AbilityDef" do
+      if my scope_kind != "main": my fail("an ability is defined at the top level of the program", n)
       return
     end
     if kind == "BackgroundStatement" do
@@ -3114,7 +3259,7 @@ this is class Checker with :
       else do
         wrong = v != item
       end
-      if wrong: my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+      if wrong and not my subtype(v, item): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
       if at_node.kind != "#null": my whole_number(at_node, "the position of {quote}add … at{quote}")
       return
     end
@@ -3698,25 +3843,27 @@ this is class Checker with :
   define take with n to_do
     source has n.field("source")
     if source.kind != "Variable" and source.kind != "Field" and source.kind != "My": my fail("{quote}take … from{quote} reads a variable or a field: put the value in a variable first", source)
-    t = my value(source)
+    t = my value(copy_node(source))
     if t == "Document": my not_yet("documents")
     if not my is_class(t) and not is_map(t): my fail("{quote}take … from{quote} reads the fields of an object, the keys of a map or a document, found {article(t)}", source)
     if is_map(t) and not is_text(map_key(t)): my fail("{quote}take … from{quote} reads a map whose keys are texts, found {article(t)}", source)
+    made is array of Node = []
     for_each r in n.field("names").kids do
       field_name = r.field("field").value
       name = r.field("name").value
       e has new Node("Field", line: r.line, column: r.column, placed: true)
       if is_map(t) do
         e.kind = "Index"
-        e.attach("collection", source)
+        e.attach("collection", copy_node(source))
         key_text has new Node("Text", line: r.line, column: r.column, placed: true)
         key_text.set_texts("parts", [field_name])
         e.attach("from", key_text)
         e.set_null("to")
       else do
-        e.attach("object", source)
+        e.attach("object", copy_node(source))
         e.set_text("field", field_name)
       end
+      add e to made
       field_type = my value(e, allow_union: true)
       if my is_shared(field_type) do
         my assign(name, field_type, r, e, true)
@@ -3724,6 +3871,7 @@ this is class Checker with :
         my assign(name, field_type, r, e)
       end
     end
+    n.set_list("assigns", made)
   end
 
   define check_test with n to_do
@@ -3885,4 +4033,13 @@ define null_record gives Node: return new Node("#null")
 define node_at_place with kind, n gives Node to_do
   r has new Node(kind, line: n.line, column: n.column, placed: true)
   return r
+end
+
+# a copy of a node and of everything under it #
+define copy_node with n gives Node to_do
+  c has new Node(n.kind, line: n.line, column: n.column, placed: n.placed)
+  c.role = n.role
+  c.value = n.value
+  for_each k in n.kids: c.attach(k.role, copy_node(k))
+  return c
 end
