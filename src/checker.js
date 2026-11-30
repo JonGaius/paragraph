@@ -390,6 +390,7 @@ export function check(program, options = {}) {
       if (!node || typeof node !== 'object') return;
       if (['Assign', 'HasAssign', 'Constant'].includes(node.type)) names.add(node.name);
       if (node.type === 'MultiAssign') node.names.forEach((n) => names.add(n));
+      if (node.type === 'Take') node.names.forEach((n) => names.add(n.name));
       if (node.type === 'Declare') node.declarations.forEach((d) => names.add(d.name));
       if (['Round', 'Convert', 'Shuffle'].includes(node.type) && node.target) names.add(node.target.name);
       if (node.type === 'Swap') [node.a, node.b].forEach((x) => x.type === 'Variable' && names.add(x.name));
@@ -2716,6 +2717,20 @@ export function check(program, options = {}) {
     return false;
   }
 
+  /** The types a function says it gives ("define f gives int, text"), checked once; null if it says nothing. */
+  function declaredGives(fn) {
+    if (!fn.node.gives) return null;
+    if (!fn.declaredGives) {
+      fn.declaredGives = fn.node.gives.map((type) => {
+        const t = normalizeType(type);
+        if (isUnion(t)) return checkUnionType(t, fn.node);
+        checkDeclaredType(t, fn.node);
+        return t;
+      });
+    }
+    return fn.declaredGives;
+  }
+
   /** Has this body a "return" with a value (not counting the actions and functions written inside it)? */
   function givesValues(nodes) {
     let found = false;
@@ -2772,6 +2787,9 @@ export function check(program, options = {}) {
     };
     fn.specs.set(key, spec);
     specializations.push(spec);
+    // "define f gives Node": the function says what it gives, so it can call itself anywhere (v1.5)
+    const declared = declaredGives(fn);
+    if (declared) spec.guess = declared;
 
     for (let attempt = 0; attempt < 5; attempt++) {
       spec.partial = null;
@@ -2809,7 +2827,19 @@ export function check(program, options = {}) {
           }
           statement(node);
         });
-        const results = scope.returnTypes ?? [];
+        let results = scope.returnTypes ?? [];
+        if (declared) {
+          const shown = declared.map(article).join(', ');
+          if (results.length !== declared.length) {
+            fail(`"${fn.node.name}" says it gives ${shown}, but ${results.length ? `gives ${results.length} value(s)` : 'never gives a value with "return"'}`, fn.node);
+          }
+          results.forEach((t, i) => {
+            const want = declared[i];
+            const fits = t === want || subtype(t, want) || (isUnion(want) ? t === 'nothing' && unionMembers(want).includes('nothing') || fitsUnion(want, t) : unify(want, t) === want);
+            if (!fits) fail(`"${fn.node.name}" says it gives ${article(want)}, but its "return" gives ${article(t)} (line ${scope.returnLine})`, fn.node);
+          });
+          results = declared;
+        }
         if (selfType && fn.node.name === 'create' && results.length > 0) fail('"create" prepares the object, it does not give a value', fn.node);
         if (results.length > 0 && !alwaysReturns(body)) {
           fail(`"${fn.node.name}" does not always give a value: some paths end without "return"`, fn.node);
@@ -3241,6 +3271,30 @@ export function check(program, options = {}) {
         if (isCallable(v)) fail('an action cannot be written in a file', node.value);
         node.valueType = v;
         needs('files', node, '"put … in" a file');
+        return;
+      }
+
+      case 'Take': {
+        // take name, age from ana  →  name = ana.name, age = ana.age  (a map: config["host"]) (v1.5)
+        const source = node.source;
+        if (!['Variable', 'Field', 'My'].includes(source.type)) fail('"take … from" reads a variable or a field: put the value in a variable first', source);
+        const type = value(structuredClone(source));
+        if (!isObjectType(type) && !isMap(type) && type !== 'Document') {
+          fail(`"take … from" reads the fields of an object, the keys of a map or a document, found ${article(type)}`, source);
+        }
+        if (isMap(type) && !isText(mapParts(type).key)) fail(`"take … from" reads a map whose keys are texts, found ${article(type)}`, source);
+        node.assigns = node.names.map((n) => {
+          const where = { line: n.line, column: n.column };
+          const expression = isMap(type)
+            ? { type: 'Index', collection: structuredClone(source), from: { type: 'Text', parts: [n.field], ...where }, to: null, ...where }
+            : { type: 'Field', object: structuredClone(source), field: n.field, ...where };
+          const fieldType = value(structuredClone(expression), { allowUnion: true });
+          const assign = isShared(fieldType)
+            ? { type: 'HasAssign', name: n.name, expression, ...where }
+            : { type: 'Assign', name: n.name, expression, question: false, ...where };
+          statement(assign);
+          return assign;
+        });
         return;
       }
 

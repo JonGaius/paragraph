@@ -168,7 +168,27 @@ show fact(10)
 3628800
 ```
 
-Le cas simple doit venir **en premier** : c'est lui qui apprend à Paragraph ce que la fonction donne. Une fonction qui ne donne rien peut s'appeler elle-même n'importe où :
+Le cas simple doit venir **en premier** : c'est lui qui apprend à Paragraph ce que la fonction donne. Sinon, la fonction peut **dire** ce qu'elle donne, avec `gives` : elle peut alors s'appeler n'importe où, et même s'appeler avec une autre fonction qui l'appelle.
+
+```paragraph
+define is_even with n gives bool to_do
+  if n == 0: return true
+  return is_odd(n - 1)
+end
+define is_odd with n gives bool to_do
+  if n == 0: return false
+  return is_even(n - 1)
+end
+show is_even(10)
+```
+
+```text
+true
+```
+
+`gives int, text` pour plusieurs résultats, `gives int or nothing` pour un résultat qui peut manquer. Paragraph vérifie que chaque `return` donne bien ce qui est annoncé.
+
+Une fonction qui ne donne rien peut s'appeler elle-même n'importe où :
 
 ```paragraph
 define countdown with n to_do
@@ -377,7 +397,7 @@ Pour une liste d'objets, `by age` trie toujours par le champ `age` ; `by to_do w
 
 ::: tip À retenir
 - `define nom with a, b: …` ou `define nom with a, b to_do … end`.
-- `return` donne un ou plusieurs résultats : `low, high = min_max(…)`.
+- `return` donne un ou plusieurs résultats : `low, high = min_max(…)` ; `gives int` annonce ce qu'une fonction donne.
 - Valeurs par défaut (`n = 1`) et valeurs nommées (`count: 2`).
 - Une fonction voit ses paramètres, ses variables et les constantes.
 - `&` pour modifier une variable : `add_points(&score)`.

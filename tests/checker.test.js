@@ -200,6 +200,8 @@ test('error: calls with wrong arguments', () => {
   assertError('define f with n: return n\nshow f()', '"f" needs a value for "n"', 2, 6);
   assertError('define f with n: return n\nshow f(1, 2)', '"f" takes 1 value, but it receives more', 2, 11);
   assertError('define f with n: return n\nshow f(m: 1)', '"f" has no parameter "m" (parameters: n)', 2, 8);
+  assertError('define f gives int: return "x"\nshow f()', '"f" says it gives an int, but its "return" gives a text (line 1)', 1, 1);
+  assertError('define f gives int: show 1\nf()', '"f" says it gives an int, but never gives a value with "return"', 1, 1);
   assertError('define f with &n: n = 1\nx = 1\nf(x)', 'the parameter "n" of "f" is written "&n": give a variable with "&", like "f(&x)"', 3, 3);
   assertError('define f with n: n = 1\nx = 1\nf(&x)', '"f" does not change "n": remove the "&"', 3, 3);
   assertError('show g(1)', 'unknown function "g"', 1, 6);

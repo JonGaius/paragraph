@@ -82,6 +82,7 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `define f with a, b = 1: return a + b` | une fonction d'une ligne, avec une valeur par défaut |
 | `define f with a to_do … end` | une fonction de plusieurs lignes |
 | `define f with &x: x = x + 1` | modifie la variable donnée : `f(&score)` |
+| `define f with n gives int to_do … end` | annonce ce que la fonction donne (elle peut alors s'appeler n'importe où) |
 | `return a`, `return a, b`, `return` | donne zéro, un ou plusieurs résultats |
 | `f(1, b: 2)` | appel, avec une valeur nommée |
 | `"Description."` en première ligne | lue par la commande `help` |
@@ -125,6 +126,7 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `p has new P("a", age: 3)` | crée un objet et le range |
 | `b has a`, `b has copy of a` | partage le même objet, ou en fait une copie |
 | `p.age`, `p.age = 4`, `p.greet()` | lire, changer un champ, appeler une fonction |
+| `take name, age from p`, `take name as who from p` | plusieurs champs (ou clés d'un dictionnaire) dans des variables |
 | `my age`, `my greet()` | l'objet lui-même, dans les fonctions de la classe |
 | `a == b`, `@a == @b` | mêmes valeurs ? même objet ? |
 | `this is object o with :` … `close_object` | un objet unique, sans `new` |

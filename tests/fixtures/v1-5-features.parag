@@ -65,3 +65,48 @@ show 100 - TAX
 for_each shelf in 1 to 2: show shelf
 shelf = "main shelf"
 show shelf
+
+# a function that says what it gives: it can call itself anywhere #
+define find with t, x gives int or nothing to_do
+  for_each v in t do
+    if v == x: return v
+  end
+  return nothing
+end
+show find([1, 2], 2)
+show find([1, 2], 5)
+define is_even with n gives bool to_do
+  if n == 0: return true
+  return is_odd(n - 1)
+end
+define is_odd with n gives bool to_do
+  if n == 0: return false
+  return is_even(n - 1)
+end
+show is_even(10)
+this is class Tree with :
+  label is text,
+  kids is array of Tree = [],
+  define count gives int to_do
+    n = 1
+    for_each k in my kids: n = n + k.count()
+    return n
+  end
+close_class
+root has new Tree("root")
+add new Tree("a") to root.kids
+add new Tree("b") to root.kids[1].kids
+show root.count()
+
+# take: a variable for each field of an object, or key of a map #
+this is class Person with :
+  name is text, age is int = 0
+close_class
+ana has new Person("Ana", age: 30)
+take name, age from ana
+show "{name} is {age}"
+take name as who from ana
+show who
+config = {"host": "example.com", "port": "80"}
+take host, port from config
+show "{host}:{port}"

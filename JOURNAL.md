@@ -5,6 +5,7 @@
 - **Fait** : début du bootstrap. `bootstrap/lexer.parag` est le lexer de Paragraph écrit en Paragraph (une classe `Lexer`, des objets `Token` dans une liste plate) ; `bootstrap/tokens.parag` montre les tokens d'un fichier. `tests/bootstrap.test.js` vérifie qu'il donne les mêmes tokens que `src/lexer.js` pour les 120 fichiers `.parag` du projet (lui-même compris), erreurs et français compris.
 - **Ce qu'il a appris au langage** : `<` `>` `<=` `>=` entre textes et lettres, tableaux et dictionnaires sur plusieurs lignes, `a, b = objet.f()`, une fonction récursive sans `return` n'est plus refusée, `split t by ""` en une seule lecture (le lexer lit ses 20 Ko en 0,08 s).
 - **Après l'exemple `examples/bookshop.parag`** (tout le langage en un programme) : un enfant entre dans un tableau de son parent avec `add` (bug), une constante `TAX is always 20%` marche comme `20%`, le compteur d'un `for_each` est libéré après la boucle.
+- **Pour le parser** : `define f gives Node` (une fonction dit ce qu'elle donne, et peut s'appeler n'importe où, même en se renvoyant la balle avec une autre). **Idée de l'utilisateur** : la déstructuration, en mots : `take name, age from ana`, `take name as who from ana`, aussi sur un dictionnaire ou un `Document`.
 - **Reste** : pas de caractère spécial pour `\r`, pas de test Unicode « est une lettre ». Prochaine étape : le parser en Paragraph.
 
 ## 2026-11-30 — v1.4

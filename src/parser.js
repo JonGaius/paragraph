@@ -42,6 +42,7 @@
 //               | NAME "=" "&" NAME                       b is linked to a
 //               | "unlink" NAME | "lock" NAME | "unlock" NAME
 //               | "pause"                                  a breakpoint: look at the variables, then :resume
+//               | "take" NAME [ "as" NAME ] { "," … } "from" expression   take name, age from ana (v1.5)
 //   items that can be several types: "array of (int or nothing)", "map of text to (int or text)"
 //   a field that can be several types: "boss can be Person or nothing [= value]"
 //   each        = "each" NAME "of" unary "becomes" or      a new array: each x of tab becomes x * 2
@@ -59,7 +60,7 @@
 //   members     = { [ "private" | "readonly" | "public" ] ( NAME "is" type [ "=" expression ] | define ) }
 //   try_it      = "try_it" body [ "if_wrong" [ "with" NAME ] body ] [ "if_good" body ] [ "anyway" body ]
 //                 (with ":", no "end"; all the parts use the same form)
-//   define      = "define" NAME [ "with" param { "," param } ] ( "to_do" block "end" | ":" statement )
+//   define      = "define" NAME [ "with" param { "," param } ] [ "gives" type { "," type } ] ( "to_do" block "end" | ":" statement )
 //   param       = [ "&" ] NAME [ "=" expression ]
 //   call        = NAME "(" [ argument { "," argument } ] ")"
 //   argument    = "&" NAME | NAME ":" expression | expression
@@ -134,7 +135,7 @@ const WITH_WHERE = new Set(['first', 'last', 'count']);
  *   { type: 'ForEach', name, from, to, step | null, body }      a range
  *   { type: 'ForEachItem', name, collection, body }             the items of an array, the letters of a text
  *   { type: 'EndHere' }  { type: 'Skip' }
- *   { type: 'Define', name, params: { name, byRef, defaultValue | null, line, column }[], body }
+ *   { type: 'Define', name, params: { name, byRef, defaultValue | null, line, column }[], body, gives? }   gives: what it says it gives (v1.5)
  *   { type: 'Return', values: Expression[] }
  *   { type: 'DoIt', expression }
  *   { type: 'MultiAssign', names: string[], expression }
@@ -179,6 +180,7 @@ const WITH_WHERE = new Set(['first', 'last', 'count']);
  *   { type: 'Link', name, target }   { type: 'Unlink' | 'Lock' | 'Unlock', target }
  *   { type: 'LinkTest', operand, to | null }   { type: 'AbilityTest', operand, ability }
  *   { type: 'Pause' }   { type: 'Each', name, collection, body }
+ *   { type: 'Take', names: { field, name, line, column }[], source }   (v1.5)
  *   { type: 'Task', action }   { type: 'WaitFor', task }   { type: 'TaskDone', operand }   (v1.4)
  *   { type: 'DependingOn', subject, branches: { choices: ({ value } | { from, to })[], body, line, column }[],
  *     otherwiseBody: Statement[] | null }
@@ -328,6 +330,28 @@ function createParser(tokens) {
     // A reserved word used as a name: `show = 3`, `int is decimal`…
     if ((token.type === 'KEYWORD' || token.type === 'TYPE') && !isKeyword(token, 'this') && (next.type === 'EQUAL' || isKeyword(next, 'is'))) {
       fail(`"${token.value}" is a reserved word, it cannot be a variable name`, token);
+    }
+
+    // take name, age from ana / take name as who from ana: a variable for each field (or key) (v1.5)
+    if (token.type === 'WORD' && token.value === 'take' && next.type === 'WORD'
+        && (peek(2).type === 'COMMA' || isKeyword(peek(2), 'from') || isKeyword(peek(2), 'as'))) {
+      advance();
+      const names = [];
+      do {
+        if (!check('WORD')) fail(`expected the name of a field after "take", found ${describe(peek())}`);
+        const field = advance();
+        let name = field;
+        if (checkKeyword('as')) {
+          advance();
+          if (!check('WORD')) fail(`expected the name of the variable after "as", found ${describe(peek())}`);
+          name = advance();
+        }
+        names.push({ field: field.value, name: name.value, line: name.line, column: name.column });
+      } while (match('COMMA'));
+      if (!checkKeyword('from')) fail(`expected "from" after the names, like "take name, age from ana", found ${describe(peek())}`);
+      advance();
+      if (isInstructionEnd(peek())) fail('expected an object, a map or a document after "from"');
+      return { type: 'Take', names, source: expression(), ...at(token) };
     }
 
     if (isKeyword(token, 'show')) {
@@ -1271,6 +1295,22 @@ function createParser(tokens) {
         params.push({ name: param.value, byRef, defaultValue, ...at(param) });
       } while (match('COMMA'));
     }
+    // what the function gives (v1.5): define parse gives Node to_do …, define bounds gives int, int: …
+    let gives = null;
+    if (check('WORD') && peek().value === 'gives') {
+      advance();
+      gives = [];
+      do {
+        if (!isTypeStart(peek()) && !checkKeyword('nothing')) fail(`expected a type after "gives", like "gives int", found ${describe(peek())}`);
+        let type = checkKeyword('nothing') ? advance().value : typeName();
+        while (checkKeyword('or')) {
+          advance();
+          if (!isTypeStart(peek()) && !checkKeyword('nothing')) fail(`expected a type after "or", found ${describe(peek())}`);
+          type += ` or ${checkKeyword('nothing') ? advance().value : typeName()}`;
+        }
+        gives.push(type);
+      } while (match('COMMA'));
+    }
     let body;
     if (check('COLON')) {
       body = [colonStatement()];
@@ -1283,7 +1323,7 @@ function createParser(tokens) {
     } else {
       fail(`expected "with", "to_do" or ":" after "define ${name.value}", found ${describe(peek())}`);
     }
-    return { type: 'Define', name: name.value, params, body, ...at(token), nameLine: name.line, nameColumn: name.column };
+    return { type: 'Define', name: name.value, params, body, ...at(token), nameLine: name.line, nameColumn: name.column, ...(gives ? { gives } : {}) };
   }
 
   // call = NAME "(" [ argument { "," argument } ] ")"

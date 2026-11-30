@@ -35,7 +35,7 @@ export const FRENCH = {
   Liste: 'List', Ensemble: 'Set', Heure: 'Time', DateHeure: 'DateTime', 'Durée': 'Duration', Fichier: 'File', Dossier: 'Folder',
   // words that are not reserved
   change: 'changes', 'être': 'be', 'lié': 'linked', avant: 'before', 'après': 'after', 'derrière': 'behind', devant: 'ahead',
-  devient: 'becomes', fini: 'done', pour: 'for', 'n_importe_quoi': 'anything', grille: 'table', gras: 'bold', hexa: 'hex', binaire: 'binary',
+  devient: 'becomes', donne: 'gives', extrais: 'take', fini: 'done', pour: 'for', 'n_importe_quoi': 'anything', grille: 'table', gras: 'bold', hexa: 'hex', binaire: 'binary',
   fichiers: 'files', dossiers: 'folders', dossier: 'folder', sous: 'under', au_dessus: 'above',
   premier: 'first', dernier: 'last', taille: 'size', somme: 'sum', moyenne: 'average', haut: 'top', bas: 'bottom',
   'trié': 'sorted', 'inversé': 'reversed', copie: 'copy', 'clés': 'keys', valeurs: 'values', nombre: 'count',

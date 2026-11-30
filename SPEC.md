@@ -1144,6 +1144,16 @@ show high      #20#
 
 Les valeurs sont séparées par des virgules, au retour comme à la réception. (`and` est réservé à la logique : `return a and b` voudrait dire « a et b sont vrais ».)
 
+### 9.3b Dire ce qu'une fonction donne : `gives`
+
+```
+define parse_expression with tokens gives Node to_do … end
+define bounds with t gives int, int: return bottom of t, top of t
+define find with t, x gives int or nothing to_do … end
+```
+
+Décision (v1.5) : `gives` est facultatif. Sans lui, Paragraph devine le résultat d'après les `return` (une fonction qui s'appelle elle-même met alors son cas simple en premier). Avec lui, la fonction peut s'appeler n'importe où, ou s'appeler avec une autre (`is_even` / `is_odd`), et chaque `return` est vérifié. `gives` n'est pas un mot réservé. En français : `donne`.
+
 ### 9.4 Décrire une fonction pour `:help`
 Si la première ligne d'une fonction est un texte seul, il sert de description.
 
@@ -1276,6 +1286,16 @@ close_class
 
 acc has new Account("Ana")
 ```
+
+### 10.3b Prendre plusieurs champs : `take`
+
+```
+take name, age from ana            #name = ana.name, age = ana.age#
+take name as who from ana          #un autre nom#
+take host, port from config        #un dictionnaire à clés texte : config["host"]…#
+```
+
+Décision (v1.5) : la déstructuration, en mots. `take … from` lit une variable ou un champ (un objet, un dictionnaire à clés texte, un `Document`) ; un champ qui contient un objet est partagé, comme avec `has`. Les champs privés restent privés. `take` n'est pas un mot réservé : il ne compte qu'au début d'une ligne, suivi d'un nom puis de `,`, `as` ou `from`. En français : `extrais`.
 
 ### 10.4 `private` et `public`
 Tout est public par défaut. `private` cache un champ ou une fonction à l'extérieur de la classe.
@@ -2061,7 +2081,7 @@ Hello, I am Ana
 | v1.2 ✅ | Fin des fonctions : actions écrites séparément mêlées dans une liste ou une variable, trier selon une règle (`sorted of words by to_do with w: …`) ; installateur (`paragraph shop.parag`) |
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
-| v1.5 ✅ | Début du *bootstrap* : le lexer écrit en Paragraph (`bootstrap/lexer.parag`), qui donne les mêmes tokens que `src/lexer.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
+| v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer écrit en Paragraph (`bootstrap/lexer.parag`), qui donne les mêmes tokens que `src/lexer.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
 | après | Le parser en Paragraph, puis le vérificateur et le générateur. JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7) |
 
 ---

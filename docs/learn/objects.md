@@ -120,6 +120,29 @@ Error at objects.parag, line 5, column 5: a Point is an object: share it with "h
 
 Quand on donne un objet à une fonction, elle reçoit **le même** objet : elle peut changer ses champs.
 
+## Prendre plusieurs champs d'un coup : `take`
+
+`take … from` range des champs d'un objet dans des variables du même nom. `as` donne un autre nom :
+
+```paragraph
+this is class Person with :
+  name is text, age is int = 0
+close_class
+ana has new Person("Ana", age: 30)
+
+take name, age from ana
+show "{name} is {age}"
+take name as who from ana
+show who
+```
+
+```text
+Ana is 30
+Ana
+```
+
+C'est comme écrire `name = ana.name` puis `age = ana.age`. Un champ qui contient un objet est partagé, comme avec `has`. `take` marche aussi sur un dictionnaire dont les clés sont des textes (`take host, port from config` lit `config["host"]` et `config["port"]`) et sur un `Document`.
+
 ## `private` et `readonly`
 
 Par défaut, tout le monde peut lire et changer un champ. Deux mots permettent de le protéger :
@@ -334,6 +357,7 @@ Dune: 412
 - `has` partage, `has copy of` copie, `=` est réservé aux valeurs simples.
 - `private` cache, `readonly` empêche de changer de l'extérieur.
 - `create` prépare l'objet ; `from` hérite d'une autre classe.
+- `take name, age from ana` : plusieurs champs dans des variables, d'un coup.
 - `this is object` pour un objet unique, `this is choice … between` pour une liste de possibilités.
 :::
 

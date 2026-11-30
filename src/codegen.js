@@ -2103,6 +2103,11 @@ export function generate(program, options = {}) {
       case 'AbilityDef':
         return;
 
+      case 'Take':
+        comment(`line ${node.line}: take … from …`);
+        node.assigns.forEach(statement);
+        return;
+
       case 'MultiAssign':
         comment(`line ${node.line}: ${node.names.join(', ')} = …`);
         callFunction(node.expression);
