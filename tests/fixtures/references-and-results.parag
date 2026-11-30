@@ -1,0 +1,16 @@
+define increment with &x: x = x + 1
+define min_max with a, b to_do
+  if a < b: return a, b
+  return b, a
+end
+define twice with &x to_do
+  increment(&x)
+  increment(&x)
+end
+score = 7
+increment(&score)
+show score
+twice(&score)
+show score
+low, high = min_max(9, 3)
+show "{low} {high}"

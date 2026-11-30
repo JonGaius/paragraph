@@ -1,0 +1,29 @@
+#
+Paragraph v0.4: texts, letters, interpolation, special characters.
+#
+
+name = "Ana"
+initial is letter = 'A'
+age is int = 30
+member = age >= 18?
+
+show "Hello {name}!"
+show "Your initial is {initial} and you are {age}."
+
+if member do
+  status = "member"
+else do
+  status = "guest"
+end
+
+card = "
+    ┌──────────────────────┐
+      Name:{tab}{name}
+      Status:{tab}{status}
+      Next year:{tab}{age + 1}
+    └──────────────────────┘
+  "
+show card
+
+show "She said {quote}welcome{quote}, that{apostrophe}s nice."
+show name + " " + "Lopez"

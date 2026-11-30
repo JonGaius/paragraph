@@ -1,0 +1,13 @@
+price is exact = 19.99
+show price
+show price * 3
+show price - 10%
+a is exact = 0.1
+b is exact = 0.2
+show a + b; show a + b == 0.3
+show 0.1 + 0.2 == 0.3
+total is exact = 0
+for_each i in 1 to 3: total = total + price
+show total; show total / 3
+show price as decimal; show price as int
+show "12.50" as exact

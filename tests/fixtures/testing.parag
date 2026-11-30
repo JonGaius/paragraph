@@ -1,0 +1,14 @@
+TAX is always 0.2
+define plus with a, b: return a + b
+define with_tax with p: return p * (1 + TAX)
+show "the program itself is not run"
+test "addition works" do
+  check plus(2, 3) == 5
+  check plus(-1, 1) == 0
+end
+test "decimals are close enough": check plus(0.1, 0.2) ~ 0.3
+test "tax": check with_tax(100) == 121, "with_tax(100) should be 120"
+test "runtime errors are caught" do
+  tab = [1]
+  show tab[5]
+end

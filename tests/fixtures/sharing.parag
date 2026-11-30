@@ -1,0 +1,14 @@
+this is class Point with :
+  x is int = 0, y is int = 0,
+close_class
+a has new Point(1, 2)
+b has a
+b.x = 10
+show a.x
+c has copy of a
+c.x = 99
+show a.x
+show @a == @b; show @a == @c; show a == b; show a == c
+define move with p: p.y = p.y + 1
+move(a)
+show a

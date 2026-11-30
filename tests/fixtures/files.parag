@@ -1,0 +1,41 @@
+bof
+  name = "Files"
+  author = "Ana"
+  authorize files
+end
+
+notes has new File("work/notes.txt")
+show notes exists
+put "first line" in notes
+add "second line" to notes
+add "third line" to notes
+show notes exists
+show read notes
+show name of notes
+show path of notes
+put "{1 + 1}" in new File("work/sub/two.txt")
+
+work has new Folder("work")
+show files of work
+show folders of work
+show all files under work
+show folder above notes
+show (folder above notes) exists
+
+for_each f in all files under work: show "{name of f}: {size of read f} letters"
+
+user has new Document
+user.name = "Ana"
+user.address.city = "Paris"
+user.born = new Date(1990, 5, 17)
+put user in new File("work/user.json")
+back has read new File("work/user.json") as Document
+show back.address.city
+show back.born as Date
+show all keys under back
+
+unauthorize files
+try_it: show read notes
+if_wrong with problem: show problem
+quit "done"
+show "never shown"

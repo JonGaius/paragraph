@@ -1,0 +1,3 @@
+Error at maybe-no-value.parag, line 4, column 6: "y" may have no value here: it only gets one inside the "if" at line 1
+  show y
+       ^

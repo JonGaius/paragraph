@@ -1,0 +1,1 @@
+Error at locked-object.parag, line 7, column 3: "b" is locked: write "unlock b" first

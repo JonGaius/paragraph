@@ -1,0 +1,10 @@
+#declaration#
+a is int, b is int, c is int, d is int
+
+c = 2
+d = 4
+b = c + d
+a = b * 2
+
+show a
+show b - d

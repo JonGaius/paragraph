@@ -1,0 +1,25 @@
+#
+Paragraph v0.3: true / false, comparisons, if / but if / else.
+#
+
+FREEZING is always 0
+HOT is always 30
+
+temperature is decimal = 23.5
+raining is bool = false
+
+warm = temperature > 20?
+show warm
+
+if temperature <= FREEZING do
+  advice = 1          #stay home#
+but if temperature >= HOT do
+  advice = 2          #drink water#
+but if warm and not raining do
+  advice = 3          #go for a walk#
+else do
+  advice = 4          #take a jacket#
+end
+
+show advice
+show 0.1 + 0.2 ~ 0.3

@@ -1,0 +1,5 @@
+for_each i in 1 to 3: show i
+for_each i in 0 to 100 step 50: show i
+for_each i in 3 to 1: show i
+for_each x in 0 to 1 step 0.25: show x
+for_each i in 10 to 0 step 5: show i

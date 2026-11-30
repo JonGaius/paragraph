@@ -1,0 +1,11 @@
+name = "Ana"
+age is int = 30
+ready = age > 18?
+show "Hello {name}!"
+show "{name} is {age}, half is {age / 2}, ready: {ready}"
+show "Line 1{newline}Line 2"
+show "He said {quote}hi{quote}, it{apostrophe}s ok"
+show "Use {{a}} to insert"
+show "C:\Users\Ana"
+show `raw {name} {{ }}`
+show "Ünïcödé ✓"

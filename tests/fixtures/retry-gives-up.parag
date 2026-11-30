@@ -1,0 +1,9 @@
+tries = 0
+try_it do
+  tries = tries + 1
+  oops "always broken"
+if_wrong do
+  retry 2 times
+anyway do
+  show "tried {tries} times"
+end

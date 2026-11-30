@@ -1,0 +1,27 @@
+this is class Person with :
+  name is text, age is int = 0,
+  define describe: return "{my name} ({my age})"
+  define greet: show "Hello from {my name}"
+close_class
+this is class Student from Person with :
+  school is text = "none"
+  define describe: return "{my name} studies at {my school}"
+close_class
+this is class Account with :
+  owner is text,
+  private balance is decimal = 0,
+  define create with owner, start = 0 to_do
+    my owner = owner
+    my balance = start
+  end
+  define deposit with amount: my balance = my balance + amount
+  define summary: return "{my owner}: {my balance}"
+close_class
+bob has new Student("Bob", school: "MIT")
+bob.greet()
+show bob.describe()
+show bob
+acc has new Account("Lea", start: 10)
+acc.deposit(5.5)
+show acc.summary()
+show acc

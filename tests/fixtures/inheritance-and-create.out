@@ -1,0 +1,5 @@
+Hello from Bob
+Bob studies at MIT
+Student(name: "Bob", age: 0, school: "MIT")
+Lea: 15.5
+Account(owner: "Lea")

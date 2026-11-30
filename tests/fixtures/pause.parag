@@ -1,0 +1,4 @@
+total = 0
+for_each n in [4, 5, 6]: total = total + n
+pause
+show "total: {total}"

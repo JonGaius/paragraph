@@ -1,0 +1,2 @@
+every 1 seconds: show "tick"
+quit "stopped before the first tick"

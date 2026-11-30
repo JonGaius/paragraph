@@ -1,0 +1,6 @@
+bof
+  name = "Hello"
+  authorize system
+end
+
+show "Hello {join $args with " and "}, from hello.parag!"

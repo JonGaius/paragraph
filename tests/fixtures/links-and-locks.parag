@@ -1,0 +1,30 @@
+this is class Person with :
+  name is text,
+close_class
+
+a = 5
+b = &a
+b = 10
+show a
+show b is linked
+show b is linked to a
+unlink b
+b = 20
+show a
+show b is linked
+
+settings has new Person("config")
+lock settings
+try_it: settings.name = "changed"
+if_wrong with problem: show problem
+unlock settings
+settings.name = "changed"
+show settings.name
+
+limit = 3
+lock limit
+try_it: limit = 4
+if_wrong with problem: show problem
+unlock limit
+limit = 4
+show limit

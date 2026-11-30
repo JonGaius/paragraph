@@ -1,0 +1,8 @@
+n = "42" as int
+show n + 1
+show "3.5" as decimal * 2
+show 3.7 as int; show 12 as text; show true as text
+show "true" as bool; show "x" as letter
+show 1 + 2 as text
+try_it: show "abc" as int
+if_wrong with problem: show problem

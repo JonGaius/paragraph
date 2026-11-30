@@ -1,0 +1,30 @@
+#
+Paragraph v0.11: number types, exact money, percentages, rounding, text tools, random, tables.
+#
+
+this is class Item with :
+  name is text,
+  price is exact = 0,
+  quantity is tinyint = 1,
+close_class
+
+basket = [new Item("Bread", 1.20, 2), new Item("Cheese", 4.75), new Item("Coffee", 7.99, 3)]
+show basket as table
+
+total is exact = 0
+for_each item in basket: total = total + item.price * item.quantity
+show "Total: {total}"
+show "With the 10% discount: {total - 10%}"
+
+code = "  promo-2026  " | trim | upper
+if code matches "PROMO-####": show bold "Code {code} accepted" in green
+
+winner = random of ["Ana", "Tom", "Lea"]
+show "Today's lucky customer: {winner}"
+
+stock is tinyint = 120
+try_it do
+  stock = stock + 10
+if_wrong with problem do
+  show "Stock problem: {problem}"
+end

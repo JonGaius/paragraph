@@ -1,0 +1,11 @@
+break_time = 1 hours + 30 minutes
+show break_time
+show break_time.minutes
+show break_time * 2
+show 2 hours > 90 minutes
+t = new Time(14, 30)
+show t; show t + 45 minutes; show t + 10 hours
+dt = new DateTime("2026-11-29 14:30")
+show dt; show dt + 1 days + 2 hours; show dt.date; show dt.time; show dt.hour
+show new Duration("2h 30m")
+show hours between dt and dt + 90 minutes

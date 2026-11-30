@@ -1,0 +1,61 @@
+tab = [10, 20, 30]
+x = safe pick 9 of tab
+show x
+show x == nothing
+y = safe pick 2 of tab
+show y
+if y != nothing: show y + 1
+
+n = safe "abc" as int
+show n
+m = safe "42" as int
+if m == nothing: show "not a number"
+else: show m * 2
+
+answer can be int or nothing
+show answer
+answer = 5
+show answer + 1
+
+define find with items, wanted to_do
+  for_each item in items do
+    if item == wanted: return item
+  end
+  return nothing
+end
+r = find([1, 2, 3], 2)
+show r
+r2 = find([1, 2, 3], 9)
+show r2
+
+id can be int or text
+id = 3
+show id
+id = "abc"
+show id
+if id is text: show "text of {size of id} letters"
+if id is int: show "int"
+show id == "abc"
+
+a can be anything
+a = 3.5
+show a
+a = [1, 2]
+if a is array of int: show size of a
+
+define describe_it with v to_do
+  if v == nothing: return "none"
+  return "value {v}"
+end
+show describe_it(safe pick 1 of tab)
+show describe_it(safe pick 7 of tab)
+
+this is class Book with :
+  title is text,
+close_class
+library = [new Book("Dune"), new Book("Emma")]
+found = safe first of library where title == "Zorro"
+if found == nothing: show "not found"
+found2 = safe first of library where title == "Emma"
+if found2 != nothing: show found2.title
+check found2 != nothing and found2.title == "Emma"

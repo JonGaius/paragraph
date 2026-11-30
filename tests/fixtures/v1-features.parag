@@ -1,0 +1,51 @@
+this is class Person with :
+  name is text,
+  boss can be Person or nothing,
+  nickname can be text or nothing = "none",
+close_class
+
+ana has new Person("Ana")
+tom has new Person(name: "Tom", boss: ana)
+show ana
+show tom
+show tom.boss
+b = tom.boss
+if b != nothing: show "{tom.name} works for {b.name}"
+ana.boss = nothing
+ana.nickname = "Annie"
+show ana
+
+scores is array of (int or nothing) = [12, nothing, 15]
+add nothing to scores
+add 7 to scores
+show scores
+total = 0
+for_each s in scores do
+  if s != nothing: total = total + s
+end
+show total
+show scores contains nothing
+mixed is array of (int or text) = [1, "two"]
+add 3 to mixed
+show mixed
+for_each m in mixed: if m is text: show "text: {m}"
+found = [5, nothing]
+show found
+
+doubled = each x of [1, 2, 3] becomes x * 2
+show doubled
+names = each p of [ana, tom] becomes p.name
+show names
+upper_letters = each l of "abc" becomes upper of l
+show upper_letters
+lengths = each w of split "a bb ccc" by " " becomes size of w
+show lengths
+show each n of [1, 2, 3] becomes "#{n}"
+
+show 65 as letter
+show 233 as letter
+show code of 'A'
+show code of "é"
+show each c of "Hal" becomes (code of c + 1) as letter
+ages is map of text to (int or nothing) = {"Ana": 30, "Bob": nothing}
+show ages

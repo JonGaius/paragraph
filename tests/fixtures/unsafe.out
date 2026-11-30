@@ -1,0 +1,6 @@
+-128
+1
+44
+-2147483648
+true
+172 does not fit in a tinyint (-128 to 127)

@@ -1,0 +1,10 @@
+name = "Paragraph"
+show first of name; show first 4 of name; show last 5 of name
+show size of name; show name[3]; show name[1 to 4]
+show name contains "graph"; show position of "graph" in name
+add "!" to name
+show name
+truncate name to 4
+show name
+for_each l in "abc": show l
+show size of "é✓"

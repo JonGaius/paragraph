@@ -1,0 +1,123 @@
+# Journal
+
+## 2026-11-30 — Linux, pour de vrai
+
+- **Fait** : les programmes de test lancés sur un vrai Linux x86-64 (Docker, image `gcc:13`). Un seul problème : `mergesort` n'existe que sur macOS ; le runtime a maintenant son propre tri stable (`stable_sort`). Ensuite, les 61 programmes donnent exactement la même sortie que sur Mac, aussi en collectant à chaque réservation, et le runtime compile sans aucun avertissement (`gcc -Wall`). Nouvelle commande : `npm run test:linux`.
+- **Prochaine étape** : à choisir (Mac ARM, JavaScript et `Page`, cœur / bibliothèque, *bootstrap*).
+
+## 2026-11-30 — v1.0
+
+- **Fait** : Paragraph 1.0. `can be` dans les champs (`boss can be Person or nothing`, qui vaut `nothing` sans valeur) et dans les listes, avec des parenthèses (`array of (int or nothing)`, `map of text to (int or text)`) ; `add`, `remove`, `contains`, `position of` les acceptent. `each x of tab becomes x * 2` : une nouvelle liste transformée (aussi sur un texte). `65 as letter` et `code of 'A'`. Un vieux défaut corrigé au passage : les dictionnaires de dictionnaires (`map of text to map of text to int`) lisaient mal le type de leurs valeurs. 416 tests (dont 146 exemples de la doc).
+- **Où on en est** : dans un nom de type, une union entre parenthèses n'est pas une union du type entier ; le vérificateur et le générateur découpent les « or » au premier niveau seulement. Un élément qui va dans une liste de types mélangés passe dans une boîte (`boxAs`).
+- **Après** : essayer sous Linux, viser le Mac ARM et JavaScript, séparer le cœur et la bibliothèque, puis réécrire le compilateur en Paragraph.
+
+## 2026-11-30 — v0.18
+
+- **Fait** : le shell et `pause`. `paragraph shell` : on tape Paragraph ligne par ligne (blocs sur plusieurs lignes, valeur seule affichée), avec `:help`, `:help nom`, `:test`, `:launch`, `:session`, `:reset`, `:end_it`. `pause` seul devient un point d'arrêt : on lit `total`, `p.name`, `tab[2]`, `ages["Tom"]`, `:vars`, puis `:resume` ou `:end_it`. Décision : on garde `class` (plutôt que `concept`). Chapitre 17 du guide. 407 tests.
+- **Où on en est** : à chaque `pause`, le compilateur écrit une table des variables visibles (nom, description du type, place dans le cadre) ; `pg_pause` lit les commandes et suit les champs et les positions grâce aux descriptions de types. Le shell recompile et rejoue la session à chaque ligne, avec `PG_RANDOM_SEED` et les réponses à `ask` déjà données, et n'affiche que la nouvelle sortie.
+- **Prochaine étape** : vers la v1.0 (à décider : `can be` pour les champs et les tableaux, `each … becomes`, essai réel sous Linux…).
+
+## 2026-11-30 — v0.17
+
+- **Fait** : quatre limites corrigées. L3 : `bigint`, `unsigned bigint` et `exact` deviennent de vrais entiers 64 bits (exacts jusqu'au bout, dépassement détecté par `jo`, multiplication et division des `exact` sur 128 bits dans le runtime ; listes, sommes, dictionnaires, conversions exactes depuis un texte). L9 : jusqu'à 10 erreurs à la fois, sans erreurs « en cascade ». L8 : `launch "x.parag"` compile l'autre programme avec le premier et le lance par `fork`, sans Node. L4 : `build --target linux` (les 58 programmes de test s'assemblent en ELF ; pas encore lancés sur un vrai Linux). 401 tests.
+- **Où on en est** : le vérificateur marque les endroits où un grand nombre rencontre un nombre ordinaire (`toWide`, `toDouble`, `wideTo`) ; le générateur ne fait que suivre ces marques. Les autres entiers restent des `double`, où ils tiennent exactement.
+- **Prochaine étape** : v0.18, le shell (`pause`, `:resume`, `:end_it`, `:test`, `:help`).
+
+## 2026-11-30 — v0.16
+
+- **Fait** : le polymorphisme. Un `Student` va là où on attend une `Person`, et chaque appel choisit la version de la vraie classe (même `my speak()` dans une fonction du parent). Les capacités : `this is ability Printable with : define print close_ability`, `this is class Book can Printable`, vérifiées (fonctions présentes, même nombre de paramètres) ; `array of Printable` ; `t can Printable`. `if p is Student` (avec rétrécissement : `p.school` dans le bloc). `b = &a`, `unlink b`, `b is linked to a`. `lock` / `unlock` sur les variables et les objets. Limite L6 corrigée. Chapitre 16 du guide. 398 tests (dont 141 exemples de la doc).
+- **Où on en est** : la case 0 de chaque objet est l'adresse de la description de sa classe (avec le parent et les capacités), les champs commencent à 1 ; le bit le plus bas sert au verrou. Un appel qui peut atteindre plusieurs versions passe par une table *classe → routine* et `pg_dispatch`. Un lien `&` est une variable « ref » (comme un paramètre `&`) qui garde aussi sa propre case pour `unlink`.
+- **Prochaine étape** : v0.17, les vrais entiers 64 bits, `launch` sans Node, plusieurs erreurs à la fois, Linux.
+
+## 2026-11-30 — v0.15
+
+- **Fait** : `nothing`, `can be`, `safe`. `x can be int or nothing`, `id can be int or text`, `a can be anything` (avec un `hum`), `safe …` (un petit `try_it` autour d'une expression : `safe pick 9 of tab`, `safe "abc" as int`, `safe first of … where`), `return nothing` (une fonction donne alors `T or nothing`), `x is int` / `x is nothing`. Le compilateur suit le chemin du programme : dans `if x != nothing`, après `and`, dans `else`, après `if x == nothing: return`, après `x = 5` ; une boucle oublie ce qu'elle modifie. L'exemple `library.parag` utilise enfin `safe` et `nothing`. Chapitre 15 du guide. 382 tests (dont 134 exemples de la doc).
+- **Où on en est** : `nothing` est la valeur 0x7FF4DEAD00000000 (un NaN qu'aucun calcul ne produit, et qu'aucune adresse ne peut être). `T or nothing` reste un `T` ordinaire ; les autres mélanges sont une boîte `{ type, valeur }` (`pg_box`). Le type « pas de valeur » d'une fonction s'appelle maintenant `void` dans le vérificateur.
+- **Décision** : `can be anything` ne désactive pas la vérification : il faut tester avec `is`. `position of` garde `0` pour « absent ».
+- **Prochaine étape** : v0.16, les capacités (`ability`, `can`) et le polymorphisme, `linked` / `unlink`, `lock` / `unlock`.
+
+## 2026-11-30 — v0.14
+
+- **Fait** : la mémoire. Un ramasse-miettes conservatif (*mark and sweep*) dans le runtime : toutes les réservations passent par `gc_alloc`, les textes du code généré par `pg_asprintf` ; racines = pile depuis `main`, registres (setjmp), segment `__DATA`. Tableaux de tableaux et dictionnaires de tableaux (`grid[2][1] = 5`, `add 7 to grid[2]`), copies profondes par `=`, comparaison par contenu (la « sorte » peut être une description de type). Les champs et les cases modifiés réveillent `when` (L10). Limites L1, L2, L10 corrigées. 364 tests (dont 127 exemples de la doc), et 13 programmes relancés avec une collecte à chaque réservation.
+- **Où on en est** : 3 millions de textes fabriqués : 29 Mo au lieu de 1,2 Go, environ 20 % de temps en plus. Une première version qui triait tous les blocs à chaque collecte était trop lente : les adresses « au milieu d'un bloc » ne sont plus cherchées que dans la pile.
+- **Prochaine étape** : v0.15, `nothing`, `can be`, `safe`.
+
+## 2026-11-30 — v0.13
+
+- **Fait** : réagir et attendre. `when x changes do … end` (après chaque vrai changement : `=`, `&`, verbes des collections ; pas de réveil sur soi-même), `every 1 seconds do … end`, `pause` / `resume` / `stop` (minuteurs et réactions), `wait until`, `unsafe` (entiers qui font le tour, `@` sur les variables, `@x + 8`), « did you mean "total" ? » dans les erreurs, `hum` pour un minuteur sans nom. Spec : réponses aux questions Q1–Q3, nouvelle section 19 (limites et corrections : ramasse-miettes, tableaux de tableaux, entiers 64 bits, Linux / ARM, `launch` sans Node, plusieurs erreurs), feuille de route revue jusqu'à la v0.18. Chapitre 14 du guide. 340 tests (dont 124 exemples de la doc).
+- **Où on en est** : une seule chose à la fois. Les blocs de `when` et `every` sont des routines qui reprennent le cadre de `main` (`L_main_rbp`) ; les réactions tournent via `pg_notify` juste après le rangement, les minuteurs pendant `wait` / `wait until` et après la fin de `main`.
+- **Prochaine étape** : v0.14, la mémoire (ramasse-miettes conservatif, tableaux de tableaux, copies profondes).
+
+## 2026-11-30 — v0.12
+
+- **Fait** : le programme et le système. En-tête `bof … end` (`name`, `author`, `version`, `description`, `authorize`), affiché par `paragraph help`. Permissions `authorize` / `unauthorize` (`files`, `network`, `system`), vérifiées à la compilation (demandées quelque part ?) et à l'exécution (encore données ?). `$args`, `$today`, `$now`, `$os`, `$HOME` et les variables d'environnement. `File` et `Folder` : `put … in`, `add … to` (une ligne), `read`, `exists`, `name of`, `path of`, `files of`, `folders of`, `all files under`, `folder above`. `all keys under` pour les documents, et les dates rangées en `"2026-11-30"` dans un document. `get` (avec curl). `use "math.parag"` / `use f from "…"` avec `public`, `launch "x.parag" with …`, `quit`. L'exemple `library.parag` marche enfin en entier. Chapitre 13 du guide. 321 tests (dont 116 exemples de la doc).
+- **Où on en est** : une nouvelle étape, `src/modules.js`, fusionne les fichiers utilisés avant le vérificateur (fonctions renommées `math.double_it`, chaque nœud garde son fichier pour les messages d'erreur). `main` donne `argc` / `argv` au runtime. `launch` relance la commande `paragraph` sur l'autre fichier.
+- **Reporté** : `:end_it`, qui viendra avec le shell interactif.
+- **Prochaine étape** : v0.13, `unsafe`, `when … changes`, `every`, `wait until`, `pause` / `resume` / `stop`.
+
+## 2026-11-30 — v0.11
+
+- **Fait** : tous les types de nombres (`tinyint` … `unsigned bigint`, vérifiés au rangement : `130 does not fit in a tinyint`), `float`, `exact` (millionièmes exacts : `0.1 + 0.2 == 0.3`), `20%` (`price - 10%`), `5!`, `as hex` / `as binary`, `convert … in …`, arrondis (`rounded of`, `floor`, `ceil`, `abs`, `root`, `round … to`), outils du texte (`upper`, `trim`, `starts_with`, `matches` avec `*` `_` `#`), hasard (`random`, `shuffle`), `wait`, `ask` (et `launch` qui laisse le programme lire le clavier), `swap`, `next` / `previous`, `add … behind` / `ahead of`, `show … as table`, `show bold … in red`. Chapitre 12 du guide. 289 tests (dont 108 exemples de la doc).
+- **Où on en est** : les nombres restent des doubles ; chaque rangement applique un « plan » décidé par le vérificateur (vérifier la plage, arrondir en float, compter en millionièmes).
+- **Prochaine étape** : v0.12, le programme et le système (`bof`, `authorize`, `$`, fichiers, réseau, `use`, `public`, `quit`).
+
+## 2026-11-30 — v0.10
+
+- **Fait** : les objets intégrés. `List` (tableau partagé, `new List of T`), `Set` (sans doublons, sans positions), `Document` (niveaux créés seuls, JSON en sortie, `texte as Document` en entrée), `Date` / `Time` / `DateTime` (calendrier, mois qui s'arrêtent au dernier jour, champs, minuit), `Duration` et les unités (`3 days`, `1 hour`), `… between`, `is before` / `is after`, et `as` (avancé de la v0.11 : nombres, textes, booléens, lettres, dates, documents). Chapitre 11 du guide. 265 tests (dont 99 exemples de la doc).
+- **Décision** : `Date`, `Time`, `DateTime`, `Duration` se rangent avec `=` (elles ne changent jamais) ; `has` est pour ce qui change. La spec est mise à jour.
+- **Prochaine étape** : v0.11, les nombres de taille fixe, `exact`, `convert`, `%`, `!`, le hasard, `wait`, les outils du texte.
+
+## 2026-11-30 — v0.9
+
+- **Fait** : les classes et les objets. `this is class … with : … close_class` (champs typés avec défaut, fonctions, `my`), `from`, `new` (par position ou par nom), `create`, `has` (et `=` refusé pour un objet), `copy of`, `private` (caché aussi à l'affichage), `readonly`, `public`, `this is object` (objet unique, visible des fonctions), `this is choice … between` (une ligne, ou plusieurs avec `close_choice`), `@`, `==` par contenu, `sort` / `sorted` / `top` `… by`, `where` qui comprend les champs, `add … to shelf.books`. Chapitre 10 du guide. 255 tests (dont 87 exemples de la doc).
+- **Où on en est** : un objet est l'adresse d'un bloc de champs (`pg_object_new`) ; une méthode est une fonction avec l'objet en premier argument. Le compilateur écrit des descriptions de types dans `.data` pour que le runtime affiche et compare tout (`pg_value_to_text`, `pg_value_equal`). Un choix est un numéro.
+- **Prochaine étape** : v0.10, les objets intégrés (`List`, `Set`, `Document`, `Date`, `Time`, `Duration`). Reportés : capacités et polymorphisme, `linked` / `unlink`, `lock` / `unlock`.
+
+## 2026-11-30 — v0.8
+
+- **Fait** : les erreurs. `hum` (avertissement, en jaune), `oops`, `check` (avec ou sans message), `try_it` / `if_wrong` (`with problem`) / `if_good` / `anyway`, `retry … times`, blocs `test` et la commande `paragraph test`. `add` étant réservé depuis la v0.7, les exemples de la spec utilisent `plus`. 158 tests.
+- **Où on en est** : toutes les erreurs (code généré, runtime, `oops`, `check`) passent par `pg_raise`. `try_it` pose un point de retour avec `setjmp`, appelé directement par l'assembleur ; `pg_raise` y saute avec `longjmp`. `return` / `end_here` / `skip` retirent les points de retour qu'ils quittent.
+- **Puis** : la documentation du langage, « Apprendre Paragraph » (`docs/learn/`) : 9 chapitres progressifs (premiers pas, valeurs, calculs, texte, décisions, boucles, fonctions, collections, erreurs et tests) avec exemples, encadrés et exercices corrigés, un aide-mémoire et une page « Bientôt ». Les 75 exemples sont vérifiés à chaque `npm test` (`tests/docs.test.js`) : 233 tests.
+- **Prochaine étape** : v0.9, les classes et les objets (`this is class`, `new`, `has`, `my`, `private`, `readonly`, `choice … between`).
+
+## 2026-11-30 — v0.7
+
+- **Fait** : les collections. Tableaux `[…]` et `array of T`, positions à partir de 1, `pick`, `first`/`last` (avec nombre), parties `a to b`, `size`, `position`, `contains`, `is empty`, `add` (`at`, plusieurs), `remove` (`all`, `pick`), `replace`, `cut`, `truncate`, `clear`, `sort`, `reverse`, `sorted`, `reversed`, `unique`, `copy`, `sum`, `average`, `top`/`bottom`, `join`, `split`, `+`, `==`, `where`/`it`/`all`/`count`, `|`, `for_each` sur une liste ou un texte, dictionnaires `{…}` avec `put`, `keys`, `values`. Texte manipulé comme une suite de lettres (UTF-8). Textes autorisés dans `{…}`. `tab`, `newline`… ne sont plus réservés. 146 tests.
+- **Où on en est** : nouveau runtime en C (`src/runtime/paragraph_runtime.c`), compilé avec chaque programme ; une valeur = 64 bits (double ou adresse). `=` copie les collections. Les mots de la bibliothèque (`first`, `size`…) ne sont pas réservés : le parser revient en arrière s'ils ne sont pas suivis de `of`.
+- **Prochaine étape** : v0.8, les erreurs (`hum`, `oops`, `check`, `try_it` / `if_wrong` / `if_good` / `anyway`, `safe`, `retry`, `test` et `:test`, `pause`). Côté assembleur : sauter hors d'un calcul en cours quand une erreur est rattrapée (setjmp / longjmp).
+
+## 2026-11-30 — v0.6
+
+- **Fait** : spec : `this is choice … between`, `if_good` / `anyway` pour `try_it`. Puis la v0.6, les fonctions : `define … with … to_do … end` ou `:`, `return` (zéro, une ou plusieurs valeurs), paramètres par défaut, arguments nommés, `&`, récursion, description en première ligne + `paragraph help`, actions `to_do` / `do_it`, premier avertissement (`hum:` fonction jamais utilisée). 130 tests.
+- **Où on en est** : une fonction ne voit que ses paramètres, ses variables et les constantes (rangées dans `.data`). Une version (spécialisation) par combinaison de types d'arguments, chacune compilée en routine avec `call` / `ret` et son propre cadre de pile. `&` passe une adresse.
+- **Prochaine étape** : v0.7, les collections (tableaux `[…]`, `map`, `for_each` sur une liste, `add`, `remove`, `pick`, `where`, `top`, `|`). Côté assembleur : des blocs de mémoire de taille variable (malloc / realloc).
+
+## 2026-11-30 — v0.5
+
+- **Fait** : règle des blocs `do … end` ou `:` (une instruction sur la même ligne), ajoutée à la spec pour tous les blocs (y compris `define` et `to_do`). Puis la v0.5 : `repeat … times`, `while`, `repeat until`, `for_each … in a to b step s`, `end_here`, `skip`, `depending_on` (valeurs, plages, texte, `otherwise`), `if` sur une ligne avec `:`. 110 tests.
+- **Où on en est** : les boucles sautent en arrière ; une pile des boucles sert à `end_here` / `skip`. Le compteur de `for_each` est recalculé (départ + k × pas) pour éviter la dérive des décimaux. Le vérificateur réserve des cases cachées et sait qu'une boucle peut tourner zéro fois.
+- **Prochaine étape** : v0.6, les fonctions (`define … with … to_do`, `:` sur une ligne, `return`, paramètres par défaut, plusieurs valeurs de retour, `&`). Côté assembleur : de vraies fonctions avec `call` / `ret`, leur propre cadre de pile, et les portées (scopes).
+
+## 2026-11-30 — v0.4
+
+- **Fait** : le texte. Types `text` et `letter`, interpolation `{…}` (n'importe quelle valeur), `{newline}` `{tab}` `{quote}` `{apostrophe}` `{{` `}}`, textes sur plusieurs lignes nettoyés, texte brut entre backticks, `+` entre textes, `==` / `!=` sur les textes, accents et symboles (UTF-8). 90 tests.
+- **Où on en est** : un texte est l'adresse d'une chaîne terminée par un octet nul ; les textes du programme sont dans `.data`, ceux construits à l'exécution sont faits par `asprintf` (mémoire pas encore libérée). Le lexer découpe chaque texte en morceaux et se rappelle lui-même sur chaque `{…}`.
+- **Prochaine étape** : v0.5, les boucles (`repeat … times`, `while`, `until`, `end_here`, `skip`), les plages `1 to 10 step 2` et `depending_on`. Côté assembleur : des sauts vers l'arrière.
+
+## 2026-11-30 — `can be` + v0.3
+
+- **Fait** : `can be` dans la spec (remplace `any` et `T or nothing`, avec un `hum` pour `can be anything`), `not` placé après les comparaisons. Puis la v0.3 : `bool`, `true` / `false`, `== != < > <= >= ~`, `and` / `or` / `not` (avec court-circuit), `?`, `if` / `but if` / `else`. 75 tests.
+- **Où on en est** : les booléens valent 1.0 / 0.0 dans le programme généré ; `if` devient des étiquettes et des sauts (`je`, `jmp`). Le vérificateur refuse toute conversion cachée (0 n'est pas false) et détecte une variable qui n'a de valeur que dans certaines branches d'un `if`.
+- **Prochaine étape** : v0.4, le texte (`text`, `letter`), l'interpolation `{ }`, les caractères spéciaux `{newline}`… Côté assembleur : chaînes dans la section `.data`, et premières allocations de mémoire pour construire du texte.
+
+## 2026-11-30 — coloration + v0.2
+
+- **Fait** : coloration du code (palette riche) pour la doc et pour VS Code, à partir d'une seule grammaire TextMate (`editors/`). Puis la v0.2 : variables, `is` (`int`, `decimal`), `always`, commentaires `#…#`, `;`, `^`, `mod`, et une nouvelle étape, le vérificateur (`src/checker.js`). 51 tests.
+- **Où on en est** : les variables vivent sur la pile du programme généré ; `^` et `mod` appellent `pow` et `fmod` de la bibliothèque C, avec alignement de la pile. Les erreurs de sens (variable inconnue, constante modifiée, int qui reçoit un decimal) sont détectées avant de générer l'assembleur.
+- **Prochaine étape** : v0.3, les booléens, les comparaisons et `if` / `but if` / `else`. Côté assembleur : premières étiquettes et sauts conditionnels (`jne`, `jmp`).
+
+## 2026-11-29 — v0.1
+
+- **Fait** : conception complète du langage (SPEC.md v0.10), puis le compilateur v0.1 : lexer, parser, générateur d'assembleur x86-64, commande `paragraph` (launch / build / asm), 26 tests, documentation VitePress.
+- **Où on en est** : `show` avec des nombres, `+ - * /`, parenthèses et `-` unaire, compilés en programme natif. Division par zéro et erreurs de syntaxe avec ligne, colonne et `^`.
+- **Prochaine étape** : v0.2, les variables (`=`, `is`, `always`) et les commentaires `#…#`. Il faudra réserver de la place pour les variables sur la pile du programme généré.

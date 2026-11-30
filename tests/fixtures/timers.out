@@ -1,0 +1,14 @@
+Timer(every 10ms, active)
+tick 1
+tick 2
+tick 3
+three ticks
+Timer(every 10ms, stopped)
+paused
+left 2
+left 1
+left 0
+countdown done
+caught: the timer failed
+n = 3
+end of the main program

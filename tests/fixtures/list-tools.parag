@@ -1,0 +1,18 @@
+queue = ["Ana", "Tom", "Lea"]
+add "Max" behind "Tom" in queue
+add "Zoe" ahead of "Ana" in queue
+show queue
+show next of "Tom" in queue; show previous of "Tom" in queue
+p = 1; q = 2
+swap p and q
+show "{p} {q}"
+swap queue[1] and queue[5]
+show queue
+dice = random 1 to 6
+show dice >= 1 and dice <= 6
+tab = [1, 2, 3]
+shuffle tab
+show sum of tab; show tab contains random of tab
+n = "42"
+convert n in int
+show n + 1

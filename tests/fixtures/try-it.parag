@@ -1,0 +1,34 @@
+try_it do
+  x = 10 / 0
+  show "never shown"
+if_wrong with problem do
+  show "caught: {problem}"
+if_good do
+  show "good"
+anyway do
+  show "anyway"
+end
+try_it: y = 2
+if_wrong: show "no"
+if_good: show "all good"
+define risky with n to_do
+  check n >= 0, "n must be positive"
+  return n * 2
+end
+try_it do
+  show risky(5)
+  show risky(-1)
+if_wrong with problem do
+  show "caught: {problem}"
+end
+tab = [1, 2]
+try_it do
+  show tab[9]
+if_wrong with problem do
+  show problem
+end
+try_it do
+  check 1 == 2
+if_wrong with problem do
+  show problem
+end

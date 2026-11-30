@@ -1,0 +1,7 @@
+this is class Box with :
+  size is int,
+close_class
+
+b has new Box(1)
+lock b
+b.size = 2

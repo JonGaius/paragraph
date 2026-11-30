@@ -1,0 +1,5 @@
+✓ addition works
+✓ decimals are close enough
+✗ tax: with_tax(100) should be 120
+✗ runtime errors are caught: tab has 1 item, there is no item 5
+2 tests passed, 2 failed

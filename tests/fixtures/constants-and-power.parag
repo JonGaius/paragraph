@@ -1,0 +1,7 @@
+PI is always 3.14159
+radius is decimal = 2
+show PI * radius ^ 2
+show 2 ^ 3 ^ 2
+show -2 ^ 2
+show 2 ^ -1
+show 10 mod 3; show -7 mod 3; show 7.5 mod 2

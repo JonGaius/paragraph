@@ -1,0 +1,5 @@
+show upper of "hello"; show lower of "HeLLo"; show capitalize of "paragraph"
+show "[{trim of "  hi  "}]"
+show "notes.parag" ends_with ".parag"; show "Ana" starts_with "A"
+show "AB-123" matches "AB-###"; show "cat" matches "c_t"; show "notes.txt" matches "*.parag"
+show "  paragraph  " | trim | capitalize

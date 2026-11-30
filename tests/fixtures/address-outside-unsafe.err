@@ -1,0 +1,3 @@
+Error at address-outside-unsafe.parag, line 2, column 5: "@" gives where an object lives, but this is an int (inside "unsafe", "@" also gives where a variable lives)
+  y = @x + 8
+      ^

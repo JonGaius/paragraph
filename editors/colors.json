@@ -1,0 +1,22 @@
+{
+  "description": "Rich palette for Paragraph. Single source of truth, used by the VitePress docs and the VS Code extension.",
+  "rules": [
+    { "name": "Structure", "scope": ["keyword.control.paragraph"], "dark": "#C792EA", "light": "#7C3AED" },
+    { "name": "Definitions", "scope": ["keyword.other.definition.paragraph"], "dark": "#C792EA", "light": "#7C3AED", "fontStyle": "bold" },
+    { "name": "Types and links", "scope": ["storage.type.paragraph", "storage.modifier.paragraph"], "dark": "#82AAFF", "light": "#2563EB" },
+    { "name": "Actions", "scope": ["support.function.action.paragraph"], "dark": "#F78C6C", "light": "#C2410C" },
+    { "name": "Library", "scope": ["support.function.library.paragraph"], "dark": "#89DDFF", "light": "#0E7490" },
+    { "name": "Class names", "scope": ["entity.name.type.paragraph"], "dark": "#FFCB6B", "light": "#A16207" },
+    { "name": "Text", "scope": ["string.quoted.double.paragraph", "string.quoted.single.paragraph", "string.quoted.other.raw.paragraph"], "dark": "#C3E88D", "light": "#15803D" },
+    { "name": "Interpolation braces", "scope": ["punctuation.section.interpolation.paragraph"], "dark": "#7FDBCA", "light": "#0F766E", "fontStyle": "bold" },
+    { "name": "Special characters", "scope": ["constant.character.special.paragraph"], "dark": "#7FDBCA", "light": "#0F766E", "fontStyle": "italic" },
+    { "name": "Numbers and values", "scope": ["constant.numeric.paragraph", "constant.language.paragraph", "constant.other.paragraph"], "dark": "#FF9CAC", "light": "#BE123C" },
+    { "name": "Comments", "scope": ["comment.block.paragraph"], "dark": "#697098", "light": "#6B7280", "fontStyle": "italic" },
+    { "name": "Warning", "scope": ["keyword.other.warning.paragraph"], "dark": "#FFD866", "light": "#B45309", "fontStyle": "bold" },
+    { "name": "Errors", "scope": ["keyword.control.error.paragraph"], "dark": "#FF5370", "light": "#DC2626" },
+    { "name": "Danger", "scope": ["keyword.other.danger.paragraph"], "dark": "#FF5370", "light": "#DC2626", "fontStyle": "bold underline" },
+    { "name": "System and references", "scope": ["variable.language.system.paragraph", "keyword.operator.reference.paragraph"], "dark": "#F07AE0", "light": "#A21CAF" },
+    { "name": "Self", "scope": ["variable.language.self.paragraph"], "dark": "#82AAFF", "light": "#2563EB", "fontStyle": "italic" },
+    { "name": "Shell commands", "scope": ["keyword.other.shell.paragraph"], "dark": "#F78C6C", "light": "#C2410C", "fontStyle": "italic" }
+  ]
+}

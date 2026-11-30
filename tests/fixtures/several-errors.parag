@@ -1,0 +1,5 @@
+x = 1
+show y
+z = "a" + 2
+show z
+show x + true

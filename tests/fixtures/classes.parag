@@ -1,0 +1,22 @@
+this is class Person with :
+  name is text, age is int = 0,
+  private secret is text = "x"
+  readonly rating is int = 0,
+  define greet: show "Hello, I am {my name}, {my age} years old"
+  define birthday: my age = my age + 1
+  define rate with stars to_do
+    check stars >= 1 and stars <= 5, "a rating goes from 1 to 5"
+    my rating = stars
+  end
+  define describe: return "{my name} ({my age})"
+close_class
+ana has new Person(name: "Ana", age: 30)
+ana.greet()
+ana.birthday()
+show ana.age
+ana.rate(4)
+show ana.rating
+show ana
+show ana.describe()
+try_it: ana.rate(9)
+if_wrong with problem: show problem

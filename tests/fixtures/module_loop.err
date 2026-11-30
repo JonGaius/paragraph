@@ -1,0 +1,3 @@
+Error at module_loop.parag, line 1, column 5: these files use each other in a loop: module_loop.parag → module_loop.parag
+  use "module_loop.parag"
+      ^

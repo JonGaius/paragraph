@@ -1,0 +1,18 @@
+#
+Paragraph v0.2: variables, constants, types and comments.
+#
+
+PI is always 3.14159
+
+radius is decimal = 2.5
+sides is int = 6
+
+area = PI * radius ^ 2
+perimeter = 2 * PI * radius
+
+show area
+show perimeter
+
+#a few checks on whole numbers#
+show sides ^ 2
+show 17 mod 5; show 2 ^ 10

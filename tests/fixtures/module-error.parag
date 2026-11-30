@@ -1,0 +1,2 @@
+use "modules/geometry.parag"
+show geometry.first_char("abc")

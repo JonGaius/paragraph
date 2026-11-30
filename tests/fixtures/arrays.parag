@@ -1,0 +1,17 @@
+tab = [10, 20, 30, 40, 50]
+show tab
+show tab[1]; show pick 2 of tab; show first of tab; show last of tab
+show tab[2 to 4]; show first 2 of tab; show last 2 of tab
+show size of tab; show position of 30 in tab; show tab contains 20; show tab is empty
+add 60 to tab
+add 5 to tab at 1
+add [70, 80] to tab
+remove 30 from tab
+remove pick 1 of tab
+tab[1] = 99
+replace 40 with 44 in tab
+x = cut pick 1 of tab
+show x
+truncate tab to 3
+show tab
+for_each s in [1, 2, 3]: show s * 10

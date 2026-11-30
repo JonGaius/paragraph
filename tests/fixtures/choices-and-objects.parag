@@ -1,0 +1,25 @@
+this is choice Color between: red, green, blue
+this is choice Size between :
+  small, medium,
+  large
+close_choice
+this is object settings with :
+  theme is text = "dark",
+  size is Size = Size.medium,
+  define toggle to_do
+    if my theme == "dark": my theme = "light"
+    else: my theme = "dark"
+  end
+close_object
+c = Color.red
+show c; show c == Color.red
+for_each col in Color: show col
+depending_on c do
+  is Color.red: show "stop"
+  otherwise: show "go"
+end
+show settings
+settings.toggle()
+show settings.theme
+define current_theme: return settings.theme
+show current_theme()

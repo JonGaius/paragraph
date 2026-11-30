@@ -1,0 +1,3 @@
+Error at did-you-mean.parag, line 2, column 6: unknown variable "totl" (did you mean "total"?)
+  show totl + 1
+       ^

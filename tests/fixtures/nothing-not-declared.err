@@ -1,0 +1,3 @@
+Error at nothing-not-declared.parag, line 2, column 5: "n" is int (from its first value, line 1), it cannot be nothing: declare it with "can be", like "n can be int or nothing"
+  n = nothing
+      ^

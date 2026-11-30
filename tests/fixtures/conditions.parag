@@ -1,0 +1,26 @@
+c = 2
+d = 4
+b = c + d
+big = b > 5?
+show big
+
+if b < d do
+  a = b - 2
+but if b == d do
+  a = 0
+else do
+  a = b * 2
+end
+show a
+
+age = 15
+if age < 13 do
+  show 1
+but if age < 18 do
+  show 2
+else do
+  show 3
+end
+
+if age > 100 do show 0 end
+show age

@@ -1,0 +1,3 @@
+show "before the error"
+tab = [1, 2]
+show tab[5]

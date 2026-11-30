@@ -1,0 +1,37 @@
+#
+Paragraph v0.7: arrays, maps, "where", "|" and texts as sequences of letters.
+#
+
+scores = [12, 7, 15, 7, 20]
+
+show "Scores: {scores}"
+show "Best: {top of scores}, average: {average of scores}"
+show "Without doubles, sorted: {scores | unique | sorted}"
+show "The 3 best: {top 3 of scores}"
+
+good = all of scores where it >= 12
+show "Good scores: {join good with ", "}"
+show "{count of scores where it == 7} times 7"
+
+add 18 to scores
+remove all 7 from scores
+show "Now: {scores} ({size of scores} scores)"
+
+#a shopping list#
+list is array of text = []
+add "bread" to list
+add "milk" to list
+add "eggs" to list at 1
+for_each item in list: show "- {item}"
+
+#prices#
+prices = {"bread": 1.2, "milk": 0.9}
+put 2.5 in prices at "eggs"
+total is decimal = 0
+for_each item in list: total = total + prices[item]
+show "Total: {total}"
+
+#a text is a sequence of letters#
+word = "Paragraph"
+show "{word} has {size of word} letters, starts with {first of word}"
+for_each l in first 4 of word: show l

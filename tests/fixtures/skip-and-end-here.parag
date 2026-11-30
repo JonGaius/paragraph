@@ -1,0 +1,11 @@
+for_each i in 1 to 10 do
+  if i mod 2 == 0: skip
+  if i > 7: end_here
+  show "odd {i}"
+end
+repeat 2 times do
+  for_each j in 1 to 3 do
+    if j == 2: end_here
+    show j
+  end
+end

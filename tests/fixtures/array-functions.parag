@@ -1,0 +1,13 @@
+scores = [12, 7, 15, 7, 20]
+show sorted of scores; show reversed of scores; show unique of scores
+sort scores descending
+show scores
+show sum of scores; show average of scores
+show top of scores; show top 2 of scores; show bottom 2 of scores
+show join scores with ", "
+show split "a,b,c" by ","
+show scores | unique | sorted | first 3
+show all of scores where it > 10
+show count of scores where it == 7
+show first of scores where it < 10
+show last of scores where it > 10

@@ -1,0 +1,48 @@
+#
+Paragraph v0.8: warnings, errors, try_it and tests.
+#
+
+define safe_divide with a, b to_do
+  "Divides a by b, refuses to divide by zero."
+  check b != 0, "cannot divide {a} by zero"
+  return a / b
+end
+
+define average with numbers to_do
+  check size of numbers > 0, "the list is empty"
+  return sum of numbers / size of numbers
+end
+
+age = 130
+if age > 120: hum "age looks strange: {age}"
+
+try_it do
+  show safe_divide(10, 4)
+  show safe_divide(1, 0)
+if_wrong with problem do
+  show "Problem: {problem}"
+if_good do
+  show "Everything worked"
+anyway do
+  show "Done with the divisions"
+end
+
+#a flaky operation, tried several times#
+attempts = 0
+try_it do
+  attempts = attempts + 1
+  if attempts < 3: oops "not ready yet"
+  show "Ready after {attempts} attempts"
+if_wrong do
+  retry 5 times
+end
+
+#run them with: paragraph test errors.parag#
+test "safe_divide divides": check safe_divide(9, 3) == 3
+test "average of a list": check average([2, 4, 6]) == 4
+test "safe_divide refuses zero" do
+  refused = false
+  try_it: x = safe_divide(1, 0)
+  if_wrong: refused = true
+  check refused
+end

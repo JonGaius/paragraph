@@ -1,0 +1,22 @@
+Person(name: "Ana", boss: nothing, nickname: "none")
+Person(name: "Tom", boss: Person(name: "Ana", boss: nothing, nickname: "none"), nickname: "none")
+Person(name: "Ana", boss: nothing, nickname: "none")
+Tom works for Ana
+Person(name: "Ana", boss: nothing, nickname: "Annie")
+[12, nothing, 15, nothing, 7]
+34
+true
+[1, "two", 3]
+text: two
+[5, nothing]
+[2, 4, 6]
+["Ana", "Tom"]
+["A", "B", "C"]
+[1, 2, 3]
+["#1", "#2", "#3"]
+A
+é
+65
+233
+['I', 'b', 'm']
+{"Ana": 30, "Bob": nothing}

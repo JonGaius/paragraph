@@ -1,0 +1,3 @@
+Error at narrowing-loop.parag, line 3, column 8: "x" can be an int or nothing: check it first, like "if x != nothing do … end"
+    show x + 1
+         ^

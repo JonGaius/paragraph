@@ -1,0 +1,8 @@
+use "modules/geometry.parag"
+use circle_area from "modules/geometry.parag"
+
+show geometry.circle_area(2)
+show circle_area(1)
+show geometry.PI
+p has new Point(3, 4)
+show geometry.describe_point(p)

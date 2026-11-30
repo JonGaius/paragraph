@@ -1,0 +1,3 @@
+Error at union-unchecked.parag, line 2, column 6: "x" can be an int or nothing: check it first, like "if x != nothing do … end"
+  show x + 1
+       ^

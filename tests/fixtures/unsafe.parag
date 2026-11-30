@@ -1,0 +1,16 @@
+unsafe do
+  small is tinyint = 127
+  small = small + 1
+  show small
+  byte is unsigned tinyint = 255
+  byte = byte + 2
+  show byte
+  show 300 as tinyint
+  big is int = 2147483647
+  big = big + 1
+  show big
+  x = 7
+  show @x + 8 != @x
+end
+try_it: small = small + 300
+if_wrong with problem: show problem

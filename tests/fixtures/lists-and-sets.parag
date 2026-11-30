@@ -1,0 +1,17 @@
+library is List of int
+library has new List()
+add 3 to library
+add 1 to library
+other has library
+add 5 to other
+show library
+show sorted of library
+names has new List("Ana", "Tom")
+show names[1]
+s has new Set("red", "blue")
+add "red" to s
+add "green" to s
+add ["blue", "pink"] to s
+show s
+show s contains "pink"; show size of s
+for_each c in s: show c

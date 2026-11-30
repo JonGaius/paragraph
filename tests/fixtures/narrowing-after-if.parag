@@ -1,0 +1,3 @@
+x can be int or nothing = 5
+if true: x = nothing
+show x + 1

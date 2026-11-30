@@ -1,0 +1,27 @@
+define first_even with numbers to_do
+  for_each n in numbers do
+    if n mod 2 == 0: return n
+  end
+  return nothing
+end
+
+found = first_even([3, 5, 8, 9])
+if found == nothing: quit "no even number"
+show found * 10
+
+name can be text or nothing
+show name
+name = "Ana"
+show "{name} has {size of name} letters"
+
+id can be int or text
+id = 42
+if id is int and id > 40: show "a big number"
+id = "A-42"
+if not (id is int): show "a code: {id}"
+
+value can be int or nothing = safe "12" as int
+while value != nothing and value < 50 do
+  value = value * 2
+end
+show value

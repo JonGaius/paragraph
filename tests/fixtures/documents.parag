@@ -1,0 +1,13 @@
+user has new Document
+user.name = "Ana"
+user.age = 30
+user.address.city = "Paris"
+user.tags = ["admin", "dev"]
+show user
+show user.address.city
+show user.age as int + 1
+show user contains "name"; show keys of user; show size of user
+data has `{"title": "Dune", "pages": 412, "ok": true, "list": [1, 2]}` as Document
+show data.title; show data.pages as int; show data.ok as bool; show data
+try_it: show data.missing
+if_wrong with problem: show problem

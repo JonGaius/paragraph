@@ -1,0 +1,10 @@
+define fact with n to_do
+  if n <= 1: return 1
+  return n * fact(n - 1)
+end
+define fib with n to_do
+  if n < 2: return n
+  return fib(n - 1) + fib(n - 2)
+end
+show fact(10)
+show fib(15)

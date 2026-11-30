@@ -1,0 +1,4 @@
+if 1 < 2 do
+  y = 1
+end
+show y

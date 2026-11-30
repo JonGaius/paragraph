@@ -1,0 +1,3 @@
+Error at no-permission.parag, line 2, column 6: "$HOME" needs the permission "system": write "authorize system" before (a program has no access to the system by default)
+  show $HOME
+       ^

@@ -1,0 +1,29 @@
+grid is array of array of int = [[1, 2], [3, 4]]
+show grid
+show grid[2][1]
+grid[2][1] = 30
+add 5 to grid[1]
+add [7, 8] to grid
+show grid
+row = grid[1]
+add 99 to row
+show row
+show grid[1]
+copy_grid = grid
+grid[1][1] = 100
+show copy_grid[1]
+show grid contains [7, 8]
+show position of [30, 4] in grid
+for_each r in grid: show "{size of r} items: {r}"
+empty_rows is array of array of text = [[], ["a"]]
+show empty_rows
+scores is map of text to array of int = {"Ana": [12, 15], "Tom": [9]}
+add 18 to scores["Tom"]
+show scores
+show scores["Tom"][2]
+cube = [[[1]]]
+show cube[1][1][1]
+show join grid with " | "
+show unique of [[1], [1], [2]]
+remove [7, 8] from grid
+show grid

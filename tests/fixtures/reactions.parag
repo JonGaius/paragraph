@@ -1,0 +1,36 @@
+count = 0
+watcher has when count changes do
+  show "count is now {count}"
+end
+
+count = 1
+count = 1          #same value: nothing happens#
+count = count + 1
+pause watcher
+count = 10         #paused#
+resume watcher
+count = 11
+show watcher
+
+define add_ten with &n: n = n + 10
+add_ten(&count)    #changed through "&"#
+
+name = "Ana"
+when name changes: show "name: {name}"
+name = "Ana"
+name = "Tom"
+
+cart is array of text = []
+when cart changes: show "cart has {size of cart} item(s)"
+add "apple" to cart
+add "pear" to cart
+remove "apple" from cart
+
+level = 0
+when level changes: level = 5   #a reaction does not wake itself up#
+level = 1
+show level
+
+stop watcher
+count = 99
+show watcher

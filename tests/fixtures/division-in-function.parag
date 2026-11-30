@@ -1,0 +1,2 @@
+define safe_div with a, b: return a / b
+show safe_div(1, 0)

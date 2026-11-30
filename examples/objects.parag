@@ -1,0 +1,53 @@
+#
+Paragraph v0.9: classes, objects, "has", inheritance, unique objects and choices.
+#
+
+this is choice Status between: to_read, reading, finished
+
+this is class Book with :
+  title is text, author is text, pages is int = 0,
+  status is Status = Status.to_read,
+  readonly rating is int = 0,
+
+  define rate with stars to_do
+    "Gives 1 to 5 stars, and marks the book as finished."
+    check stars >= 1 and stars <= 5, "a rating goes from 1 to 5"
+    my rating = stars
+    my status = Status.finished
+  end
+
+  define describe: return "{my title} by {my author} ({my pages} pages)"
+close_class
+
+this is class Comic from Book with :
+  artist is text = "unknown"
+  define describe: return "{my title}, drawn by {my artist}"
+close_class
+
+this is object shelf with :
+  owner is text = "Ana",
+  books is array of Book = [],
+close_object
+
+add new Book("Dune", "Frank Herbert", 412) to shelf.books
+add new Book("The Little Prince", "Antoine de Saint-Exupery", 96) to shelf.books
+add new Book("1984", "George Orwell", 328) to shelf.books
+
+dune has first of shelf.books where title == "Dune"
+dune.status = Status.reading
+prince has first of shelf.books where title == "The Little Prince"
+prince.rate(5)
+
+show "{shelf.owner}'s books:"
+for_each book in shelf.books do
+  depending_on book.status do
+    is Status.to_read: show "  to read   {book.describe()}"
+    is Status.reading: show "  reading   {book.describe()}"
+    is Status.finished: show "  finished  {book.describe()}, {book.rating}/5"
+  end
+end
+
+show "Longest: {(top of shelf.books by pages).title}"
+
+asterix has new Comic("Asterix", "Goscinny", 48, artist: "Uderzo")
+show asterix.describe()

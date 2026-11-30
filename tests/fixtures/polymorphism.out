@@ -1,0 +1,14 @@
+Book: Dune
+-> Dune
+Invoice: 42
+-> invoice of 42
+true
+[Book(title: "Dune"), Invoice(total: 42)]
+Hello, I am Ana
+a person
+Hi! Tom from MIT
+a person
+  studies at MIT
+Student(name: "Lea", school: "ENS")
+true
+Student(name: "Lea", school: "ENS")

@@ -1,0 +1,4 @@
+authorize system
+show $os
+unauthorize system
+show $os

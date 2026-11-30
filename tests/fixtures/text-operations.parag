@@ -1,0 +1,11 @@
+first = "Ana"
+last = "Lopez"
+full = first + " " + last
+show full
+initial is letter = 'A'
+show initial
+show "Initial: {initial}"
+show first == "Ana"; show first != "Ana"; show initial == 'A'
+greeting is text = 'x'
+show greeting
+show ""

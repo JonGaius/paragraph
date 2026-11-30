@@ -1,0 +1,154 @@
+bof
+  name = "My Library"
+  author = "Ana"
+  version = "0.1"
+  authorize files, system
+end
+
+#
+A small program to keep track of the books I read.
+#
+
+MAX_BOOKS is always 100
+
+this is choice Status between :
+  to_read, reading, finished
+close_choice
+
+
+#---------- What is a book? ----------#
+
+this is class Book with :
+  title is text,
+  author is text,
+  pages is int = 0,
+  status is Status = Status.to_read,
+  readonly rating is tinyint = 0,
+
+  define rate with stars to_do
+    check stars >= 1 and stars <= 5, "a rating goes from 1 to 5"
+    my rating = stars
+    my status = Status.finished
+  end
+
+  define describe to_do
+    "A short sentence presenting the book."
+    return "{my title} by {my author} ({my pages} pages)"
+  end
+close_class
+
+
+#---------- My library ----------#
+
+library has new List of Book
+
+add new Book(title: "Dune", author: "Frank Herbert", pages: 412) to library
+add new Book(title: "The Little Prince", author: "Antoine de Saint-Exupery", pages: 96) to library
+add new Book(title: "1984", author: "George Orwell", pages: 328) to library
+
+check size of library <= MAX_BOOKS, "the library is full"
+
+
+#---------- Reading ----------#
+
+dune has first of library where title == "Dune"
+dune.status = Status.reading
+
+prince has first of library where title == "The Little Prince"
+prince.rate(5)
+
+
+#---------- Show the library ----------#
+
+show bold "My books:"
+
+for_each book in library do
+  depending_on book.status do
+    is Status.to_read :
+      show "{tab}to read{tab}{book.describe()}"
+    is Status.reading :
+      show "{tab}reading{tab}{book.describe()}"
+    is Status.finished :
+      show "{tab}finished{tab}{book.describe()}, rated {book.rating}/5"
+  end
+end
+
+
+#---------- A few numbers ----------#
+
+show library as table
+
+total_pages = 0
+titles is array of text = []
+
+for_each book in library do
+  total_pages = total_pages + book.pages
+  add book.title to titles
+end
+
+unread = count of library where status == Status.to_read
+long_ones has all of library where pages > 300
+longest has top of library by pages
+after_dune has next of dune in library
+
+show "
+  {newline}{size of library} books, {total_pages} pages in total.
+  First titles in order: {titles | sorted | first 2}
+  Still to read: {unread}
+  Long books: {size of long_ones}
+  Longest: {longest.title}
+  After Dune comes: {after_dune.title}
+"
+
+if total_pages > 500 do
+  hum "that is a lot of reading!"
+end
+
+suggestion has random of library
+show "Why not read {suggestion.title} tonight?"
+
+
+#---------- Save ----------#
+
+saved has new Document
+saved.count = size of library
+saved.titles = titles
+saved.saved_on = $today
+
+try_it do
+  put saved in new File("library.json")
+  show "Library saved." in green
+if_wrong with problem do
+  hum "could not save the library: {problem}"
+  wait 1 seconds
+  retry 2 times
+end
+
+
+#---------- Tests (run with: paragraph test library.parag) ----------#
+
+test "a rating is kept" do
+  b has new Book(title: "Test", author: "Me")
+  b.rate(4)
+  check b.rating == 4
+  check b.status == Status.finished
+end
+
+test "searching an unknown book gives nothing" do
+  shelf has new List of Book
+  add new Book(title: "Dune", author: "Frank Herbert") to shelf
+  found = safe first of shelf where title == "Unknown"
+  check found == nothing
+  result = safe first of shelf where title == "Dune"
+  check result != nothing and result.author == "Frank Herbert"
+end
+
+test "a rating goes from 1 to 5" do
+  b has new Book(title: "Test", author: "Me")
+  try_it do
+    b.rate(9)
+    oops "a rating of 9 should be refused"
+  if_wrong do
+    check b.rating == 0
+  end
+end

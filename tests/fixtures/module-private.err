@@ -1,0 +1,3 @@
+Error at module-private.parag, line 2, column 15: "square" is not public in geometry.parag: write "public" before it there to share it
+  show geometry.square(3)
+                ^

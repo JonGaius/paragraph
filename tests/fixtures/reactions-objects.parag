@@ -1,0 +1,16 @@
+this is class Player with :
+  name is text, score is int = 0,
+  define win: my score = my score + 1
+close_class
+
+ana has new Player("Ana")
+when ana changes: show "{ana.name} now has {ana.score}"
+ana.score = 5
+same has ana
+same.score = 6
+ana.win()
+
+grid is array of array of int = [[0, 0], [0, 0]]
+when grid changes: show "grid: {grid}"
+grid[2][1] = 7
+add 1 to grid[1]

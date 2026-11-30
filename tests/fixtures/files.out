@@ -1,0 +1,19 @@
+false
+true
+first line
+second line
+third line
+notes.txt
+work/notes.txt
+["work/notes.txt"]
+["work/sub"]
+["work/notes.txt", "work/sub/two.txt"]
+work
+true
+notes.txt: 33 letters
+two.txt: 1 letters
+Paris
+May 17, 1990
+["name", "address", "address.city", "born"]
+the permission "files" is not given here: write "authorize files" before
+done

@@ -1,0 +1,3 @@
+Error at ability-missing.parag, line 5, column 24: Book can Printable but does not define "print"
+  this is class Book can Printable with :
+                         ^

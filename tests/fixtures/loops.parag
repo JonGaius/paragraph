@@ -1,0 +1,14 @@
+name = "Ana"
+n = 3
+repeat n times: show "Hello {name}"
+repeat 0 times: show "never"
+count = 0
+while count < 3: count = count + 1
+show count
+repeat until count == 0 do
+  count = count - 1
+end
+show count
+total = 0
+for_each k in 1 to 100: total = total + k
+show total

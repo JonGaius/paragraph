@@ -1,0 +1,11 @@
+{"name": "Ana", "age": 30, "address": {"city": "Paris"}, "tags": ["admin", "dev"]}
+Paris
+31
+true
+["name", "age", "address", "tags"]
+4
+Dune
+412
+true
+{"title": "Dune", "pages": 412, "ok": true, "list": [1, 2]}
+the document has no field "missing"

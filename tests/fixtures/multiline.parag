@@ -1,0 +1,9 @@
+name = "Ana"
+message = "
+    Dear {name},
+      Thank you for your order.
+    See you soon.
+  "
+show message
+show "Line 1
+Line 2"

@@ -1,0 +1,393 @@
+{
+  "name": "paragraph-lang",
+  "displayName": "Paragraph",
+  "description": "Syntax highlighting for the Paragraph language (.parag files).",
+  "version": "0.1.0",
+  "publisher": "paragraph",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Themes"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "paragraph",
+        "aliases": [
+          "Paragraph",
+          "paragraph"
+        ],
+        "extensions": [
+          ".parag"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "paragraph",
+        "scopeName": "source.paragraph",
+        "path": "./syntaxes/paragraph.tmLanguage.json"
+      }
+    ],
+    "themes": [
+      {
+        "label": "Paragraph Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/paragraph-dark.json"
+      },
+      {
+        "label": "Paragraph Light",
+        "uiTheme": "vs",
+        "path": "./themes/paragraph-light.json"
+      }
+    ],
+    "configurationDefaults": {
+      "editor.tokenColorCustomizations": {
+        "textMateRules": [
+          {
+            "name": "Paragraph: Structure",
+            "scope": [
+              "keyword.control.paragraph"
+            ],
+            "settings": {
+              "foreground": "#C792EA"
+            }
+          },
+          {
+            "name": "Paragraph: Definitions",
+            "scope": [
+              "keyword.other.definition.paragraph"
+            ],
+            "settings": {
+              "foreground": "#C792EA",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "Paragraph: Types and links",
+            "scope": [
+              "storage.type.paragraph",
+              "storage.modifier.paragraph"
+            ],
+            "settings": {
+              "foreground": "#82AAFF"
+            }
+          },
+          {
+            "name": "Paragraph: Actions",
+            "scope": [
+              "support.function.action.paragraph"
+            ],
+            "settings": {
+              "foreground": "#F78C6C"
+            }
+          },
+          {
+            "name": "Paragraph: Library",
+            "scope": [
+              "support.function.library.paragraph"
+            ],
+            "settings": {
+              "foreground": "#89DDFF"
+            }
+          },
+          {
+            "name": "Paragraph: Class names",
+            "scope": [
+              "entity.name.type.paragraph"
+            ],
+            "settings": {
+              "foreground": "#FFCB6B"
+            }
+          },
+          {
+            "name": "Paragraph: Text",
+            "scope": [
+              "string.quoted.double.paragraph",
+              "string.quoted.single.paragraph",
+              "string.quoted.other.raw.paragraph"
+            ],
+            "settings": {
+              "foreground": "#C3E88D"
+            }
+          },
+          {
+            "name": "Paragraph: Interpolation braces",
+            "scope": [
+              "punctuation.section.interpolation.paragraph"
+            ],
+            "settings": {
+              "foreground": "#7FDBCA",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "Paragraph: Special characters",
+            "scope": [
+              "constant.character.special.paragraph"
+            ],
+            "settings": {
+              "foreground": "#7FDBCA",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "name": "Paragraph: Numbers and values",
+            "scope": [
+              "constant.numeric.paragraph",
+              "constant.language.paragraph",
+              "constant.other.paragraph"
+            ],
+            "settings": {
+              "foreground": "#FF9CAC"
+            }
+          },
+          {
+            "name": "Paragraph: Comments",
+            "scope": [
+              "comment.block.paragraph"
+            ],
+            "settings": {
+              "foreground": "#697098",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "name": "Paragraph: Warning",
+            "scope": [
+              "keyword.other.warning.paragraph"
+            ],
+            "settings": {
+              "foreground": "#FFD866",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "Paragraph: Errors",
+            "scope": [
+              "keyword.control.error.paragraph"
+            ],
+            "settings": {
+              "foreground": "#FF5370"
+            }
+          },
+          {
+            "name": "Paragraph: Danger",
+            "scope": [
+              "keyword.other.danger.paragraph"
+            ],
+            "settings": {
+              "foreground": "#FF5370",
+              "fontStyle": "bold underline"
+            }
+          },
+          {
+            "name": "Paragraph: System and references",
+            "scope": [
+              "variable.language.system.paragraph",
+              "keyword.operator.reference.paragraph"
+            ],
+            "settings": {
+              "foreground": "#F07AE0"
+            }
+          },
+          {
+            "name": "Paragraph: Self",
+            "scope": [
+              "variable.language.self.paragraph"
+            ],
+            "settings": {
+              "foreground": "#82AAFF",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "name": "Paragraph: Shell commands",
+            "scope": [
+              "keyword.other.shell.paragraph"
+            ],
+            "settings": {
+              "foreground": "#F78C6C",
+              "fontStyle": "italic"
+            }
+          }
+        ],
+        "[*Light*]": {
+          "textMateRules": [
+            {
+              "name": "Paragraph: Structure",
+              "scope": [
+                "keyword.control.paragraph"
+              ],
+              "settings": {
+                "foreground": "#7C3AED"
+              }
+            },
+            {
+              "name": "Paragraph: Definitions",
+              "scope": [
+                "keyword.other.definition.paragraph"
+              ],
+              "settings": {
+                "foreground": "#7C3AED",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "name": "Paragraph: Types and links",
+              "scope": [
+                "storage.type.paragraph",
+                "storage.modifier.paragraph"
+              ],
+              "settings": {
+                "foreground": "#2563EB"
+              }
+            },
+            {
+              "name": "Paragraph: Actions",
+              "scope": [
+                "support.function.action.paragraph"
+              ],
+              "settings": {
+                "foreground": "#C2410C"
+              }
+            },
+            {
+              "name": "Paragraph: Library",
+              "scope": [
+                "support.function.library.paragraph"
+              ],
+              "settings": {
+                "foreground": "#0E7490"
+              }
+            },
+            {
+              "name": "Paragraph: Class names",
+              "scope": [
+                "entity.name.type.paragraph"
+              ],
+              "settings": {
+                "foreground": "#A16207"
+              }
+            },
+            {
+              "name": "Paragraph: Text",
+              "scope": [
+                "string.quoted.double.paragraph",
+                "string.quoted.single.paragraph",
+                "string.quoted.other.raw.paragraph"
+              ],
+              "settings": {
+                "foreground": "#15803D"
+              }
+            },
+            {
+              "name": "Paragraph: Interpolation braces",
+              "scope": [
+                "punctuation.section.interpolation.paragraph"
+              ],
+              "settings": {
+                "foreground": "#0F766E",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "name": "Paragraph: Special characters",
+              "scope": [
+                "constant.character.special.paragraph"
+              ],
+              "settings": {
+                "foreground": "#0F766E",
+                "fontStyle": "italic"
+              }
+            },
+            {
+              "name": "Paragraph: Numbers and values",
+              "scope": [
+                "constant.numeric.paragraph",
+                "constant.language.paragraph",
+                "constant.other.paragraph"
+              ],
+              "settings": {
+                "foreground": "#BE123C"
+              }
+            },
+            {
+              "name": "Paragraph: Comments",
+              "scope": [
+                "comment.block.paragraph"
+              ],
+              "settings": {
+                "foreground": "#6B7280",
+                "fontStyle": "italic"
+              }
+            },
+            {
+              "name": "Paragraph: Warning",
+              "scope": [
+                "keyword.other.warning.paragraph"
+              ],
+              "settings": {
+                "foreground": "#B45309",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "name": "Paragraph: Errors",
+              "scope": [
+                "keyword.control.error.paragraph"
+              ],
+              "settings": {
+                "foreground": "#DC2626"
+              }
+            },
+            {
+              "name": "Paragraph: Danger",
+              "scope": [
+                "keyword.other.danger.paragraph"
+              ],
+              "settings": {
+                "foreground": "#DC2626",
+                "fontStyle": "bold underline"
+              }
+            },
+            {
+              "name": "Paragraph: System and references",
+              "scope": [
+                "variable.language.system.paragraph",
+                "keyword.operator.reference.paragraph"
+              ],
+              "settings": {
+                "foreground": "#A21CAF"
+              }
+            },
+            {
+              "name": "Paragraph: Self",
+              "scope": [
+                "variable.language.self.paragraph"
+              ],
+              "settings": {
+                "foreground": "#2563EB",
+                "fontStyle": "italic"
+              }
+            },
+            {
+              "name": "Paragraph: Shell commands",
+              "scope": [
+                "keyword.other.shell.paragraph"
+              ],
+              "settings": {
+                "foreground": "#C2410C",
+                "fontStyle": "italic"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+big is bigint = 9007199254740993
+show big
+show big + 2
+show big * 1000
+show 9223372036854775807
+max is bigint = 9223372036854775807
+try_it: show max + 1
+if_wrong with problem: show problem
+n = 5
+show big + n
+show big > n
+show big == 9007199254740993
+show big / 2
+show big mod 10
+show -big
+show abs of -big
+u is unsigned bigint = 18446744073709551615
+show u
+try_it: u = u - u - 1
+if_wrong with problem: show problem
+bigs is array of bigint = [1, 9007199254740993]
+add 5 to bigs
+show bigs
+show sum of bigs
+show bigs contains 9007199254740993
+show sorted of bigs
+show average of bigs
+show bigs[2] + 0
+show "{big} as text"
+show "123456789012345678" as bigint
+show big as decimal
+show big as text
+small is int = 7
+show small as bigint
+show 2 ^ 62 as bigint
+b2 is bigint = 2
+show b2 ^ 62
+price is exact = 12345678.99
+show price * 1000
+show price * 1.5
+show price / 3
+show (price / 3) * 3
+prices is array of exact = [1.5, 2, 0.25]
+show prices
+show sum of prices
+show average of prices
+m is map of bigint to text = {9007199254740993: "huge"}
+show m[9007199254740993]
+define pick_big with flag to_do
+  if flag: return 1
+  return 9007199254740993
+end
+show pick_big(true)
+show pick_big(false)
+x can be bigint or nothing = 5
+if x != nothing: show x + 1
+unsafe do
+  w is bigint = 9223372036854775807
+  w = w + 1
+  show w
+end
+for_each i in 1 to 3: show i * big
+tab = [10, 20, 30]
+idx is bigint = 2
+show tab[idx]
+show 3 days
+k is bigint = 3
+show k days

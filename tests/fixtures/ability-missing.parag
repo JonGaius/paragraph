@@ -1,0 +1,7 @@
+this is ability Printable with :
+  define print
+close_ability
+
+this is class Book can Printable with :
+  title is text,
+close_class

@@ -1,0 +1,20 @@
+#A small library of shapes, shared with "use".#
+
+public PI is always 3.14159
+
+public define circle_area with r to_do
+  "The area of a circle."
+  return rounded of (PI * square(r)) to 2
+end
+
+public define describe_point with p: return "({p.x}, {p.y})"
+
+public define first_char with t: return pick 5 of t
+
+define square with x: return x * x
+
+this is class Point with :
+  x is int, y is int,
+close_class
+
+show "this line never runs with use"

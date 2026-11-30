@@ -1,0 +1,11 @@
+#Many texts and arrays are made and forgotten: the garbage collector frees them.#
+total = 0
+kept is array of text = []
+repeat 200000 times do
+  t = "item number {total}, with some text to make it longer"
+  tab = [1, 2, 3, 4, 5, 6, 7, 8]
+  total = total + size of tab
+  if total mod 400000 == 0: add t to kept
+end
+show total
+show kept

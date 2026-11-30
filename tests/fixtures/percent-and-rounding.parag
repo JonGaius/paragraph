@@ -1,0 +1,6 @@
+show 80 * 20%; show 80 - 10%; show 80 + 10%
+show rounded of 3.14159 to 2; show rounded of 2.5; show floor of 3.7; show ceil of 3.2
+show abs of -5; show root of 16
+x is decimal = 3.14159
+round x to 2
+show x

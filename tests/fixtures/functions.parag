@@ -1,0 +1,15 @@
+PI is always 3.14159
+define double_it with n: return n * 2
+define area with r to_do
+  "Area of a circle."
+  return PI * r ^ 2
+end
+define greet with name = "friend", n = 1 to_do
+  repeat n times: show "Hello {name}"
+end
+show double_it(4)
+show double_it(2.5)
+show area(2)
+greet()
+greet("Ana", n: 2)
+show "{double_it(3) + 1} in a text"

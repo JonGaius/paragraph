@@ -1,0 +1,3 @@
+Error at bad-character.parag, line 1, column 8: unexpected character "\"
+  show 3 \ 2
+         ^

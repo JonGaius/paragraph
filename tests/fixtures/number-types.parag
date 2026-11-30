@@ -1,0 +1,12 @@
+small is tinyint = 120
+small = small + 7
+show small
+u is unsigned smallint = 65535
+show u
+f is float = 0.1
+show f
+show 5!; show 0!
+show 255 as hex; show 255 as binary
+show 3.99 as tinyint
+try_it: small = small + 10
+if_wrong with problem: show problem

@@ -1,0 +1,13 @@
+this is class Book with :
+  title is text, pages is int,
+close_class
+library is array of Book = []
+add new Book("Dune", 412) to library
+add new Book("The Little Prince", 96) to library
+add new Book("1984", 328) to library
+show (first of library where title == "Dune").pages
+show size of (all of library where pages > 300)
+show (top of library by pages).title
+sort library by pages
+for_each b in library: show "{b.title}: {b.pages}"
+show (library | sorted by title | first 1)

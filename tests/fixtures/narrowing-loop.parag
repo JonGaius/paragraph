@@ -1,0 +1,5 @@
+x can be int or nothing = 5
+repeat 2 times do
+  show x + 1
+  x = nothing
+end

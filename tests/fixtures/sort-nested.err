@@ -1,0 +1,3 @@
+Error at sort-nested.parag, line 2, column 6: arrays of arrays cannot be sorted: there is no natural order between two arrays
+  sort grid
+       ^

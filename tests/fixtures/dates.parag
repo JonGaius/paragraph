@@ -1,0 +1,14 @@
+d = new Date(2026, 11, 29)
+show d
+show d + 3 days
+show d - 1 weeks
+show new Date("2026-01-31") + 1 months
+show new Date("2024-01-31") + 1 months
+later = d + 40 days
+show days between d and later
+show months between d and later
+show d is before later; show d == new Date("2026-11-29")
+show d.year; show d.month; show d.day; show d.weekday
+show later - d
+show "Due: {d + 2 weeks}"
+show "2026-12-25" as Date

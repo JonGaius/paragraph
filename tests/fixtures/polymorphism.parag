@@ -1,0 +1,48 @@
+this is ability Printable with :
+  define print
+  define label with prefix
+close_ability
+
+this is class Book can Printable with :
+  title is text,
+  define print: show "Book: {my title}"
+  define label with prefix: return "{prefix} {my title}"
+close_class
+
+this is class Invoice can Printable with :
+  total is exact,
+  define print: show "Invoice: {my total}"
+  define label with prefix: return "{prefix} invoice of {my total}"
+close_class
+
+things = [new Book("Dune"), new Invoice(42)]
+for_each t in things do
+  t.print()
+  show t.label("->")
+end
+show things[1] can Printable
+show things
+
+this is class Person with :
+  name is text,
+  define hello: return "Hello, I am {my name}"
+  define kind: return "a person"
+close_class
+
+this is class Student from Person with :
+  school is text,
+  define hello: return "Hi! {my name} from {my school}"
+close_class
+
+people = [new Person("Ana"), new Student("Tom", "MIT")]
+for_each p in people do
+  show p.hello()
+  show p.kind()
+  if p is Student: show "  studies at {p.school}"
+end
+someone is Person
+someone has new Student("Lea", "ENS")
+show someone
+show someone == new Student("Lea", "ENS")
+c has copy of someone
+show c

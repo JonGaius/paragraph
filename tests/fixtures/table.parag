@@ -1,0 +1,6 @@
+this is class Book with :
+  title is text, pages is int,
+close_class
+library = [new Book("Dune", 412), new Book("The Little Prince", 96)]
+show library as table
+show bold "done"

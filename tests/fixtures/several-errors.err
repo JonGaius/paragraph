@@ -1,0 +1,10 @@
+Error at several-errors.parag, line 2, column 6: unknown variable "y"
+  show y
+       ^
+Error at several-errors.parag, line 3, column 9: "+" cannot join a text and an int: write the value inside the text, like "Total: {x}"
+  z = "a" + 2
+          ^
+Error at several-errors.parag, line 5, column 8: "+" needs numbers, found a bool
+  show x + true
+         ^
+3 errors

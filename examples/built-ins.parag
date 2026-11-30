@@ -1,0 +1,32 @@
+#
+Paragraph v0.10: List, Set, Document, dates and durations, "as".
+#
+
+#a reading plan#
+start = new Date(2026, 12, 1)
+books has new List("Dune", "1984", "The Little Prince")
+per_book = 10 days
+
+day = start
+for_each title in books do
+  show "{title}: from {day} to {day + per_book - 1 days}"
+  day = day + per_book
+end
+show "Finished after {days between start and day} days, on a {day.weekday}"
+
+#tags without doubles#
+tags has new Set of text
+for_each t in ["sci-fi", "classic", "sci-fi", "short"]: add t to tags
+show "Tags: {tags}"
+
+#a profile, saved as JSON#
+profile has new Document
+profile.name = "Ana"
+profile.reading.current = "Dune"
+profile.reading.pages_left = 120
+show profile
+
+#and read back from JSON#
+saved has `{"name": "Tom", "reading": {"current": "1984", "pages_left": 45}}` as Document
+left = saved.reading.pages_left as int
+show "{saved.name} has {left} pages left: about {left * 2 minutes} of reading"

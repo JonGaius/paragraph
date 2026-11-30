@@ -1,0 +1,38 @@
+{
+  "comments": {
+    "blockComment": ["#", "#"]
+  },
+  "brackets": [
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"]
+  ],
+  "autoClosingPairs": [
+    { "open": "(", "close": ")" },
+    { "open": "[", "close": "]" },
+    { "open": "{", "close": "}" },
+    { "open": "\"", "close": "\"", "notIn": ["string", "comment"] },
+    { "open": "'", "close": "'", "notIn": ["string", "comment"] },
+    { "open": "`", "close": "`", "notIn": ["string", "comment"] }
+  ],
+  "surroundingPairs": [
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"],
+    ["\"", "\""],
+    ["'", "'"],
+    ["`", "`"]
+  ],
+  "wordPattern": "(-?\\d+(\\.\\d+)?%?)|([$&@]?[A-Za-z_][A-Za-z0-9_]*)",
+  "indentationRules": {
+    "increaseIndentPattern": "^\\s*(.*\\b(do|to_do)|.*with :|.*:|bof)\\s*$",
+    "decreaseIndentPattern": "^\\s*(end|close_class|close_object|close_choice|close_ability|else\\b|but if\\b|if_wrong\\b|otherwise\\b|is\\b.*:\\s*$)"
+  },
+  "folding": {
+    "markers": {
+      "start": "^\\s*(.*\\b(do|to_do)|.*with :|bof)\\s*$",
+      "end": "^\\s*(end|close_class|close_object|close_choice|close_ability)\\b"
+    }
+  },
+  "onEnterRules": []
+}

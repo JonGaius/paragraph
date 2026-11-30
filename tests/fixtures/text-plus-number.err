@@ -1,0 +1,3 @@
+Error at text-plus-number.parag, line 1, column 16: "+" cannot join a text and an int: write the value inside the text, like "Total: {x}"
+  show "Total: " + 3
+                 ^

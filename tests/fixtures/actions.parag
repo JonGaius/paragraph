@@ -1,0 +1,8 @@
+hello = to_do: show "Hi from an action"
+bye = to_do
+  show "Bye"
+  show "See you"
+end
+do_it hello
+do_it bye
+do_it hello

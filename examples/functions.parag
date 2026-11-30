@@ -1,0 +1,42 @@
+#
+Paragraph v0.6: functions, default values, several results, "&", actions.
+#
+
+TAX is always 0.2
+
+define with_tax with price: return price * (1 + TAX)
+
+define greet with name = "friend", count = 1 to_do
+  "Says hello, several times if asked."
+  repeat count times: show "Hello {name}!"
+end
+
+define fact with n to_do
+  "The factorial: 5! = 5 × 4 × 3 × 2 × 1."
+  if n <= 1: return 1
+  return n * fact(n - 1)
+end
+
+define min_max with a, b to_do
+  if a < b: return a, b
+  return b, a
+end
+
+define add_points with &score, points = 10: score = score + points
+
+greet()
+greet("Ana", count: 2)
+
+show "With tax: {with_tax(100)}"
+show "10! = {fact(10)}"
+
+low, high = min_max(42, 7)
+show "From {low} to {high}"
+
+score = 0
+add_points(&score)
+add_points(&score, points: 5)
+show "Score: {score}"
+
+celebrate = to_do: show "🎉 Well done!"
+if score > 10: do_it celebrate

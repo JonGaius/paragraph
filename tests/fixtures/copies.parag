@@ -1,0 +1,15 @@
+a = [1, 2]
+b = a
+add 3 to b
+show a; show b
+define grow with t to_do
+  add 99 to t
+  return t
+end
+c = grow(a)
+show a; show c
+define grow_here with &t: add 100 to t
+grow_here(&a)
+show a
+show a == [1, 2, 100]; show a + [0]
+show "Items: {a}"

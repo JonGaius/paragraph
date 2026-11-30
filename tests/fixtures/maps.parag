@@ -1,0 +1,8 @@
+ages = {"Ana": 30}
+put 25 in ages at "Tom"
+show ages
+show ages["Ana"]; show pick "Tom" of ages
+show ages contains "Ana"
+ages["Ana"] = 31
+remove "Tom" from ages
+show ages; show keys of ages; show values of ages; show size of ages
