@@ -389,7 +389,16 @@ this is class Checker with :
   # shared with "has": the objects #
   define is_shared with t gives bool: return my is_class(t)
 
-  define item_type with t gives bool: return is_item(t) or my is_class(t) or my is_choice(t)
+  define item_type with t gives bool to_do
+    if is_union(t) do
+      if t == "anything": return true
+      for_each m in union_members(t) do
+        if m != "nothing" and not my item_type(m): return false
+      end
+      return true
+    end
+    return is_item(t) or my is_class(t) or my is_choice(t) or t == "Duration"
+  end
 
   # the class and its parents: Student, Person #
   define ancestors with name gives array of text to_do
@@ -638,6 +647,14 @@ this is class Checker with :
       my fail("{quote}safe{quote} cannot add nothing to {article(t)}", n)
     end
     if kind == "TypeTest": return my type_test(n)
+    if kind == "As": return my conversion(n)
+    if kind == "Duration" do
+      amount has n.field("amount")
+      t = my value(amount)
+      if not is_number(t): my fail("{quote}{n.field("unitName").value}{quote} comes after a number, found {article(t)}", amount)
+      return "Duration"
+    end
+    if kind == "Each": return my each_becomes(n)
     return my not_yet(kind)
   end
 
@@ -658,7 +675,9 @@ this is class Checker with :
     if s.kind == "none" and my is_choice(name): my fail("{quote}{name}{quote} is a choice: write one of its values, like {quote}{name}.{my find_choice(name).field("values").kids[1].value}{quote}", n)
     if s.kind == "none" and my is_class(name): my fail("{quote}{name}{quote} is a class: create an object with {quote}new {name}(…){quote}", n)
     if s.kind == "none" do
-      if my scope_kind != "main" and my main_has(name): my fail("{quote}{my scope_name}{quote} only sees its parameters, its own variables and the constants: give {quote}{name}{quote} as a parameter", n)
+      who = "{quote}{my scope_name}{quote}"
+      if my scope_kind == "action": who = "an action"
+      if my scope_kind != "main" and my main_has(name): my fail("{who} only sees its parameters, its own variables and the constants: give {quote}{name}{quote} as a parameter", n)
       if my find_function(name).name != "": my not_yet("a function as a value")
       if name == "it": my fail("{quote}it{quote} only exists inside a {quote}where{quote} condition, where it is the item looked at", n)
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
@@ -775,6 +794,19 @@ this is class Checker with :
       return left
     end
 
+    # durations (and later dates) #
+    time_like = ["Date", "Time", "DateTime", "Duration"]
+    if time_like contains left or time_like contains right do
+      if ["<", ">", "<=", ">=", "==", "!="] contains op do
+        if left != right: my fail("cannot compare {article(left)} with {article(right)}", n)
+        return "bool"
+      end
+      if (op == "+" or op == "-") and left == "Duration" and right == "Duration": return "Duration"
+      if op == "*" and left == "Duration" and is_number(right): return "Duration"
+      if op == "*" and is_number(left) and right == "Duration": return "Duration"
+      if left != "Duration" or right != "Duration": my not_yet("dates")
+      my fail("{quote}{op}{quote} cannot be used between {article(left)} and {article(right)}", n)
+    end
     if my is_class(left) or my is_class(right) do
       common = left
       if left != right: common = my common_object(left, right)
@@ -869,7 +901,7 @@ this is class Checker with :
     item = "?"
     for_each element in n.field("items").kids do
       t = my value(element, allow_empty: true)
-      if not my item_type(t): my fail("an array cannot contain {article(t)}", element)
+      if not my item_type(t) and t != "nothing": my fail("an array cannot contain {article(t)}", element)
       merged = t
       if item != "?": merged = my unify(item, t)
       if merged == "": my fail("all the items of an array have the same type: found {article(item)} and {article(t)}", element)
@@ -904,6 +936,67 @@ this is class Checker with :
     end
     if n.value != "" and is_map(n.value) and is_union(map_value(n.value)): return n.value
     return "map of {key} to {wrap(val)}"
+  end
+
+  define conversion with n gives text to_do
+    from = my value(n.field("value"))
+    to = n.field("targetType").value
+    if to == "hex" or to == "binary" do
+      if not is_whole(from): my fail("{quote}as {to}{quote} writes a whole number, found {article(from)}", n.field("value"))
+      return "text"
+    end
+    my check_declared(to, n)
+    if is_whole(to) and to != "int" or to == "float" or to == "exact" or to == "int" and (from == "exact" or is_whole(from) and from != "int"): my not_yet("wide numbers")
+    if to == "decimal" and from == "exact": my not_yet("exact")
+    ok = from == to
+    if to == "text": ok = true
+    if to == "int" and (is_number(from) or is_text(from)): ok = true
+    if to == "decimal" and (is_number(from) or is_text(from)): ok = true
+    if to == "bool" and is_text(from): ok = true
+    if to == "letter" and (is_text(from) or is_whole(from)): ok = true
+    if not ok: my fail("cannot convert {article(from)} into {article(to)}", n)
+    return to
+  end
+
+  # each x of tab becomes x * 2: a new array #
+  define each_becomes with n gives text to_do
+    collection_type = my value(n.field("collection"))
+    if not is_array(collection_type) and not is_text(collection_type): my fail("{quote}each{quote} goes through an array, a List, a Set or a text, found {article(collection_type)}", n.field("collection"))
+    item = "letter"
+    if is_array(collection_type): item = element_of(collection_type)
+    name = n.field("name").value
+    line = n.field("nameLine").value as int
+    column = n.field("nameColumn").value as int
+    found = false
+    for_each s in my symbols do
+      if s.name == name do
+        found = true
+        if s.kind != "counter" or s.vtype != item: my fail_at("{quote}{name}{quote} already exists (line {s.line}): choose another name for each item", line, column)
+      end
+    end
+    if not found: my define_name(name, "counter", item, line, column, true)
+    before = my assigned
+    my assign_name(name)
+    my unknow(name)
+    result = ""
+    try_it do
+      result = my value(n.field("body"), allow_union: true)
+    if_wrong with problem do
+      my assigned = before
+      oops problem
+    end
+    my assigned = before
+    my release_counter(name)
+    if not my item_type(result) and not (is_union(result) and my union_items(result)): my fail("{quote}each … becomes{quote} makes an array of simple values, objects or arrays, not {article(result)}", n.field("body"))
+    return "array of {wrap(result)}"
+  end
+
+  define union_items with t gives bool to_do
+    if t == "anything": return true
+    for_each m in union_members(t) do
+      if m != "nothing" and not my item_type(m): return false
+    end
+    return true
   end
 
   define type_test with n gives text to_do
@@ -1475,8 +1568,12 @@ this is class Checker with :
           my fail("the field {quote}{field_name}{quote} is already in {name}{also}", f)
         end
       end
-      var_type = f.field("varType").value
-      my check_declared(var_type, f)
+      var_type = my normalize_type(f.field("varType").value)
+      if is_union(var_type) do
+        my check_union_type(var_type, f)
+      else do
+        my check_declared(var_type, f)
+      end
       add new FieldInfo(field_name, var_type, f.field("defaultValue"), f.field("visibility").value, name, f.line, f.column) to fields
     end
     info.fields = fields
@@ -1580,7 +1677,7 @@ this is class Checker with :
           add f.default_value to inits
         else do
           if my is_class(f.vtype): my fail("{quote}new {class_name}{quote} needs a value for {quote}{f.name}{quote}", n)
-          if not internal and not is_collection(f.vtype): my fail("{quote}new {class_name}{quote} needs a value for {quote}{f.name}{quote} (it has no default value)", n)
+          if not internal and not is_collection(f.vtype) and not (is_union(f.vtype) and (f.vtype == "anything" or union_members(f.vtype) contains "nothing")): my fail("{quote}new {class_name}{quote} needs a value for {quote}{f.name}{quote} (it has no default value)", n)
           add null_record() to inits
         end
       end
@@ -1970,6 +2067,85 @@ this is class Checker with :
       if my scope_kind != "main": my fail("a choice is defined at the top level of the program", n)
       return
     end
+    if kind == "Round" do
+      target has n.field("target")
+      s has my mutable_target(target, "round")
+      if not is_number(s.vtype) or s.vtype == "exact": my fail("{quote}round{quote} works on a whole or decimal number, but {quote}{target.field("name").value}{quote} is {article(s.vtype)}", target)
+      digits has n.field("digits")
+      if digits.kind != "#null" do
+        my whole_number(digits, "the number of digits of {quote}round{quote}")
+        if is_whole(s.vtype): my fail("{quote}{target.field("name").value}{quote} is {s.vtype}: it has no digits after the dot to round", digits)
+      end
+      return
+    end
+    if kind == "Shuffle" do
+      target has n.field("target")
+      s has my mutable_target(target, "shuffle")
+      if not is_array(s.vtype) or s.vtype starts_with "Set of ": my fail("{quote}shuffle{quote} works on an array or a List, found {article(s.vtype)}", target)
+      return
+    end
+    if kind == "Wait" do
+      t = my value(n.field("duration"))
+      if t != "Duration": my fail("{quote}wait{quote} needs a duration, like {quote}wait 2 seconds{quote}, found {article(t)}", n.field("duration"))
+      return
+    end
+    if kind == "WaitUntil" do
+      t = my value(n.field("condition"))
+      if t != "bool": my fail("{quote}wait until{quote} needs a condition (true or false), found {article(t)}", n.field("condition"))
+      return
+    end
+    if kind == "Swap" do
+      sides is array of text = []
+      for_each role in ["a", "b"] do
+        side has n.field(role)
+        if side.kind == "Variable" do
+          holder has new Node("", line: side.line, column: side.column, placed: true)
+          holder.set_text("name", side.field("name").value)
+          s has my mutable_target(holder, "swap")
+          add s.vtype to sides
+        but if side.kind == "Index" do
+          t = my value(side)
+          collection_type = side.field("collection").vtype
+          if not is_array(collection_type) or side.field("to").kind != "#null": my fail("{quote}swap{quote} works on variables or on single positions of an array, like tab[1]", side)
+          add t to sides
+        else do
+          my fail("{quote}swap{quote} works on two variables, or two positions of an array", side)
+        end
+      end
+      if sides[1] != sides[2]: my fail("{quote}swap{quote} needs two values of the same type, found {article(sides[1])} and {article(sides[2])}", n)
+      return
+    end
+    if kind == "Convert" do
+      if my block_depth > 0: my fail("{quote}convert{quote} changes the type of a variable: it cannot be used inside an if, a loop or a try_it (use a new variable with {quote}as{quote})", n)
+      target has n.field("target")
+      s has my mutable_target(target, "convert")
+      if s.kind != "variable" and s.kind != "parameter": my fail("{quote}{target.field("name").value}{quote} cannot be converted", target)
+      if target.field("path").kind != "#null": my fail("{quote}convert{quote} works on a variable", target)
+      as_node has new Node("As", line: n.line, column: n.column, placed: true)
+      read_node has new Node("Variable", line: n.line, column: n.column, placed: true)
+      read_node.set_text("name", target.field("name").value)
+      as_node.attach("value", read_node)
+      as_node.set_text("targetType", n.field("targetType").value)
+      n.attach("as", as_node)
+      my conversion(as_node)
+      s.vtype = n.field("targetType").value
+      s.inferred = false
+      s.line = n.line
+      return
+    end
+    if kind == "Quit" do
+      if n.field("message").kind != "#null": my value(n.field("message"))
+      return
+    end
+    if kind == "Launch" do
+      my text_value(n.field("path"), "{quote}launch{quote}")
+      for_each arg in n.field("args").kids: my value(arg)
+      return
+    end
+    if kind == "Pause" do
+      add "{quote}pause{quote} (line {n.line}) stops the program and waits for commands: remove it when the program is ready" to my warnings
+      return
+    end
     if kind == "Test": my fail("a test is written at the top level of the program, not inside a block", n)
     if kind == "Use": my fail("{quote}use{quote} is written at the top level of the file, outside any block", n)
     my not_yet(kind)
@@ -2061,7 +2237,21 @@ this is class Checker with :
 
   # the variable changed by add, remove, sort…: it exists, has a value, and can change #
   define mutable_target with target, verb gives Symbol to_do
-    if target.field("path").kind != "#null": my not_yet("a field or an item as target")
+    path has target.field("path")
+    if path.kind != "#null" do
+      # a field (shelf.books) or an item (grid[2]): its array or map is changed in place #
+      t = my expression(path)
+      if path.kind == "Field" do
+        f has my find_field(path.field("object").vtype, path.field("field").value)
+        my check_visibility(f.name, f.visibility, f.owner, path.field("object"), path, true)
+      end
+      shown_name = "undefined"
+      if target.field("name").kind != "#null": shown_name = target.field("name").value
+      if not is_array(t) and not is_map(t): my fail("{quote}{verb}{quote} on a field works for arrays and maps for now; {quote}{shown_name}{quote} is {article(t)}", target)
+      holder has new Symbol(shown_name, "field", t, target.line, target.column)
+      holder.global = true
+      return holder
+    end
     name = target.field("name").value
     s has my find(name)
     if s.kind == "none" do
@@ -2083,7 +2273,8 @@ this is class Checker with :
     if kind == "RemovePick": verb = "remove"
     if kind == "IndexAssign": verb = "change"
     target has n.field("target")
-    name = target.field("name").value
+    name = "undefined"
+    if target.field("name").kind != "#null": name = target.field("name").value
     s has my mutable_target(target, verb)
     t = s.vtype
     for_this = ""
@@ -2254,8 +2445,10 @@ this is class Checker with :
   define return_statement with n to_do
     if my scope_kind == "main": my fail("{quote}return{quote} can only be used inside a function", n)
     values has n.field("values")
+    if my scope_kind == "action" and size of values.kids > 0: my fail("a {quote}to_do{quote} action does not give a value: write {quote}return{quote} alone", n)
     types is array of text = []
     for_each v in values.kids: add my value(v, allow_union: true) to types
+    if my scope_kind == "action": return
     if not my has_returns do
       my return_types = types
       my has_returns = true
@@ -2684,12 +2877,33 @@ this is class Checker with :
     return out
   end
 
+  define check_test with n to_do
+    title has n.field("name")
+    for_each part in title.field("parts").kids do
+      if part.kind != "#text": my fail("the name of a test is a plain text, without {quote}{{…}}{quote}", title)
+    end
+    words is array of text = []
+    for_each part in title.field("parts").kids: add part.value to words
+    my enter("action", "the test {quote}{join words with ""}{quote}")
+    try_it do
+      my run(n.field("body"))
+    if_wrong with problem do
+      my leave()
+      oops problem
+    end
+    my leave()
+  end
+
   # each instruction is checked on its own: up to 10 errors at once #
   define guarded with n to_do
     saved_loop = my loop_depth
     saved_block = my block_depth
     try_it do
-      my statement(n)
+      if n.kind == "Test" do
+        my check_test(n)
+      else do
+        my statement(n)
+      end
     if_wrong with problem do
       if problem starts_with "NOT YET": oops problem
       while size of my stack > 0: my leave()
@@ -2711,14 +2925,11 @@ this is class Checker with :
   define check_program with root gives array of text to_do
     body has root.field("body")
     for_each n in body.kids do
-      if n.kind == "Use" or n.kind == "Test": my not_yet(n.kind)
+      if n.kind == "Use": my not_yet(n.kind)
     end
     my collect_types(body)
     for_each n in body.kids do
       if n.kind == "Define": my collect_function(n)
-    end
-    for_each n in body.kids do
-      if n.kind == "Use" or n.kind == "Test": my not_yet(n.kind)
     end
     try_it do
       for_each n in body.kids do
