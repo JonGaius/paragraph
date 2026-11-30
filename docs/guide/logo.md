@@ -1,11 +1,17 @@
 # Le logo
 
-Le signe de départ est le **pied-de-mouche ¶**, le signe typographique qui marque un paragraphe : il dit « Paragraph » sans un mot. Trois propositions, dans les couleurs de la [coloration du code](/guide/highlighting).
+<p><img src="/logo-wordmark.svg" width="420" alt="Paragraph"></p>
 
-| | Proposition | L'idée |
-|---|---|---|
-| <img src="/logo/option-1-pilcrow.svg" width="96" alt="option 1"> | **1. Le pied-de-mouche** | le signe seul, blanc sur violet (le violet des mots de structure : `if`, `define`…) : simple, lisible même tout petit |
-| <img src="/logo/option-2-terminal.svg" width="96" alt="option 2"> | **2. Le paragraphe qui s'écrit** (choisi pour l'instant) | le signe en violet sur le fond sombre de l'éditeur, suivi du curseur vert d'un terminal : un texte, et un langage de programmation |
-| <img src="/logo/option-3-page.svg" width="96" alt="option 3"> | **3. La page** | une page qui commence par ¶ et se termine par le curseur : « un programme qui se lit comme un texte » |
+Le logo part du **pied-de-mouche ¶**, le signe typographique qui marque un paragraphe : il dit « Paragraph » sans un mot.
 
-Les fichiers sont dans `docs/public/logo/` ; celui utilisé par la documentation et le README est `docs/public/logo.svg`.
+- **Le ¶ vient de la police [Cormorant](https://github.com/CatharsisFonts/Cormorant)** (graisse SemiBold), dessinée d'après les Garamond anciens. Son pied-de-mouche n'a qu'une jambe et une boucle, comme dans les manuscrits.
+- **Il est écrit à l'encre sépia (`#4A3220`) sur un vieux papier** : un parchemin un peu jauni (`#F7EFDC` → `#E6D5AE`), légèrement grainé, plus sombre sur les bords.
+- **Le petit curseur vert passé (`#7D8B4A`)** rappelle qu'on est dans un langage de programmation : un texte qui s'écrit.
+- **Le nom « Paragraph » est aussi en Cormorant.**
+
+| Fichier | Usage |
+|---|---|
+| `docs/public/logo.svg` | l'icône : la documentation, l'onglet du navigateur |
+| `docs/public/logo-wordmark.svg` | l'icône et le nom : le README |
+
+Les lettres ont été transformées en tracés : le logo s'affiche pareil partout, même sans la police installée. Cormorant est sous licence libre (SIL Open Font License).

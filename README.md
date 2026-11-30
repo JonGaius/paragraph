@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/public/logo.svg" width="112" alt="Paragraph"></p>
+<p align="center"><img src="docs/public/logo-wordmark.svg" width="380" alt="Paragraph"></p>
 
 # Paragraph
 
