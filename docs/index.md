@@ -10,8 +10,8 @@ hero:
       text: Apprendre Paragraph
       link: /learn/
     - theme: alt
-      text: Aide-mémoire
-      link: /learn/reference
+      text: Vous venez d'un autre langage ?
+      link: /from/
     - theme: alt
       text: Comment marche le compilateur
       link: /internals/architecture

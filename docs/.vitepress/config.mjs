@@ -28,13 +28,22 @@ export default defineConfig({
     logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
     nav: [
       { text: 'Apprendre', link: '/learn/' },
-      { text: 'Aide-mémoire', link: '/learn/reference' },
+      { text: 'Depuis un autre langage', link: '/from/' },
       { text: 'Compilateur', link: '/internals/architecture' },
-      { text: 'Spécification', link: '/language/spec' },
-      { text: 'Avancement', link: '/guide/roadmap' },
     ],
 
     sidebar: {
+      '/from/': [
+        {
+          text: 'Vous venez d\u2019un autre langage ?',
+          items: [
+            { text: 'Les différences', link: '/from/' },
+            { text: 'Depuis Python', link: '/from/python' },
+            { text: 'Depuis JavaScript', link: '/from/javascript' },
+            { text: 'Depuis Java et C#', link: '/from/java' },
+          ],
+        },
+      ],
       '/learn/': [
         {
           text: 'Apprendre Paragraph',
@@ -63,9 +72,7 @@ export default defineConfig({
         {
           text: 'Référence',
           items: [
-            { text: 'Aide-mémoire', link: '/learn/reference' },
             { text: 'Bientôt', link: '/learn/coming-soon' },
-            { text: 'Spécification complète', link: '/language/spec' },
           ],
         },
       ],
@@ -76,7 +83,6 @@ export default defineConfig({
             { text: 'Introduction', link: '/guide/introduction' },
             { text: 'Démarrer', link: '/guide/getting-started' },
             { text: 'Coloration du code', link: '/guide/highlighting' },
-            { text: 'Avancement', link: '/guide/roadmap' },
             { text: 'Journal', link: '/guide/journal' },
             { text: 'Le logo', link: '/guide/logo' },
           ],
@@ -100,7 +106,7 @@ export default defineConfig({
           text: 'Le langage',
           items: [
             { text: 'Apprendre Paragraph', link: '/learn/' },
-            { text: 'Spécification complète', link: '/language/spec' },
+            { text: 'Depuis un autre langage', link: '/from/' },
           ],
         },
       ],

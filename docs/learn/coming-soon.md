@@ -1,6 +1,6 @@
 # Bientôt
 
-Tout ce qui est décrit dans les chapitres précédents marche aujourd'hui. Voici les idées pour la suite, détaillées dans la [spécification](/language/spec) (section 16) et l'[avancement](/guide/roadmap).
+Tout ce qui est décrit dans les chapitres précédents marche aujourd'hui. Voici les idées pour la suite.
 
 | Idée | Exemple |
 |---|---|

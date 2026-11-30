@@ -1,4 +1,4 @@
-// The examples of the language documentation (docs/learn) must stay true:
+// The examples of the language documentation (docs/learn, docs/from) must stay true:
 // every ```paragraph block followed by a ```text block is compiled, run, and its output compared.
 // Expected outputs containing "…" are only sketches and are skipped.
 
@@ -9,8 +9,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run, compile, ParagraphError, formatError } from '../src/index.js';
 
-const dir = join(import.meta.dirname, '..', 'docs', 'learn');
-const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : [];
+// the guide (docs/learn) and the pages for developers coming from other languages (docs/from)
+const folders = ['learn', 'from'].map((f) => join(import.meta.dirname, '..', 'docs', f)).filter((d) => existsSync(d));
+const pages = folders.flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.md')).sort().map((f) => join(d, f)));
 const BLOCK = /```paragraph\n((?:(?!```)[\s\S])*?)```\s*\n```text\n((?:(?!```)[\s\S])*?)```/g;
 
 /** The output of a program, as the documentation shows it (first line only for compile errors). */
@@ -32,13 +33,14 @@ function outputOf(code, file) {
 }
 
 for (const page of pages) {
-  const text = readFileSync(join(dir, page), 'utf8');
+  const text = readFileSync(page, 'utf8');
+  const shown = page.slice(page.indexOf('docs/'));
   let index = 0;
   for (const [, code, expected] of text.matchAll(BLOCK)) {
     index++;
     if (expected.includes('…')) continue;
     const file = (expected.match(/Error at ([\w.-]+\.parag)/) || expected.match(/hum \(([\w.-]+\.parag)/) || [])[1] ?? 'doc.parag';
-    test(`docs/learn/${page}, example ${index}`, () => {
+    test(`${shown}, example ${index}`, () => {
       const keep = (s) => s.split('\n').filter((line) => !line.startsWith('  ')).join('\n').trim();
       assert.equal(keep(outputOf(code, file)), keep(expected));
     });

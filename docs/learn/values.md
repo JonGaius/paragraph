@@ -144,7 +144,7 @@ Les constantes ont un autre avantage : les [fonctions](/learn/functions) peuvent
 
 - Un nom contient des lettres, des chiffres et `_`, et ne commence pas par un chiffre : `age`, `total_price`, `player2`.
 - Majuscules et minuscules comptent : `age` et `Age` sont deux noms différents.
-- Les **mots du langage** (`show`, `if`, `is`, `repeat`, `int`…) ne peuvent pas servir de nom. Voir l'[aide-mémoire](/learn/reference) pour la liste.
+- Les **mots du langage** (`show`, `if`, `is`, `repeat`, `int`…) ne peuvent pas servir de nom. La liste complète est en bas de ce chapitre.
 
 ```paragraph
 show = 3
@@ -161,6 +161,18 @@ Error at values.parag, line 1, column 1: "show" is a reserved word, it cannot be
 - `always` crée une constante : `PI is always 3.14`.
 - Pas de conversion cachée : un texte ne devient jamais un nombre tout seul.
 :::
+
+## Les mots réservés
+
+Ces mots ne peuvent pas servir de nom de variable ou de fonction :
+
+`ability` `add` `all` `always` `and` `anyway` `as` `ask` `at` `authorize` `between` `bof` `but` `can` `choice` `class` `clear` `close_ability` `close_choice` `close_class` `close_object` `contains` `convert` `cut` `define` `depending_on` `do` `do_it` `each` `else` `empty` `end` `end_here` `ends_with` `every` `exists` `false` `for_each` `get` `has` `hum` `if` `if_good` `if_wrong` `in` `is` `it` `join` `launch` `lock` `matches` `mod` `my` `new` `not` `nothing` `object` `of` `oops` `or` `otherwise` `pause` `pick` `private` `public` `put` `quit` `read` `readonly` `remove` `repeat` `replace` `resume` `retry` `return` `reverse` `round` `safe` `show` `shuffle` `skip` `sort` `split` `starts_with` `swap` `test` `this` `times` `to_do` `true` `truncate` `try_it` `unauthorize` `unlink` `unlock` `unsafe` `until` `use` `wait` `when` `while` `with`
+
+`to`, `step`, `from`, `by`, `where`, `descending`, `check` et `stop` ne sont pas réservés : ils ne comptent qu'à leur place dans la phrase (`for_each i in 1 to 9 step 2`, `check x > 0`), et peuvent servir de noms ailleurs (`step = 2`).
+
+Et les types : `int` `tinyint` `smallint` `bigint` `unsigned` `float` `decimal` `exact` `bool` `text` `letter` `array` `map`.
+
+Les mots de la **bibliothèque** ne sont **pas** réservés : `first`, `last`, `size`, `sum`, `average`, `top`, `bottom`, `sorted`, `reversed`, `unique`, `copy`, `keys`, `values`, `position`, `count`, `rounded`, `floor`, `ceil`, `abs`, `root`, `upper`, `lower`, `capitalize`, `trim`, `random`, `next`, `previous`, `files`, `folders`, `name`, `path`. Ce sont des fonctions quand ils sont suivis de `of`, et des noms ordinaires sinon.
 
 ## Essaie
 

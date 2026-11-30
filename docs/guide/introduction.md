@@ -28,12 +28,11 @@ show "I am reading {dune.title}"
 
 ## Le projet
 
-Le projet a trois parties :
+Le projet a deux parties :
 
 | Partie | Rôle | Où |
 |---|---|---|
-| La spécification | Ce que le langage doit être, à terme | [`SPEC.md`](/language/spec) |
 | Le compilateur | Transforme un fichier `.parag` en programme natif | `src/`, `bin/` |
 | Cette documentation | Explique comment tout ça fonctionne | `docs/` |
 
-Le compilateur avance version par version : la spécification décrit le langage complet, et chaque version en implémente un morceau de plus. Voir l'[avancement](/guide/roadmap).
+Le compilateur avance version par version ; le [journal](/guide/journal) dit ce que chacune a apporté.
