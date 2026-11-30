@@ -451,6 +451,7 @@ Exemples :
 - `a + b as text` convertit le résultat de `a + b`.
 - `not a > 2` veut dire `not (a > 2)` : `not` s'applique à toute la comparaison, comme on le lit.
 - Une comparaison compare **deux** valeurs : `1 < x < 5` est une erreur, on écrit `1 < x and x < 5`.
+- Une constante faite d'un pourcentage (`TAX is always 20%`) s'utilise comme lui : `price + TAX` (v1.5).
 - `<` `>` `<=` `>=` comparent deux nombres, ou deux textes / lettres dans l'ordre des codes (`'a' < 'b'`, `"Zoe" < "ana"`) (v1.5).
 
 ### 4.3 Le point d'interrogation `?`
@@ -992,6 +993,8 @@ for_each x in scores do
   show x
 end
 ```
+
+Le compteur d'un `for_each` (ici `x`) se lit mais ne se change pas, et n'existe que dans la boucle : après elle, le nom est libre (v1.5).
 
 ### 8.3 Plages de nombres
 `a to b` crée la suite des nombres de a à b, bornes comprises.

@@ -15,7 +15,7 @@ end
 # ---------- 1. Values and variables ---------- #
 
 SHOP_NAME is always "The Reading Corner"
-TAX_RATE is always 20
+TAX is always 20%
 
 opening_year = 1998
 rating is decimal = 4.5
@@ -42,8 +42,8 @@ show "apple" < "banana"
 # ---------- 3. Calculations ---------- #
 
 price is exact = 12.50
-with_tax = price + 20%
-show "A book costs {price}, with the {TAX_RATE}% tax {with_tax}"
+with_tax = price + TAX
+show "A book costs {price}, with the tax {with_tax}"
 show "Rounded: {rounded of 19.987 to 2}"
 show "Ways to order 5 books on a shelf: {5!}"
 show 0.1 + 0.2 ~ 0.3
@@ -72,7 +72,7 @@ end
 
 repeat 3 times: show "Knock!"
 
-for_each number in 1 to 9 step 4: show "Checking shelf {number}"
+for_each shelf in 1 to 9 step 4: show "Checking shelf {shelf}"
 
 count = 0
 while count < 10 do

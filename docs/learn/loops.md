@@ -86,6 +86,20 @@ for_each i in 1 to 3: i = 5
 Error at loop.parag, line 1, column 23: "i" is the counter of a "for_each" (line 1), it cannot be changed
 ```
 
+Le compteur n'existe que dans la boucle : après elle, son nom est libre.
+
+```paragraph
+for_each shelf in 1 to 2: show "shelf {shelf}"
+shelf = "the big one"
+show shelf
+```
+
+```text
+shelf 1
+shelf 2
+the big one
+```
+
 ## `for_each … in` : parcourir une liste ou un texte
 
 `for_each` parcourt aussi les éléments d'une [liste](/learn/collections), ou les lettres d'un texte :

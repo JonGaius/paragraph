@@ -54,3 +54,14 @@ pets is array of Pet = []
 add new Pet("Generic") to pets
 add new Dog("Rex") to pets
 for_each p in pets: show "{p.name}: {p.cry()}"
+
+# a constant made of a percentage works like the percentage #
+TAX is always 20%
+price is exact = 12.50
+show price + TAX
+show 100 - TAX
+
+# after a for_each, its counter is free again #
+for_each shelf in 1 to 2: show shelf
+shelf = "main shelf"
+show shelf

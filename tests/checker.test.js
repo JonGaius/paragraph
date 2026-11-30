@@ -128,15 +128,18 @@ test('error: unknown variable inside an interpolation, with its real position', 
 
 // ---------- v0.5 ----------
 
+// after the loop, the counter keeps its case under a hidden name (v1.5): its name is free again
+const counterOf = (symbols) => [...symbols.values()].find((s) => s.kind === 'hidden' && s.line === 1 && s.column === 10);
+
 test('loops reserve hidden slots and the for_each counter is a variable', () => {
   const { symbols, slots } = checkSource('for_each i in 1 to 3: show i\nrepeat 2 times: show 1');
-  assert.equal(symbols.get('i').kind, 'counter');
-  assert.equal(symbols.get('i').type, 'int');
+  assert.equal(symbols.has('i'), false);
+  assert.equal(counterOf(symbols).type, 'int');
   assert.equal(slots, 6); // i + 4 for the for_each + 1 for the repeat
 });
 
 test('a for_each counter is decimal when the range has decimals', () => {
-  assert.equal(checkSource('for_each x in 0 to 1 step 0.5: show x').symbols.get('x').type, 'decimal');
+  assert.equal(counterOf(checkSource('for_each x in 0 to 1 step 0.5: show x').symbols).type, 'decimal');
 });
 
 test('the same counter name can be used by several for_each', () => {

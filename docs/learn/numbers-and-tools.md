@@ -109,6 +109,18 @@ show 5!
 120
 ```
 
+Une constante faite d'un pourcentage marche de la même façon :
+
+```paragraph
+TAX is always 20%
+price is exact = 12.50
+show price + TAX
+```
+
+```text
+15
+```
+
 `5!` est la factorielle : 5 × 4 × 3 × 2 × 1.
 
 ## Arrondir

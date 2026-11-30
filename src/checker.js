@@ -592,6 +592,11 @@ export function check(program, options = {}) {
 
   // ---------- names ----------
 
+  /** A percentage: 20%, or a constant made of one (TAX is always 20%). */
+  function isPercent(node) {
+    return node.type === 'Percent' || (node.type === 'Variable' && lookup(node.name)?.percent === true);
+  }
+
   function lookup(name) {
     return scope.symbols.get(name) ?? globalByName.get(name);
   }
@@ -620,6 +625,18 @@ export function check(program, options = {}) {
     if (place.kind === 'global') globalByName.set(name, symbol);
     else scope.symbols.set(name, symbol);
     return symbol;
+  }
+
+  /**
+   * After a for_each (v1.5): its counter is free again, the name can be used for something else.
+   * Its case stays reserved, under a hidden name.
+   */
+  function releaseCounter(name) {
+    const symbol = scope.symbols.get(name);
+    if (symbol?.kind !== 'counter') return;
+    scope.symbols.delete(name);
+    scope.symbols.set(`#hidden${scope.hiddenCount++}`, { ...symbol, kind: 'hidden' });
+    scope.assigned.delete(name);
   }
 
   /** Reserves a case that no Paragraph name can reach (loop counters, limits…). */
@@ -1051,6 +1068,7 @@ export function check(program, options = {}) {
         } finally {
           scope.assigned = before;
         }
+        releaseCounter(node.name);
         if (!isItem(result)) fail(`"each … becomes" makes an array of simple values, objects or arrays, not ${article(result)}`, node.body);
         copyInto(node.body);
         node.valueType = `array of ${wrap(result)}`;
@@ -1331,8 +1349,8 @@ export function check(program, options = {}) {
       return 'address';
     }
 
-    // price - 10%: a percentage of the left side
-    if (node.right.type === 'Percent' && (op === '+' || op === '-')) {
+    // price - 10%: a percentage of the left side (also with a constant: TAX is always 20%, price + TAX)
+    if (isPercent(node.right) && (op === '+' || op === '-')) {
       if (!isNumber(left)) fail(`"${op} …%" needs a number on the left, found ${article(left)}`, node.left);
       node.percentOf = true;
       return left === 'exact' ? 'exact' : isWhole(left) ? 'decimal' : left;
@@ -1341,7 +1359,7 @@ export function check(program, options = {}) {
     // exact numbers: with other exact numbers, whole numbers, or numbers written as is
     if ((left === 'exact' || right === 'exact') && isNumber(left) && isNumber(right)) {
       for (const [side, type] of [[node.left, left], [node.right, right]]) {
-        if (type === 'exact' || isWhole(type) || side.type === 'Percent') continue;
+        if (type === 'exact' || isWhole(type) || isPercent(side)) continue;
         if (side.type === 'Number' && side.isDecimal) {
           const scaled = exactFromText(side.raw);
           if (scaled === null) fail(`an exact number has at most 6 digits after the dot, found ${side.raw}`, side);
@@ -1353,7 +1371,7 @@ export function check(program, options = {}) {
       if (op === 'mod' || op === '^' || op === '~') fail(`"${op}" is not available for exact numbers`, node);
       node.exact = {
         scaleLeft: isWhole(value(node.left)) && node.left.valueType !== 'exact',
-        scaleRight: isWhole(value(node.right)) && node.right.valueType !== 'exact' && node.right.type !== 'Percent',
+        scaleRight: isWhole(value(node.right)) && node.right.valueType !== 'exact' && !isPercent(node.right),
       };
       if (op === '*' || op === '/') {
         if (node.exact.scaleLeft && op === '*') node.exact.scaleLeft = false; // int × exact: no rescale needed
@@ -3300,6 +3318,7 @@ export function check(program, options = {}) {
         node.readsVariables = readsVariables(node.expression);
         checkQuestion(node.question, valueType, node.expression);
         const symbol = define(node.name, 'constant', valueType, node, { inferred: true });
+        if (node.expression.type === 'Percent') symbol.percent = true; // TAX is always 20%: price + TAX works like price + 20%
         node.storage = symbol.storage;
         node.slot = symbol.slot;
         scope.assigned.add(node.name);
@@ -3386,6 +3405,7 @@ export function check(program, options = {}) {
 
       case 'ForEach':
         forEach(node);
+        releaseCounter(node.name);
         return;
 
       case 'EndHere':
@@ -3435,6 +3455,7 @@ export function check(program, options = {}) {
 
       case 'ForEachItem':
         forEachItem(node);
+        releaseCounter(node.name);
         return;
 
       case 'Add':
