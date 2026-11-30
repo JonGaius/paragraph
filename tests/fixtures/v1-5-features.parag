@@ -41,3 +41,16 @@ define countdown with n to_do
   end
 end
 countdown(3)
+
+# a child goes into an array of its parent, with add #
+this is class Pet with :
+  name is text,
+  define cry: return "..."
+close_class
+this is class Dog from Pet with :
+  define cry: return "Woof"
+close_class
+pets is array of Pet = []
+add new Pet("Generic") to pets
+add new Dog("Rex") to pets
+for_each p in pets: show "{p.name}: {p.cry()}"

@@ -1906,7 +1906,8 @@ export function check(program, options = {}) {
           return;
         }
         const exactLiteral = item === 'exact' && node.value.type === 'Number' && node.value.isDecimal;
-        if (!exactLiteral && (item === 'decimal' ? !isNumber(v) || v === 'exact' : item === 'text' ? !isText(v) : isCollection(item) ? unify(item, v) !== item : isNumber(item) ? unify(item, v) !== item : v !== item)) {
+        if (!exactLiteral && (item === 'decimal' ? !isNumber(v) || v === 'exact' : item === 'text' ? !isText(v) : isCollection(item) ? unify(item, v) !== item : isNumber(item) ? unify(item, v) !== item : v !== item) && !subtype(v, item)) {
+          // a child goes where its parent is expected: add a RareBook to an array of Book
           fail(`"${node.target.name}" is ${article(type)}, it cannot receive ${article(v)}`, node.value);
         }
         coerce(node.value, item);

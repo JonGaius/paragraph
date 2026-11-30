@@ -1,0 +1,297 @@
+#
+  The bookshop: a tour of Paragraph, one part for each chapter of the documentation.
+  Run it with: paragraph examples/bookshop.parag
+#
+
+bof
+  name = "Bookshop"
+  author = "Paragraph"
+  version = "1.0"
+  description = "A small bookshop, to read every part of the language"
+  authorize files
+end
+
+
+# ---------- 1. Values and variables ---------- #
+
+SHOP_NAME is always "The Reading Corner"
+TAX_RATE is always 20
+
+opening_year = 1998
+rating is decimal = 4.5
+initial is letter = 'R'
+open_today = true
+show bold "Welcome to {SHOP_NAME}!"
+show "Open since {opening_year}, rated {rating}/5, today: {open_today}"
+
+
+# ---------- 2. Texts ---------- #
+
+motto = "
+  Books are doors.
+  Come in, and read.
+"
+show motto
+show `Braces stay as they are here: {not a value}`
+show "{quote}Read more{quote}, said the owner."
+show "Initial {initial} has the code {code of initial}"
+show upper of SHOP_NAME
+show "apple" < "banana"
+
+
+# ---------- 3. Calculations ---------- #
+
+price is exact = 12.50
+with_tax = price + 20%
+show "A book costs {price}, with the {TAX_RATE}% tax {with_tax}"
+show "Rounded: {rounded of 19.987 to 2}"
+show "Ways to order 5 books on a shelf: {5!}"
+show 0.1 + 0.2 ~ 0.3
+show "Biggest shelf number allowed: {clamp(42, 1, 30)}"
+
+
+# ---------- 4. Conditions ---------- #
+
+stock = 3
+if stock == 0 do
+  show "Sold out"
+but if stock < 5 do
+  show "Only {stock} left!"
+else do
+  show "Plenty in stock"
+end
+
+day = "sat"
+depending_on day do
+  is "sat", "sun": show "Weekend: open 10 to 18"
+  otherwise: show "Week: open 9 to 19"
+end
+
+
+# ---------- 5. Loops ---------- #
+
+repeat 3 times: show "Knock!"
+
+for_each number in 1 to 9 step 4: show "Checking shelf {number}"
+
+count = 0
+while count < 10 do
+  count = count + 1
+  if count mod 2 == 0: skip
+  if count > 5: end_here
+  show "Odd box {count}"
+end
+
+
+# ---------- 6. Functions ---------- #
+
+define discount with amount, percent = 10 to_do
+  "The price after a discount (10% if nothing is said)."
+  return amount - amount * percent / 100
+end
+
+define cheapest_and_dearest with prices to_do
+  return bottom of prices, top of prices
+end
+
+define restock with &count, amount = 5: count = count + amount
+
+define stars with n to_do
+  if n <= 0: return ""
+  return "*" + stars(n - 1)
+end
+
+show discount(30)
+show discount(30, percent: 50)
+low, high = cheapest_and_dearest([8, 15, 4, 22])
+show "From {low} to {high}"
+restock(&stock)
+show "Stock after restock: {stock}"
+show "Rating: {stars(4)}"
+
+
+# ---------- 7. Actions ---------- #
+
+greet = to_do with name: return "Hello, {name}!"
+show greet("Ana")
+
+define make_counter with start to_do
+  return to_do with extra: return start + extra
+end
+from_ten = make_counter(10)
+show from_ten(5)
+
+define apply_twice with action, value: return action(action(value))
+define double with n: return n * 2
+show apply_twice(double, 3)
+
+titles = ["Dune", "It", "Emma", "Ulysses"]
+show sorted of titles by to_do with t: return size of t
+
+
+# ---------- 8. Lists and maps ---------- #
+
+prices = [12, 8, 25, 15, 9]
+add 30 to prices
+remove 8 from prices
+show prices
+show "First: {first of prices}, last two: {last 2 of prices}"
+show "Total: {sum of prices}, average: {average of prices}"
+show all of prices where it > 10
+show count of prices where it < 20
+show prices | sorted | first 3
+show each p of prices becomes p * 2
+show "Max with the library: {max of prices}"
+
+authors = {"Dune": "Herbert", "Emma": "Austen"}
+put "Joyce" in authors at "Ulysses"
+show authors["Emma"]
+show keys of authors
+
+shelves = [[1, 2], [3, 4, 5]]
+add 6 to shelves[1]
+show shelves
+
+
+# ---------- 9. Classes and objects ---------- #
+
+this is choice Genre between: novel, poetry, science
+
+this is ability Describable with :
+  define describe
+close_ability
+
+this is class Book can Describable with :
+  title is text,
+  author is text,
+  genre is Genre = Genre.novel,
+  readonly pages is int = 100,
+  private sold is int = 0,
+  define sell to_do
+    my sold = my sold + 1
+  end
+  define sales: return my sold
+  define describe: return "{my title} by {my author} ({my pages} pages)"
+close_class
+
+this is class RareBook from Book with :
+  year is int = 1900,
+  define describe: return "RARE {my title}, {my year}"
+close_class
+
+this is object till with :
+  money is decimal = 0,
+  define cash with amount: my money = my money + amount
+close_object
+
+dune has new Book("Dune", "Herbert", pages: 412)
+old has new RareBook("Emma", "Austen", year: 1815)
+dune.sell()
+dune.sell()
+till.cash(25)
+show dune.describe()
+show "Dune sold {dune.sales()} times, the till holds {till.money}"
+
+shelf is array of Book = []
+add dune to shelf
+add old to shelf
+for_each b in shelf do
+  show b.describe()
+  if b is RareBook: show "  (keep it behind the glass)"
+end
+show "Is Dune describable? {dune can Describable}"
+for_each g in Genre: show g
+
+
+# ---------- 10. Built-in objects ---------- #
+
+orders has new List of text
+add "Dune" to orders
+add "Emma" to orders
+show orders
+
+visitors has new Set("Ana", "Bob", "Ana")
+show size of visitors
+
+catalog has `{"shop": {"city": "Lyon", "books": 3}}` as Document
+catalog.shop.open = true
+show catalog.shop.city as text
+
+delivery = new Date(2026, 12, 24)
+show delivery + 3 days
+show days between new Date(2026, 12, 1) and delivery
+show (2 hours + 30 minutes).minutes
+
+
+# ---------- 11. Nothing, or something ---------- #
+
+define find_book with title, books to_do
+  for_each b in books do
+    if b.title == title: return b
+  end
+  return nothing
+end
+
+found = find_book("Dune", shelf)
+if found != nothing: show "Found: {found.title}"
+missing = find_book("Zorro", shelf)
+show missing == nothing
+
+maybe_price can be int or nothing
+maybe_price = safe pick 9 of prices
+show maybe_price
+
+
+# ---------- 12. Errors ---------- #
+
+define check_order with quantity to_do
+  check quantity > 0, "an order needs at least one book"
+  return quantity
+end
+
+try_it do
+  check_order(0)
+if_wrong with problem do
+  show "Problem: {problem}"
+anyway do
+  show "Order checked"
+end
+
+
+# ---------- 13. The program and the system ---------- #
+
+notes has new File("bookshop-notes.txt")
+put "Inventory day" in notes
+add "Dune: {stock}" to notes
+show read notes
+show notes exists
+
+
+# ---------- 14. React and wait ---------- #
+
+visitors_count = 0
+when visitors_count changes do
+  if visitors_count == 3: show "Three visitors: time for coffee"
+end
+repeat 3 times: visitors_count = visitors_count + 1
+
+ticks = 0
+clock has every 10 milliseconds do
+  ticks = ticks + 1
+end
+wait until ticks >= 2
+stop clock
+show "The clock ticked {ticks} times"
+
+delivery_task has in_background to_do
+  wait 20 milliseconds
+  return "boxes"
+end
+show "Waiting for the delivery…"
+show "Arrived: {wait for delivery_task}"
+
+
+# ---------- 15. Show nicely ---------- #
+
+show shelf as table
+show "Thank you for visiting!" in green
