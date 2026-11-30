@@ -170,10 +170,83 @@ wait until done
 ```
 
 ```text
-Error at doc.parag, line 2, column 1: the condition is false and no timer is running: it can never become true
+Error at doc.parag, line 2, column 1: the condition is false and no timer or task is running: it can never become true
 ```
 
 Une erreur dans un minuteur arrive à l'endroit où le programme attendait : un `try_it` autour du `wait` la rattrape.
+
+## Des tâches qui avancent ensemble : `in_background`
+
+`in_background` lance une action comme une **tâche** : elle avance en même temps que le programme. `wait for` attend qu'elle soit finie et donne son résultat.
+
+```paragraph
+slow has in_background to_do
+  show "slow: start"
+  wait 120 milliseconds
+  show "slow: end"
+  return 42
+end
+fast has in_background to_do
+  show "fast: start"
+  wait 20 milliseconds
+  show "fast: end"
+  return "ok"
+end
+
+show "main: tasks made"
+r = wait for fast
+show "fast gave {r}"
+show slow is done
+n = wait for slow
+show "slow gave {n}"
+```
+
+```text
+main: tasks made
+slow: start
+fast: start
+fast: end
+fast gave ok
+false
+slow: end
+slow gave 42
+```
+
+Les tâches **avancent à tour de rôle** : une tâche travaille jusqu'à ce qu'elle attende (`wait`, `wait until`, `wait for`), puis une autre continue. Elles démarrent dès que le programme attend, et le programme ne se termine pas tant qu'il en reste une.
+
+| Écriture | Effet |
+|---|---|
+| `t has in_background to_do … end` | lance une tâche |
+| `r = wait for t` | attend la fin de `t` et donne ce que son action rend (`wait for t` seul, si elle ne rend rien) |
+| `t is done` | vrai si `t` est finie |
+| `pause t`, `resume t`, `stop t` | suspendre, reprendre, arrêter |
+
+Une fonction peut lancer des tâches. Comme toute action, une tâche garde une **copie** des variables qu'elle lit ; une `List` ou un objet est partagé : plusieurs tâches peuvent y ajouter des choses.
+
+```paragraph
+define fetch with n, results to_do
+  return in_background to_do
+    wait 5 milliseconds
+    add n * 10 to results
+    return n * 10
+  end
+end
+
+results has new List of int
+t1 has fetch(1, results)
+t2 has fetch(2, results)
+show (wait for t1) + (wait for t2)
+show sorted of results
+```
+
+```text
+30
+List(10, 20)
+```
+
+::: tip Pourquoi « à tour de rôle » ?
+Comme une tâche ne s'arrête que là où elle attend, deux tâches ne changent jamais la même chose au même instant : pas besoin de verrou. Une tâche qui calcule longtemps sans jamais attendre fait attendre les autres.
+:::
 
 ## Retirer les protections : `unsafe`
 
@@ -221,6 +294,7 @@ Error at doc.parag, line 2, column 6: unknown variable "totl" (did you mean "tot
 - `clock has every 1 seconds do … end` : un minuteur, avec `pause`, `resume`, `stop`.
 - Les minuteurs tournent pendant `wait` et `wait until`, et après la dernière ligne.
 - `unsafe do … end` : les entiers font le tour, `@` marche sur toutes les variables.
+- `t has in_background to_do … end`, `wait for t`, `t is done` : des tâches qui avancent à tour de rôle.
 :::
 
 ## Essaie

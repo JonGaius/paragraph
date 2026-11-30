@@ -76,6 +76,9 @@
 // (an exact: millionths). Their calculations use rax / rcx (add, sub, imul, idiv) and "jo" to catch an
 // overflow; a multiplication or a division of two exact numbers is done by the runtime (128 bits).
 //
+// Tasks (v1.4): a task runs the routine of its action on its own stack. The runtime calls it through a
+// small routine with the C convention (L_bg_…: the environment in rdi, pushed for the action), and
+// switches from one stack to another when a task waits (pg_task_*).
 // Actions (v1.2): an action value is the address of a block: word 0 is its number, then the copies of
 // the variables it reads. An action that reads nothing, and a function used as a value, are a block in
 // .data (L_callable_N). A call through a value that can hold several kinds asks pg_callable_dispatch.
@@ -119,6 +122,7 @@ function asciz(text) {
 
 const isTextType = (type) => type === 'text' || type === 'letter';
 /** A union: an " or " outside parentheses ("array of (int or nothing)" is an array). */
+const isJobType = (type) => typeof type === 'string' && (type === 'Task' || type.startsWith('Task of '));
 const isUnionType = (type) => {
   if (typeof type !== 'string') return false;
   if (type === 'anything' || type === 'nothing') return true;
@@ -201,6 +205,7 @@ export function generate(program, options = {}) {
   const isClassType = (type) => classes.has(type) || abilities.has(type);
   let current = { line: 0, column: 0 }; // the instruction being written (for the messages of locks)
   let dispatchCount = 0;
+  const backgroundEntries = new Map(); // routine of an action → its C-convention entry for tasks
   const callableBlocks = new Set(); // the actions and functions that need a block in .data
   /** The block of an action that reads nothing around it (or of a function used as a value). */
   const callableBlock = (id) => {
@@ -285,6 +290,8 @@ export function generate(program, options = {}) {
     } else if (isMapType(type)) {
       const { key, value } = mapTypes(type);
       line = `    .quad 6, ${typeDesc(key)}, ${typeDesc(value)}`;
+    } else if (typeof type === 'string' && (type === 'Task' || type.startsWith('Task of '))) {
+      line = '    .quad 27, 0, 0'; // a task: shown as Task(running), Task(done)…
     } else if (typeof type === 'string' && (type.startsWith('action#') || type.startsWith('function#'))) {
       line = '    .quad 26, 0, 0'; // an action: shown as "an action"
     } else if (abilities.has(type)) {
@@ -624,6 +631,23 @@ export function generate(program, options = {}) {
       case 'MethodCall':
       case 'CallValue':
         callFunction(node);
+        return;
+
+      case 'Task': {
+        if (!backgroundEntries.has(node.spec.label)) backgroundEntries.set(node.spec.label, `L_bg_${backgroundEntries.size}`);
+        runtime('pg_task_new', [() => emit(`lea rax, [rip + ${backgroundEntries.get(node.spec.label)}]`), val(node.action)]);
+        toXmm0();
+        return;
+      }
+
+      case 'WaitFor':
+        runtime('pg_task_wait', [val(node.task), ctx(node, node.task.name ?? 'the task')]);
+        toXmm0();
+        return;
+
+      case 'TaskDone':
+        runtime('pg_task_done', [val(node.operand)]);
+        toXmm0();
         return;
 
       case 'ChoiceValue':
@@ -1415,7 +1439,7 @@ export function generate(program, options = {}) {
           callC('_pg_wide_text');
           return;
         }
-        if (isUnionType(valueType) || isArrayType(valueType) || isMapType(valueType) || isClassType(valueType) || isChoiceType(valueType) || valueType in BUILT_IN_DESC) {
+        if (isJobType(valueType) || isUnionType(valueType) || isArrayType(valueType) || isMapType(valueType) || isClassType(valueType) || isChoiceType(valueType) || valueType in BUILT_IN_DESC) {
           emit('movq rdi, xmm0');
           emit(`lea rsi, [rip + ${typeDesc(valueType)}]`);
           callC('_pg_value_to_text');
@@ -1755,7 +1779,7 @@ export function generate(program, options = {}) {
           return;
         }
         const t = node.expression.valueType;
-        if (isUnionType(t) || isArrayType(t) || isMapType(t) || isClassType(t) || isChoiceType(t) || t === 'address' || t in BUILT_IN_DESC) {
+        if (isJobType(t) || isUnionType(t) || isArrayType(t) || isMapType(t) || isClassType(t) || isChoiceType(t) || t === 'address' || t in BUILT_IN_DESC) {
           toText(node.expression.valueType);
           emit('mov rdi, rax');
           callC('_puts');
@@ -1948,7 +1972,12 @@ export function generate(program, options = {}) {
 
       case 'Control':
         comment(`line ${node.line}: ${node.action} ${node.target.name}`);
-        runtime(`pg_task_${node.action}`, [val(node.target)]);
+        runtime(node.job ? `pg_job_${node.action}` : `pg_task_${node.action}`, [val(node.target)]);
+        return;
+
+      case 'WaitForStatement':
+        comment(`line ${node.line}: wait for …`);
+        expression(node.wait);
         return;
 
       case 'WaitUntil': {
@@ -2915,7 +2944,7 @@ export function generate(program, options = {}) {
       if (node.type === 'Define' || node.type === 'Description') continue;
       statement(node);
     }
-    if (isMain && !testMode && hasTimers) callC('_pg_run_timers    # the timers still running');
+    if (isMain && !testMode) callC('_pg_run_timers    # the timers and the tasks still running');
     label(returnLabel);
     if (isMain && !testMode) emit('xor eax, eax                # exit code 0');
     emit('mov rsp, rbp');
@@ -2969,6 +2998,21 @@ export function generate(program, options = {}) {
   for (const task of tasks) if (!testMode) taskRoutine(task);
   for (let i = 0; i < actions.length; i++) {
     routine(actions[i].label, actions[i].body, actions[i].slots, 0, false, 'action (to_do)');
+  }
+
+  // The entries of the tasks, with the C convention: the environment in rdi, given to the action.
+  for (const [labelName, entry] of backgroundEntries) {
+    text.push('', `# ---------- task entry for ${labelName} ----------`);
+    label(entry);
+    emit('push rbp');
+    emit('mov rbp, rsp');
+    emit('sub rsp, 8');
+    emit('push rdi                      # the environment: the first argument of the action');
+    emit(`call ${labelName}`);
+    emit('add rsp, 16');
+    emit('movq rax, xmm0                # what the action gives');
+    emit('pop rbp');
+    emit('ret');
   }
 
   // Runtime errors found by the generated code: pg_raise(where, message).

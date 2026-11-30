@@ -54,6 +54,9 @@
 // v1.0: the items of an array (or the values of a map) and the fields of a class can "be" several types.
 // Inside a container type, such a union is written between parentheses: "array of (int or nothing)", so
 // that "array of int or nothing" keeps meaning "an array, or nothing". "each x of t becomes …" makes a new array.
+// Tasks (v1.4): "t has in_background to_do … end" makes a task, typed "Task" or "Task of T" (T: what its
+// action gives). Tasks take turns: one runs until it waits (wait, wait until, wait for), then another one.
+// "wait for t" waits for the end of t and gives its result.
 // Mixed actions (v1.2): a value may hold actions made by different "to_do" (and functions): its type lists
 // them, "action#1|action#3|function#triple". Every action value is a block whose word 0 is its number; a
 // call through a mixed value finds the right version in a table (pg_callable_dispatch).
@@ -171,6 +174,8 @@ const isMoment = (type) => MOMENTS.includes(type);
 const BUILT_IN = ['List', 'Set', 'Document', 'Date', 'Time', 'DateTime', 'Duration', 'File', 'Folder'];
 const isPath = (type) => type === 'File' || type === 'Folder';
 const isTask = (type) => type === 'Timer' || type === 'Reaction';
+/** A task made by in_background (v1.4): "Task", or "Task of int". */
+const isJob = (type) => typeof type === 'string' && (type === 'Task' || type.startsWith('Task of '));
 
 /** Edit distance between two names, for "did you mean …?". */
 function distance(a, b) {
@@ -313,9 +318,9 @@ export function check(program, options = {}) {
   /** What can go in an array or as the value of a map. */
   const isItem = (type) => isCallable(type) || (isUnion(type) && (type === 'anything' || unionMembers(type).every((m) => m === 'nothing' || isItem(m)))) || isSimple(type) || isObjectType(type) || isChoice(type) || isMoment(type) || type === 'Duration' || type === 'Document' || isPath(type) || isPlainArray(type) || isMap(type);
   /** Shared with "has": objects of classes, Lists, Sets, Documents, Files and Folders. */
-  const isShared = (type) => isObjectType(type) || isList(type) || isSet(type) || type === 'Document' || isPath(type) || isTask(type);
+  const isShared = (type) => isJob(type) || isObjectType(type) || isList(type) || isSet(type) || type === 'Document' || isPath(type) || isTask(type);
   /** The runtime "kind" used to compare items: choices are numbers, objects are compared by identity, paths as texts. */
-  const kindFor = (type) => (isUnion(type) || isArray(type) || isMap(type) ? `desc:${type}` : isCallable(type) ? 4 : type === 'bigint' ? 5 : type === 'unsigned bigint' ? 6 : type === 'exact' ? 7 : isObjectType(type) ? 4 : isPath(type) ? 1 : isChoice(type) || isMoment(type) ? 0 : kindOf(type));
+  const kindFor = (type) => (isUnion(type) || isArray(type) || isMap(type) ? `desc:${type}` : isCallable(type) || isJob(type) ? 4 : type === 'bigint' ? 5 : type === 'unsigned bigint' ? 6 : type === 'exact' ? 7 : isObjectType(type) ? 4 : isPath(type) ? 1 : isChoice(type) || isMoment(type) ? 0 : kindOf(type));
   /** A collection read from somewhere (a variable, an item, a field): "=" must copy it. */
   const readsCollection = (node) => isCollection(node.valueType ?? '') && ['Variable', 'Index', 'Field'].includes(node.type);
   /** Marks a value that goes into a collection, so that it is copied ([a, b], add a to t, t[1] = a). */
@@ -824,7 +829,10 @@ export function check(program, options = {}) {
     if (!allowEmpty && type.includes('?')) {
       fail(`an empty ${isMap(type) ? 'map' : 'array'} needs its type: declare it first, like "x is ${isMap(type) ? 'map of text to int = {}' : 'array of int = []'}"`, node);
     }
-    if (type === 'void') fail(`"${node.name}" gives no value: it cannot be used as a value`, node);
+    if (type === 'void') {
+      if (node.type === 'WaitFor') fail(`this task gives no value: write "wait for ${node.task.name ?? '…'}" alone, on its own line`, node);
+      fail(`"${node.name}" gives no value: it cannot be used as a value`, node);
+    }
     if (type === 'tuple') {
       fail(`"${node.name}" gives ${node.valueTypes.length} values: receive them with "a, b = ${node.name}(…)"`, node);
     }
@@ -974,6 +982,37 @@ export function check(program, options = {}) {
 
       case 'CallValue':
         return callValue(node, node.callee);
+
+      case 'Task': {
+        // in_background to_do … end: the action runs as a task, taking turns with the program
+        const type = value(node.action);
+        if (!isCallable(type)) fail(`"in_background" runs an action (made with to_do), found ${article(type)}`, node.action);
+        const members = callableMembers(type);
+        if (members.length > 1) fail('"in_background" runs one action: give it a variable that holds a single kind of action', node.action);
+        const entry = members[0].startsWith('action#') ? { ...actionsById.get(Number(members[0].slice(7))), id: Number(members[0].slice(7)) } : fnAsValue(members[0].slice(9));
+        if (entry.fn.node.params.length) fail('the action of a task takes no value: write "in_background to_do … end"', node.action);
+        entry.fn.used = true;
+        const spec = specialize(entry.fn, [], [], node);
+        const results = spec.checking ? spec.assumed : spec.returnTypes;
+        if (results.length > 1) fail('the action of a task gives one value at most', node.action);
+        node.spec = spec;
+        node.valueType = results.length ? `Task of ${wrap(results[0])}` : 'Task';
+        return node.valueType;
+      }
+
+      case 'WaitFor': {
+        const type = value(node.task);
+        if (!isJob(type)) fail(`"wait for" waits for a task (made with in_background), found ${article(type)}`, node.task);
+        node.valueType = type === 'Task' ? 'void' : unwrap(type.slice('Task of '.length));
+        return node.valueType;
+      }
+
+      case 'TaskDone': {
+        const type = value(node.operand);
+        if (!isJob(type)) fail(`"is done" asks if a task is over, found ${article(type)}`, node.operand);
+        node.valueType = 'bool';
+        return 'bool';
+      }
 
       case 'ArrayLiteral':
         return arrayLiteral(node);
@@ -1482,7 +1521,8 @@ export function check(program, options = {}) {
     }
     if (symbol.kind === 'constant') fail(`"${target.name}" is a constant ("always", line ${symbol.line}), "${verb}" cannot change it`, target);
     if (symbol.kind === 'counter' || symbol.kind === 'it') fail(`"${target.name}" cannot be changed here`, target);
-    if (symbol.kind === 'captured') fail(`"${target.name}" comes from outside the action: it was copied when the action was made, it can be read but not changed`, target);
+    // a List, a Set or an object comes from outside the action shared: what it holds can change
+    if (symbol.kind === 'captured' && !isShared(symbol.type)) fail(`"${target.name}" comes from outside the action: it was copied when the action was made, it can be read but not changed`, target);
     if (symbol.storage.kind !== 'global' && !scope.assigned.has(target.name)) {
       fail(`"${target.name}" has no value yet (declared at line ${symbol.line})`, target);
     }
@@ -2819,6 +2859,7 @@ export function check(program, options = {}) {
     if (tree.type === 'Variable') out.add(tree.name);
     if (tree.type === 'My') out.add('#my');
     if (tree.type === 'Call') out.add(tree.name);
+    if (tree.target && typeof tree.target.name === 'string' && !tree.target.path) out.add(tree.target.name); // add x to results
     for (const key of Object.keys(tree)) if (tree[key] && typeof tree[key] === 'object') namesRead(tree[key], out);
     return out;
   }
@@ -3084,7 +3125,15 @@ export function check(program, options = {}) {
 
       case 'Control': {
         const type = value(node.target);
-        if (!isTask(type)) fail(`"${node.action}" works on a timer ("every") or a reaction ("when"), found ${article(type)}`, node.target);
+        if (!isTask(type) && !isJob(type)) fail(`"${node.action}" works on a timer ("every"), a reaction ("when") or a task ("in_background"), found ${article(type)}`, node.target);
+        node.job = isJob(type);
+        return;
+      }
+
+      case 'WaitForStatement': {
+        const type = value(node.wait.task);
+        if (!isJob(type)) fail(`"wait for" waits for a task (made with in_background), found ${article(type)}`, node.wait.task);
+        node.wait.valueType = 'void';
         return;
       }
 

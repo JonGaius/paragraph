@@ -1,6 +1,6 @@
 # Aide-mémoire
 
-Tout ce que Paragraph sait faire aujourd'hui (version 1.3), sur une page.
+Tout ce que Paragraph sait faire aujourd'hui (version 1.4), sur une page.
 
 ## Les types
 
@@ -225,6 +225,7 @@ Chaque bloc s'écrit `: une instruction` (sur la même ligne) ou `do … end` (`
 | `clock has every 1 seconds do … end` | un minuteur |
 | `pause clock`, `resume clock`, `stop clock` | suspendre, reprendre, arrêter (minuteur ou réaction) |
 | `wait until condition` | attendre, en laissant tourner les minuteurs |
+| `t has in_background to_do … end`, `r = wait for t`, `t is done` | une tâche, qui avance à tour de rôle avec le programme |
 | `unsafe do … end` | les entiers font le tour, `@` sur les variables, `@x + 8` |
 
 ## Erreurs et tests

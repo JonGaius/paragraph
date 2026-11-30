@@ -161,13 +161,41 @@ static void gc_mark_range(const char *from, const char *to) {
   }
 }
 
+// Tasks (v1.4): each one has its own stack; the collector scans them too (see the end of this file).
+typedef struct PgJob {
+  void *sp;               // where its stack stopped, when it is not running
+  char *stack;            // its stack (not a block of the collector: scanned by hand)
+  char *stack_top;
+  int64_t state;          // 0 waiting or ready, 1 done, 2 stopped, 3 paused
+  double wake;            // when it can run again
+  uint64_t result;                    // what its action gave
+  uint64_t (*entry)(uint64_t);        // the entry of its action (C convention)
+  uint64_t env;                       // the action (its environment)
+  void *handlers;         // its own try_it in waiting
+  int64_t running_depth;
+} PgJob;
+static PgJob **jobs = NULL;          // a block of the collector, so the tasks are kept
+static int64_t jobs_count = 0, jobs_capacity = 0;
+static PgJob *current_job = NULL;    // the task running now, or 0 for the main program
+static void *main_sp = NULL;         // where the stack of the main program stopped, while a task runs
+
 static void gc_collect(void) {
   jmp_buf registers; // setjmp writes the registers here, on the stack: they get scanned with it
   setjmp(registers);
 
   volatile char here = 0;
   const char *low = (const char *)&registers < (const char *)&here ? (const char *)&registers : (const char *)&here;
-  gc_mark_stack(low, gc_stack_top + 16);
+  if (current_job) {
+    // on the stack of a task: its stack, then the stack of the main program where it stopped
+    gc_mark_stack(low, current_job->stack_top);
+    gc_mark_stack(main_sp, gc_stack_top + 16);
+  } else {
+    gc_mark_stack(low, gc_stack_top + 16);
+  }
+  for (int64_t i = 0; i < jobs_count; i++) {
+    PgJob *j = jobs[i];
+    if (j != current_job && j->stack && (j->state == 0 || j->state == 3)) gc_mark_stack(j->sp, j->stack_top);
+  }
 #if defined(__APPLE__)
   unsigned long size = 0;
   uint8_t *data = getsegmentdata(&_mh_execute_header, "__DATA", &size);
@@ -1076,6 +1104,12 @@ static char *describe(V v, const TypeDesc *t, int quoted) {
       return describe(v, (const TypeDesc *)t->a, quoted);
     case 23: // nothing
       return value_text(from_str("nothing"), KIND_TEXT, 0);
+    case 27: { // a task (v1.4)
+      static const char *JOB_STATES[] = { "running", "done", "stopped", "paused" };
+      char *out = NULL;
+      asprintf(&out, "Task(%s)", JOB_STATES[((const PgJob *)(uintptr_t)v)->state]);
+      return out;
+    }
     case 26: // an action (v1.1)
       return value_text(from_str("an action"), KIND_TEXT, 0);
     case 19: // TYPE_TIMER
@@ -2013,9 +2047,16 @@ void pg_shuffle(V a) {
 // ---------- waiting (v0.11) ----------
 
 static void wait_with_timers(double seconds); // v0.13: timers run while the program waits
+static void job_wait(double wake);
+static double clock_now(void);
+static PgJob *current_job;
 
 void pg_wait(V duration) {
   double s = duration_total(duration);
+  if (current_job) {
+    job_wait(clock_now() + (s > 0 ? s : 0)); // a task waits: the others run (v1.4)
+    return;
+  }
   if (s <= 0) return;
   wait_with_timers(s);
 }
@@ -2594,27 +2635,41 @@ static void fire(PgTask *t) {
   run_task(t);
 }
 
+static int scheduler_step(void);
+static double next_event(void);
+static void job_wait(double wake);
+
 static void wait_with_timers(double seconds) {
   double end = clock_now() + seconds;
   for (;;) {
-    PgTask *t = next_timer();
-    if (!t || t->due > end) break;
-    fire(t);
+    if (scheduler_step()) continue; // tasks and timers that were due have run
+    double next = next_event();
+    if (next > end) break;
+    sleep_for(next - clock_now());
   }
   sleep_for(end - clock_now());
 }
 
-/** wait until …: the condition is false, so run the next timer (or give up: nothing can change it). */
+/** wait until …: the condition is false; let the tasks and the timers run (or give up: nothing can change it). */
 void pg_wait_step(V ctx) {
-  PgTask *t = next_timer();
-  if (!t) fail(ctx, "the condition is false and no timer is running: it can never become true");
-  fire(t);
+  if (current_job) {
+    job_wait(clock_now()); // the others run, then this task looks again
+    return;
+  }
+  if (scheduler_step()) return;
+  double next = next_event();
+  if (next == INFINITY) fail(ctx, "the condition is false and no timer or task is running: it can never become true");
+  sleep_for(next - clock_now());
 }
 
-/** After the end of main: the timers go on until they are all stopped (or paused). */
+/** After the end of main: the timers and the tasks go on until they are all over (or paused). */
 void pg_run_timers(void) {
-  PgTask *t;
-  while ((t = next_timer())) fire(t);
+  for (;;) {
+    if (scheduler_step()) continue;
+    double next = next_event();
+    if (next == INFINITY) break;
+    sleep_for(next - clock_now());
+  }
 }
 
 static const char *TASK_STATES[] = { "active", "paused", "stopped" };
@@ -3128,4 +3183,161 @@ V pg_array_top_by_keys(V a, V keys, V count, V biggest, V kind, V ctx) {
   PgArray *out = new_array(c);
   for (int64_t i = 0; i < c; i++) push(out, arr(sorted)->items[i]);
   return from_ptr(out);
+}
+
+
+// ---------- tasks (v1.4) ----------
+// One thread: the tasks take turns. A task runs until it waits (wait, wait until, wait for); then the
+// program, or another task, goes on. Each task has its own stack; switch_stack goes from one to another.
+
+#define JOB_STACK (512 * 1024)
+
+/** Keeps the callee-saved registers on the current stack, then goes on with the other stack. */
+static void __attribute__((naked, noinline)) switch_stack(void **save, void *load) {
+  __asm__ volatile(
+      "pushq %rbp\n\t"
+      "pushq %rbx\n\t"
+      "pushq %r12\n\t"
+      "pushq %r13\n\t"
+      "pushq %r14\n\t"
+      "pushq %r15\n\t"
+      "movq %rsp, (%rdi)\n\t"
+      "movq %rsi, %rsp\n\t"
+      "popq %r15\n\t"
+      "popq %r14\n\t"
+      "popq %r13\n\t"
+      "popq %r12\n\t"
+      "popq %rbx\n\t"
+      "popq %rbp\n\t"
+      "ret\n\t");
+}
+
+/** A task goes back to the main program (the scheduler), until it is resumed. */
+static void job_yield(void) { switch_stack(&current_job->sp, main_sp); }
+
+static void job_wait(double wake) {
+  current_job->wake = wake;
+  job_yield();
+}
+
+/** The first run of a task, on its own stack: its action, then it is over. */
+static void job_start(void) {
+  PgJob *j = current_job;
+  j->result = j->entry(j->env);
+  j->state = 1;
+  job_yield();
+  abort(); // a task that is over is never resumed
+}
+
+/** in_background to_do … end */
+V pg_task_new(V entry, V env) {
+  PgJob *j = calloc(1, sizeof(PgJob));
+  j->stack = (malloc)(JOB_STACK);
+  if (!j->stack) { fputs("Error: not enough memory for a task\n", stderr); exit(1); }
+  uintptr_t top = ((uintptr_t)j->stack + JOB_STACK) & ~(uintptr_t)15;
+  V *frame = (V *)(top - 16 - 6 * 8); // six registers, then where switch_stack "returns": job_start
+  memset(frame, 0, 6 * 8);
+  frame[6] = (V)(uintptr_t)job_start;
+  j->sp = frame;
+  j->stack_top = (char *)top;
+  j->entry = (V (*)(V))(uintptr_t)entry;
+  j->env = env;
+  j->wake = 0; // ready: it starts as soon as the program waits
+  if (jobs_count == jobs_capacity) {
+    jobs_capacity = jobs_capacity ? jobs_capacity * 2 : 8;
+    jobs = realloc(jobs, sizeof(PgJob *) * (size_t)jobs_capacity);
+  }
+  jobs[jobs_count++] = j;
+  return from_ptr(j);
+}
+
+static void job_release(PgJob *j) {
+  if (j->stack) {
+    (free)(j->stack);
+    j->stack = NULL;
+  }
+}
+
+/** The main program lets one task run, until it waits or ends. */
+static void run_job(PgJob *j) {
+  void *saved_handlers = handlers;
+  int64_t saved_depth = running_depth;
+  handlers = j->handlers;
+  running_depth = j->running_depth;
+  current_job = j;
+  switch_stack(&main_sp, j->sp);
+  current_job = NULL;
+  j->handlers = handlers;
+  j->running_depth = running_depth;
+  handlers = saved_handlers;
+  running_depth = saved_depth;
+  if (j->state == 1) job_release(j);
+}
+
+/** Runs the tasks and the timers that are due now; says if something ran. */
+static int scheduler_step(void) {
+  int ran = 0;
+  double now = clock_now();
+  for (int64_t i = 0; i < jobs_count; i++) {
+    PgJob *j = jobs[i];
+    if (j->state == 0 && j->wake <= now) {
+      run_job(j);
+      ran = 1;
+    }
+  }
+  PgTask *t = next_timer();
+  if (t && t->due <= clock_now()) {
+    fire(t);
+    ran = 1;
+  }
+  return ran;
+}
+
+/** When the next task or timer is due (INFINITY: nothing will ever run). */
+static double next_event(void) {
+  double next = INFINITY;
+  for (int64_t i = 0; i < jobs_count; i++) if (jobs[i]->state == 0 && jobs[i]->wake < next) next = jobs[i]->wake;
+  PgTask *t = next_timer();
+  if (t && t->due < next) next = t->due;
+  return next;
+}
+
+/** wait for t: lets everything run until t is over, then gives its result. */
+V pg_task_wait(V task, V ctx) {
+  PgJob *j = (PgJob *)(uintptr_t)task;
+  if (j == current_job) fail(ctx, "a task cannot wait for itself");
+  while (j->state == 0 || j->state == 3) {
+    if (current_job) {
+      job_wait(clock_now());
+      continue;
+    }
+    if (scheduler_step()) continue;
+    double next = next_event();
+    if (next == INFINITY) fail(ctx, "%s is paused: it can never end (resume it first)", ctx_name(ctx));
+    sleep_for(next - clock_now());
+  }
+  if (j->state == 2) fail(ctx, "%s was stopped: it has no result", ctx_name(ctx));
+  return j->result;
+}
+
+V pg_task_done(V task) { return from_num(((PgJob *)(uintptr_t)task)->state == 1 ? 1 : 0); }
+
+void pg_job_pause(V task) {
+  PgJob *j = (PgJob *)(uintptr_t)task;
+  if (j->state == 0) j->state = 3;
+}
+
+void pg_job_resume(V task) {
+  PgJob *j = (PgJob *)(uintptr_t)task;
+  if (j->state == 3) {
+    j->state = 0;
+    j->wake = clock_now();
+  }
+}
+
+void pg_job_stop(V task) {
+  PgJob *j = (PgJob *)(uintptr_t)task;
+  if (j->state == 1 || j->state == 2) return;
+  j->state = 2;
+  if (j != current_job) job_release(j);
 }

@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-11-30 — v1.4
+
+- **Fait** : les tâches. `t has in_background to_do … end` lance une tâche, `r = wait for t` attend sa fin et donne son résultat, `t is done`, `pause` / `resume` / `stop t`. Les tâches avancent à tour de rôle avec le programme et les minuteurs : chacune travaille jusqu'à ce qu'elle attende. Les variables cibles d'un verbe (`add x to results`) sont maintenant copiées par une action, et une action peut changer le contenu d'une `List` ou d'un objet qu'elle a reçu. 446 tests, aussi sous Linux.
+- **Où on en est** : chaque tâche a sa propre pile (512 Ko) ; `switch_stack` (quelques lignes d'assembleur dans le runtime) garde les registres et passe d'une pile à l'autre. L'ordonnanceur tourne pendant `wait`, `wait until`, `wait for` et après la fin du programme. Le ramasse-miettes parcourt la pile de chaque tâche en attente.
+- **Limite** : pas de vrai parallélisme (plusieurs processeurs) : il demanderait un ramasse-miettes et un runtime sûrs entre fils d'exécution.
+
 ## 2026-11-30 — v1.3, deuxième partie : la bibliothèque en Paragraph
 
 - **Fait** : `src/library/core.parag`, une bibliothèque standard écrite en Paragraph et rattachée à chaque programme (comme un `use` invisible) : `max of`, `min of`, `product of`, `clamp(x, a, b)`, `gcd(a, b)`, et `reversed of` / `capitalize of`, qui étaient en C. Une fonction du programme du même nom passe avant ; une erreur de type dans la bibliothèque est montrée à l'endroit de l'appel.

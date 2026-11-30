@@ -1,0 +1,34 @@
+results has new List of int
+define fetch with n, results to_do
+  return in_background to_do
+    wait 5 milliseconds
+    add n * 10 to results
+    return n * 10
+  end
+end
+t1 has fetch(1, results)
+t2 has fetch(2, results)
+t3 has fetch(3, results)
+show (wait for t1) + (wait for t2) + (wait for t3)
+show sorted of results
+finished = false
+worker has in_background to_do
+  wait 5 milliseconds
+  show "worker sets the flag"
+end
+s has in_background to_do
+  counted = 0
+  repeat 3 times do
+    counted = counted + 1
+    wait 1 milliseconds
+  end
+  return counted
+end
+wait for worker
+show wait for s
+p has in_background to_do: show "never shown"
+pause p
+stop p
+show p
+try_it: wait for p
+if_wrong with problem: show problem

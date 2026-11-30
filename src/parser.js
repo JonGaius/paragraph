@@ -1,7 +1,7 @@
 // Stage 2: the parser.
 // Checks that tokens form valid sentences and builds a tree (the AST).
 //
-// Grammar of v1.1 (one function per rule below, "recursive descent"):
+// Grammar of v1.4 (one function per rule below, "recursive descent"):
 //
 //   program     = block(until EOF)
 //   block       = { separator } { statement ( separator { separator } | <end of block> ) }
@@ -46,6 +46,8 @@
 //   a field that can be several types: "boss can be Person or nothing [= value]"
 //   each        = "each" NAME "of" unary "becomes" or      a new array: each x of tab becomes x * 2
 //   action      = "to_do" [ "with" NAME { "," NAME } ] ( ":" statement | block "end" )     (v1.1: parameters)
+//   task        = "in_background" unary         a task: t has in_background to_do … end      (v1.4)
+//               | "wait" "for" unary            waits for a task, gives its result; "t is done"
 //   class header: "this" "is" "class" NAME [ "from" NAME ] [ "can" NAME { "," NAME } ] "with" ":"
 //   background  = "when" NAME "changes" body | "every" expression body
 //               | "public" ( define | NAME "is" "always" expression )
@@ -177,6 +179,7 @@ const WITH_WHERE = new Set(['first', 'last', 'count']);
  *   { type: 'Link', name, target }   { type: 'Unlink' | 'Lock' | 'Unlock', target }
  *   { type: 'LinkTest', operand, to | null }   { type: 'AbilityTest', operand, ability }
  *   { type: 'Pause' }   { type: 'Each', name, collection, body }
+ *   { type: 'Task', action }   { type: 'WaitFor', task }   { type: 'TaskDone', operand }   (v1.4)
  *   { type: 'DependingOn', subject, branches: { choices: ({ value } | { from, to })[], body, line, column }[],
  *     otherwiseBody: Statement[] | null }
  *   { type: 'Number', value: number, isDecimal: boolean }
@@ -451,6 +454,9 @@ function createParser(tokens) {
     if (isKeyword(token, 'unsafe')) {
       advance();
       return { type: 'Unsafe', body: loopBody(token, '"unsafe"'), ...at(token) };
+    }
+    if (isKeyword(token, 'wait') && peek(1).type === 'WORD' && peek(1).value === 'for') {
+      return { type: 'WaitForStatement', wait: primary(), ...at(token) };
     }
     if (isKeyword(token, 'wait')) {
       advance();
@@ -1518,6 +1524,11 @@ function createParser(tokens) {
       const a = advance();
       return { type: 'AbilityTest', operand: left, ability: a.value, ...at(op) };
     }
+    if (checkKeyword('is') && peek(1).type === 'WORD' && peek(1).value === 'done') {
+      const op = advance();
+      advance(); // done
+      return { type: 'TaskDone', operand: left, ...at(op) };
+    }
     if (checkKeyword('exists')) {
       const op = advance();
       return { type: 'Exists', operand: left, ...at(op) };
@@ -1731,6 +1742,17 @@ function createParser(tokens) {
     if (checkKeyword('nothing')) {
       const token = advance();
       return { type: 'Nothing', ...at(token) };
+    }
+    if (checkKeyword('in_background')) {
+      const token = advance();
+      if (isInstructionEnd(peek())) fail('expected an action after "in_background", like "in_background to_do … end"');
+      return { type: 'Task', action: unary(), ...at(token) };
+    }
+    if (checkKeyword('wait') && peek(1).type === 'WORD' && peek(1).value === 'for') {
+      const token = advance();
+      advance(); // for
+      if (isInstructionEnd(peek())) fail('expected a task after "wait for"');
+      return { type: 'WaitFor', task: unary(), ...at(token) };
     }
     if (checkKeyword('each')) {
       const token = advance();

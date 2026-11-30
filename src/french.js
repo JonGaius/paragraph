@@ -28,14 +28,14 @@ export const FRENCH = {
   autorise: 'authorize', interdis: 'unauthorize', lis: 'read', 'récupère': 'get', utilise: 'use', lance: 'launch',
   quitte: 'quit', existe: 'exists', quand: 'when', tous_les: 'every', reprends: 'resume', 'arrête': 'stop',
   sans_protection: 'unsafe', rien: 'nothing', 'sûr': 'safe', 'délie': 'unlink', verrouille: 'lock',
-  'déverrouille': 'unlock', chaque: 'each',
+  'déverrouille': 'unlock', chaque: 'each', 'en_arrière_plan': 'in_background',
   // types
   entier: 'int', 'décimal': 'decimal', 'booléen': 'bool', texte: 'text', lettre: 'letter', tableau: 'array', dico: 'map',
   flottant: 'float', 'non_signé': 'unsigned',
   Liste: 'List', Ensemble: 'Set', Heure: 'Time', DateHeure: 'DateTime', 'Durée': 'Duration', Fichier: 'File', Dossier: 'Folder',
   // words that are not reserved
   change: 'changes', 'être': 'be', 'lié': 'linked', avant: 'before', 'après': 'after', 'derrière': 'behind', devant: 'ahead',
-  devient: 'becomes', 'n_importe_quoi': 'anything', grille: 'table', gras: 'bold', hexa: 'hex', binaire: 'binary',
+  devient: 'becomes', fini: 'done', pour: 'for', 'n_importe_quoi': 'anything', grille: 'table', gras: 'bold', hexa: 'hex', binaire: 'binary',
   fichiers: 'files', dossiers: 'folders', dossier: 'folder', sous: 'under', au_dessus: 'above',
   premier: 'first', dernier: 'last', taille: 'size', somme: 'sum', moyenne: 'average', haut: 'top', bas: 'bottom',
   'trié': 'sorted', 'inversé': 'reversed', copie: 'copy', 'clés': 'keys', valeurs: 'values', nombre: 'count',

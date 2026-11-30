@@ -389,7 +389,7 @@ test('error: timers, reactions, unsafe, did you mean', () => {
   assertError('define f: return 1\nn = 0\nwhen n changes do\n  return 1\nend', '"return" can only be used inside a function', 4, 3);
   assertError('show 1\nwhen nothing_here changes: show 1', 'unknown variable "nothing_here": give it a value before watching it', 2, 6);
   assertError('total = 1\nshow totla', 'unknown variable "totla" (did you mean "total"?)', 2, 6);
-  assertError('x = 1\nstop x', '"stop" works on a timer ("every") or a reaction ("when"), found an int', 2, 6);
+  assertError('x = 1\nstop x', '"stop" works on a timer ("every"), a reaction ("when") or a task ("in_background"), found an int', 2, 6);
   assertError('wait until 3', '"wait until" needs a condition (true or false), found an int', 1, 12);
   assertError('o is Document\nx = 1\nshow @x - 1', '"@" gives where an object lives, but this is an int (inside "unsafe", "@" also gives where a variable lives)', 3, 6);
 });

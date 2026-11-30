@@ -1,0 +1,16 @@
+main: tasks made
+Task(running)
+slow: start
+fast: start
+fast: end
+fast gave ok
+false
+slow: end
+slow gave 42
+true
+Task(done)
+main goes on
+tick 1
+tick 2
+tick 3
+all done

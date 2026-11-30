@@ -26,7 +26,7 @@ export const KEYWORDS = new Set([
   'when', 'every', 'pause', 'resume', 'stop', 'unsafe',
   'nothing', 'safe',
   'unlink', 'lock', 'unlock',
-  'each',
+  'each', 'in_background',
 ]);
 
 /** Units of time, written after a number: 3 days, 1 hour, 90 minutes. Not reserved. */

@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.3.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.4.
 > Extension de fichier : `.parag`
 
 ---
@@ -1905,6 +1905,19 @@ Ces trois mots marchent sur tout ce qui tourne en continu : minuteurs (`every`),
 
 Décisions (v0.13) : Paragraph fait **une seule chose à la fois**. Un minuteur n'interrompt jamais une ligne en cours : il tourne quand le programme attend (`wait`, `wait until`) et, après la dernière ligne, le programme continue tant qu'un minuteur est actif. Un minuteur sans nom ne peut pas être arrêté : le compilateur affiche un `hum`. Une erreur dans un minuteur arrive là où le programme attendait (un `try_it` autour de `wait` la rattrape). `pause` seul (sans nom) reste le point d'arrêt du shell, qui viendra plus tard.
 
+### 14.6b Des tâches : `in_background`
+
+```
+download has in_background to_do
+  return get "https://example.com"
+end
+show "the program goes on"
+page = wait for download          #attend la fin de la tâche, et donne son résultat#
+show download is done             #true#
+```
+
+Décisions (v1.4) : les tâches avancent **à tour de rôle** (une seule chose à la fois, comme les minuteurs) : une tâche travaille jusqu'à ce qu'elle attende (`wait`, `wait until`, `wait for`), puis le programme ou une autre tâche continue. Elles démarrent dès que le programme attend ; le programme ne se termine pas tant qu'il en reste une (sauf en pause). `wait for t` donne ce que l'action rend ; `t is done` dit si elle est finie ; `pause`, `resume` et `stop` marchent sur une tâche. Une tâche garde une copie des variables qu'elle lit (comme toute action) ; une `List` ou un objet est partagé. Comme deux tâches ne s'interrompent jamais au milieu d'une ligne, aucun verrou n'est nécessaire. Une erreur non rattrapée dans une tâche arrête le programme ; un `try_it` dans l'action la rattrape. Dans le programme compilé, chaque tâche a sa propre pile (512 Ko), et le runtime passe d'une pile à l'autre.
+
 ### 14.7 Afficher joliment
 
 **Un tableau d'objets, en colonnes :**
@@ -1995,7 +2008,7 @@ Hello, I am Ana
 
 | Idée | Exemple |
 |---|---|
-| Tâches en parallèle et priorité | `download has in_background to_do … end`, `prioritize download` |
+| Priorité des tâches, vrai parallélisme | `prioritize download` ; des tâches sur plusieurs processeurs à la fois |
 | `lock` entre tâches | Empêcher deux tâches de modifier la même chose en même temps |
 | Unités | `convert 20 celsius in fahrenheit`, `5 km as miles` |
 | `Page` pour la SPA | La page web, quand Paragraph compilera vers JavaScript, avec `when button is clicked` |
@@ -2042,6 +2055,7 @@ Hello, I am Ana
 | v1.1 ✅ | Les fonctions : `to_do with …` (paramètres et `return`), actions qui gardent une copie des variables qu'elles lisent, fonctions données en valeur (`apply_twice(triple, 2)`), fonctions qui fabriquent des actions |
 | v1.2 ✅ | Fin des fonctions : actions écrites séparément mêlées dans une liste ou une variable, trier selon une règle (`sorted of words by to_do with w: …`) ; installateur (`paragraph shop.parag`) |
 | v1.3 ✅ | Paragraph en français (`bof langue = "fr" fin`), noms avec accents ; bibliothèque standard en Paragraph (`src/library/core.parag` : `max`, `min`, `product`, `clamp`, `gcd`, `reversed`, `capitalize`) |
+| v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
 | après | Mac ARM (L4), JavaScript (pour la SPA, avec `Page`), tâches en parallèle (L7). Puis le compilateur réécrit en Paragraph (*bootstrap*) |
 
 ---
@@ -2058,7 +2072,7 @@ Ce que le compilateur ne fait pas encore bien, pourquoi, et comment le corriger.
 | L4 | Le programme ne tourne que sur Mac Intel | L'assembleur généré suit les règles de macOS x86-64 | **Linux x86-64** : même assembleur, quelques différences (pas de `_` devant les noms, `@PLT`, sections) derrière une option `--target linux`. **Mac ARM** : un nouveau générateur (registres `x0`…, `d0`…), le reste du compilateur ne change pas | ✅ v0.17 pour Linux, essayé sur un vrai Linux après la v1.0 (les 61 programmes de test, aussi en collectant à chaque réservation : `npm run test:linux`) ; Mac ARM plus tard |
 | L5 | Pas de `nothing` : `position of` donne 0, `first of … where` sans résultat est une erreur | `nothing` demande des variables à plusieurs types possibles | `nothing`, `can be int or nothing`, `safe` ; le vérificateur oblige à tester `nothing` avant d'utiliser la valeur | ✅ v0.15 |
 | L6 | Pas de polymorphisme : un `Student` n'est pas une `Person` | Chaque fonction est compilée pour des types exacts | Capacités (`ability`) et héritage reconnu : une table *classe → routine* pour chaque appel qui peut atteindre plusieurs versions | ✅ v0.16 |
-| L7 | Une seule chose à la fois : un minuteur ne tourne que pendant une attente | Pas de fils d'exécution (*threads*) dans le runtime | Garder ce modèle simple par défaut ; plus tard, `in_background` pour une vraie tâche en parallèle, avec `lock` pour protéger ce qui est partagé | après v1.0 |
+| L7 | Une seule chose à la fois : un minuteur ne tourne que pendant une attente | Pas de fils d'exécution (*threads*) dans le runtime | Garder ce modèle : ✅ v1.4, `in_background` lance des tâches qui avancent **à tour de rôle** (chacune sur sa pile) ; le vrai parallélisme (plusieurs processeurs) demanderait un ramasse-miettes et un runtime sûrs entre fils d'exécution | plus tard |
 | L8 | `launch` a besoin de Node et du compilateur ; `get` a besoin de `curl` | `launch` relance la commande `paragraph` | Quand le fichier lancé est écrit tel quel, le compiler **en même temps** et l'embarquer dans le programme. `curl` est présent sur Mac et presque tous les Linux : on le garde | ✅ v0.17 (un `launch` dont le nom est calculé passe encore par Node) |
 | L9 | Le compilateur s'arrête à la première erreur | Plus simple à écrire | Le vérificateur continue après une erreur et en montre jusqu'à 10, sans erreurs « en cascade » | ✅ v0.17 (les erreurs de sens ; les fautes d'écriture restent une à la fois) |
 | L10 | Changer un champ d'un objet ne réveille pas `when … changes` | Les champs sont écrits directement dans le bloc de l'objet | Après chaque changement de champ ou de case, le runtime réveille les réactions dont la variable contient cet objet (`pg_notify_object`) | ✅ v0.14 |

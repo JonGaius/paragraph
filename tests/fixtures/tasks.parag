@@ -1,0 +1,31 @@
+slow has in_background to_do
+  show "slow: start"
+  wait 120 milliseconds
+  show "slow: end"
+  return 42
+end
+fast has in_background to_do
+  show "fast: start"
+  wait 20 milliseconds
+  show "fast: end"
+  return "ok"
+end
+show "main: tasks made"
+show fast
+r = wait for fast
+show "fast gave {r}"
+show slow is done
+n = wait for slow
+show "slow gave {n}"
+show slow is done
+show slow
+
+counter has in_background to_do
+  for_each i in 1 to 3 do
+    show "tick {i}"
+    wait 5 milliseconds
+  end
+end
+show "main goes on"
+wait for counter
+show "all done"

@@ -24,6 +24,7 @@
 | **v1.1** | Les fonctions : actions avec paramètres et résultats, copies des variables autour, fonctions données en valeur | ✅ Fait |
 | **v1.2** | Actions mêlées, trier selon une règle, installateur | ✅ Fait |
 | **v1.3** | Paragraph en français, bibliothèque standard écrite en Paragraph | ✅ Fait |
+| **v1.4** | Des tâches qui avancent à tour de rôle : `in_background`, `wait for` | ✅ Fait |
 
 ## Ce que fait le compilateur aujourd'hui
 

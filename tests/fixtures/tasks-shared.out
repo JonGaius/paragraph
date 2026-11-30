@@ -1,0 +1,6 @@
+60
+List(10, 20, 30)
+worker sets the flag
+3
+Task(stopped)
+p was stopped: it has no result
