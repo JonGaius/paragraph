@@ -7,6 +7,8 @@
 
 # Paragraph
 
+[![tests](https://github.com/JonGaius/paragraph/actions/workflows/tests.yml/badge.svg)](https://github.com/JonGaius/paragraph/actions/workflows/tests.yml)
+
 **Paragraph** est un langage de programmation qui se lit comme un texte. Son compilateur, écrit en JavaScript (Node 22, sans aucune dépendance), produit de l'assembleur x86-64 pour macOS et Linux, assemblé par `clang` avec un petit runtime en C.
 
 ```paragraph
