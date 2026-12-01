@@ -9,8 +9,9 @@
   the type that the checker wrote on each node.
 
   This version knows: numbers, bools, texts (with values inside), variables and constants, calculations,
-  comparisons, and, or, not, show, if, while, repeat, for_each on a range, end_here, skip, functions
-  (one version each) and return. For anything else, it says "NOT YET" and writes nothing.
+  comparisons, and, or, not, show, if, while, repeat, for_each, end_here, skip, functions (one version
+  each) and return, arrays and maps (their words, verbs and "where"). For anything else, it says
+  "NOT YET" and writes nothing.
 #
 use check_source from "checker.parag"
 use parse from "parser.parag"
@@ -23,6 +24,69 @@ NUMBER_TESTS is always {"<": "setb", ">": "seta", "<=": "setbe", ">=": "setae", 
 
 # the same for texts, after strcmp #
 TEXT_TESTS is always {"<": "setl", ">": "setg", "<=": "setle", ">=": "setge", "==": "sete", "!=": "setne"}
+
+# ---------- types ---------- #
+
+define is_array_type with t gives bool: return t starts_with "array of "
+define is_map_type with t gives bool: return t starts_with "map of "
+define is_collection_type with t gives bool: return is_array_type(t) or is_map_type(t)
+define is_words_type with t gives bool: return t == "text" or t == "letter"
+
+# "(int or nothing)" → "int or nothing" #
+define without_parentheses with t gives text to_do
+  if t starts_with "(" and t ends_with ")": return t[2 to size of t - 1]
+  return t
+end
+
+define element_type with t gives text: return without_parentheses(t[10 to size of t])
+
+# the place of " to " that separates the key from the value, outside parentheses #
+define key_end with t gives int to_do
+  level = 0
+  letters = split t by ""
+  for_each k in 8 to size of letters do
+    if letters[k] == "(": level = level + 1
+    if letters[k] == ")": level = level - 1
+    if level == 0 and k + 3 <= size of letters and letters[k] == " " and letters[k + 1] == "t" and letters[k + 2] == "o" and letters[k + 3] == " ": return k
+  end
+  return 0
+end
+
+define key_type with t gives text: return without_parentheses(t[8 to key_end(t) - 1])
+define value_type with t gives text: return without_parentheses(t[key_end(t) + 4 to size of t])
+
+# the types this version can work with: simple ones, and arrays and maps of them #
+define can_generate with t gives bool to_do
+  if SIMPLE_TYPES contains t: return true
+  if is_array_type(t) do
+    item = element_type(t)
+    return item == "?" or can_generate(item)
+  end
+  if is_map_type(t) do
+    if key_end(t) == 0: return false
+    if key_type(t) == "?": return true
+    return SIMPLE_TYPES contains key_type(t) and can_generate(value_type(t))
+  end
+  return false
+end
+
+# how the runtime compares two items: 0 a number, 1 a text, 2 a letter, 3 a bool (a collection: its description) #
+define kind_number with t gives int to_do
+  if t == "text": return 1
+  if t == "letter": return 2
+  if t == "bool": return 3
+  return 0
+end
+
+# an array or a map that contains arrays or maps #
+define is_nested with t gives bool to_do
+  if is_array_type(t): return is_collection_type(element_type(t))
+  if is_map_type(t): return is_collection_type(value_type(t))
+  return false
+end
+
+# a collection read from somewhere (a variable, an item, a field): "=" must copy it #
+define reads_collection with n gives bool: return is_collection_type(n.vtype) and ["Variable", "Index", "Field"] contains n.kind
 
 # a text written for the assembler: the special characters as \octal #
 define assembler_text with words gives text: return "{quote}{escaped(words)}{quote}"
@@ -55,6 +119,10 @@ this is class Generator with :
   loop_nexts is array of text = [],
   names is array of text = [],
   slots is array of int = [],
+  types is array of text = [],
+  constant_types is array of text = [],
+  descriptions is array of text = [],
+  description_lines is array of text = [],
   slot_count is int = 0,
   return_label is text = "",
   constant_names is array of text = [],
@@ -102,6 +170,18 @@ this is class Generator with :
     my emit("je {error_label}")
   end
 
+  # jumps to a runtime error, with a message known now #
+  define fail_now with n, what to_do
+    error_label = my new_label("error")
+    where_label = my message_label(assembler_text(my where_text(n)))
+    what_label = my message_label(assembler_text(what))
+    add "{error_label}:" to my error_lines
+    add "    lea rdi, [rip + {where_label}]" to my error_lines
+    add "    lea rsi, [rip + {what_label}]" to my error_lines
+    add "    jmp L_raise" to my error_lines
+    my emit("jmp {error_label}")
+  end
+
   # calls a C function, with the stack aligned on 16 bytes #
   define call_c with name to_do
     odd = my depth mod 2 == 1
@@ -137,7 +217,123 @@ this is class Generator with :
     slot = my hidden_slot()
     add name to my names
     add slot to my slots
+    add "" to my types
     return slot
+  end
+
+  # the type a variable has now (as the last value given to it) #
+  define note_type with name, t to_do
+    if t == "" or t contains "?": return
+    if my names contains name do
+      known = my types
+      known[position of name in my names] = t
+      my types = known
+      return
+    end
+    if my constant_names contains name do
+      known = my constant_types
+      known[position of name in my constant_names] = t
+      my constant_types = known
+    end
+  end
+
+  define type_of with name gives text to_do
+    if my names contains name: return my types[position of name in my names]
+    if my constant_names contains name: return my constant_types[position of name in my constant_names]
+    return ""
+  end
+
+  # ---------- the runtime ---------- #
+
+  # the description of a type, read by the runtime to show, compare or copy a value #
+  define description with t gives text to_do
+    if my descriptions contains t: return "L_type_{position of t in my descriptions}"
+    add t to my descriptions
+    spot = "L_type_{size of my descriptions}"
+    line = "    .quad 0, 0, 0"
+    if t == "text": line = "    .quad 1, 0, 0"
+    if t == "letter": line = "    .quad 2, 0, 0"
+    if t == "bool": line = "    .quad 3, 0, 0"
+    if is_array_type(t): line = "    .quad 5, {my description(element_type(t))}, 0"
+    if is_map_type(t): line = "    .quad 6, {my description(key_type(t))}, {my description(value_type(t))}"
+    add "{spot}:" to my description_lines
+    add line to my description_lines
+    return spot
+  end
+
+  # "Error at …: " + a zero byte + the name of the value, for the messages of the runtime #
+  define context with n, name gives text: return my message_label("{quote}{escaped(my where_text(n))}\000{escaped(name)}{quote}")
+
+  # how a collection is named in messages: its variable, or "the array" #
+  define name_of with n, t gives text to_do
+    if n.kind == "Variable": return n.field("name").value
+    if is_map_type(t): return "the map"
+    if is_words_type(t): return "the text"
+    return "the array"
+  end
+
+  # the operands of a call to the runtime: each one is put in rax, then kept on the stack #
+  define give_value with n to_do
+    my expression(n)
+    my emit("movq rax, xmm0")
+    my push_rax()
+  end
+  define give_raw with written to_do
+    my emit("mov rax, {written}")
+    my push_rax()
+  end
+  define give_address with spot to_do
+    my emit("lea rax, [rip + {spot}]")
+    my push_rax()
+  end
+  define give_number with written to_do
+    my emit("mov rax, qword ptr [rip + {my number_label(written)}]")
+    my push_rax()
+  end
+  define give_slot with slot to_do
+    my emit("mov rax, {my slot_text(slot)}")
+    my push_rax()
+  end
+  define give_kind with t to_do
+    if is_collection_type(t) do
+      my give_address(my description(t))
+    else do
+      my give_raw("{kind_number(t)}")
+    end
+  end
+  define give_context with n, name: my give_address(my context(n, name))
+
+  # the operands go into rdi, rsi, rdx…, then the function of the runtime is called: its result in rax #
+  define call_runtime with name, operands to_do
+    registers = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+    if operands > 0 do
+      for_each k in operands to 1 step -1 do
+        my emit("mov {registers[k]}, qword ptr [rsp]")
+        my emit("add rsp, 8")
+        my depth = my depth - 1
+      end
+    end
+    my call_c("_{name}")
+  end
+
+  # "=" copies a collection (and the collections inside) #
+  define copy_value with t to_do
+    my emit("movq rdi, xmm0")
+    if is_nested(t) do
+      my emit("lea rsi, [rip + {my description(t)}]")
+      my call_c("_pg_value_copy")
+    but if is_map_type(t) do
+      my call_c("_pg_map_copy")
+    else do
+      my call_c("_pg_array_copy")
+    end
+    my emit("movq xmm0, rax")
+  end
+
+  # a value that goes into a collection, or into a variable with "=": copied if it is read from somewhere #
+  define copied_value with n to_do
+    my expression(n)
+    if reads_collection(n): my copy_value(n.vtype)
   end
 
   # where a name lives: a case of the frame, or the data section (a constant) #
@@ -174,7 +370,7 @@ this is class Generator with :
 
   define expression with n to_do
     kind = n.kind
-    if not (SIMPLE_TYPES contains n.vtype): my not_yet("a value of type {quote}{n.vtype}{quote}")
+    if not can_generate(n.vtype): my not_yet("a value of type {quote}{n.vtype}{quote}")
     if kind == "Number" do
       written = n.field("raw").value
       if written contains "_": written = join split written by "_" with ""
@@ -202,6 +398,20 @@ this is class Generator with :
     end
     if kind == "Unary" do
       operator = n.field("operator").value
+      if operator == "empty" do
+        inside = n.field("operand").vtype
+        my expression(n.field("operand"))
+        my emit("movq rdi, xmm0")
+        if is_map_type(inside) do
+          my call_c("_pg_map_is_empty")
+        but if is_words_type(inside) do
+          my call_c("_pg_text_is_empty")
+        else do
+          my call_c("_pg_array_is_empty")
+        end
+        my emit("movq xmm0, rax")
+        return
+      end
       if operator != "-" and operator != "not": my not_yet("the operator {operator}")
       my expression(n.field("operand"))
       my emit("movapd xmm1, xmm0")
@@ -221,7 +431,319 @@ this is class Generator with :
       my call_function(n)
       return
     end
+    if kind == "ArrayLiteral" do
+      temporary = my hidden_slot()
+      my call_runtime("pg_array_new", 0)
+      my emit("mov {my slot_text(temporary)}, rax")
+      for_each item in n.field("items").kids do
+        my give_slot(temporary)
+        my copied_value(item)
+        my emit("movq rax, xmm0")
+        my push_rax()
+        my call_runtime("pg_array_push", 2)
+      end
+      my emit("movsd xmm0, {my slot_text(temporary)}")
+      return
+    end
+    if kind == "MapLiteral" do
+      temporary = my hidden_slot()
+      my call_runtime("pg_map_new", 0)
+      my emit("mov {my slot_text(temporary)}, rax")
+      for_each entry in n.field("entries").kids do
+        my give_slot(temporary)
+        my give_value(entry.field("key"))
+        my copied_value(entry.field("value"))
+        my emit("movq rax, xmm0")
+        my push_rax()
+        my give_kind(key_type(n.vtype))
+        my call_runtime("pg_map_put", 4)
+      end
+      my emit("movsd xmm0, {my slot_text(temporary)}")
+      return
+    end
+    if kind == "Index" do
+      my index_value(n)
+      return
+    end
+    if kind == "Join" do
+      my give_value(n.field("array"))
+      my give_value(n.field("separator"))
+      my give_kind(element_type(n.field("array").vtype))
+      my call_runtime("pg_array_join", 3)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Split" do
+      my give_value(n.field("text"))
+      my give_value(n.field("separator"))
+      my call_runtime("pg_text_split", 2)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Cut" do
+      target has n.field("target")
+      if target.field("path").kind != "#null": my not_yet("cut on a field or an item")
+      name = target.field("name").value
+      my give_slot_of(my place_of(name))
+      my give_value(n.field("from"))
+      if n.field("to").kind != "#null" do
+        my give_value(n.field("to"))
+        my give_context(n, name)
+        my call_runtime("pg_array_cut", 4)
+      else do
+        my give_context(n, name)
+        my call_runtime("pg_array_cut_one", 3)
+      end
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Library" do
+      my library(n)
+      return
+    end
     my not_yet(kind)
+  end
+
+  # t[2], t[1 to 3], m["a"], s[1] #
+  define index_value with n to_do
+    holder has n.field("collection")
+    t = holder.vtype
+    name = my name_of(holder, t)
+    if is_map_type(t) do
+      my give_value(holder)
+      my give_value(n.field("from"))
+      my give_kind(key_type(t))
+      my give_context(n, name)
+      my call_runtime("pg_map_get", 4)
+    else do
+      prefix = "pg_array"
+      if is_words_type(t): prefix = "pg_text"
+      my give_value(holder)
+      my give_value(n.field("from"))
+      if n.field("to").kind != "#null" do
+        my give_value(n.field("to"))
+        my give_context(n, name)
+        my call_runtime("{prefix}_slice", 4)
+      else do
+        my give_context(n, name)
+        if prefix == "pg_text" do
+          my call_runtime("pg_text_pick", 3)
+        else do
+          my call_runtime("pg_array_get", 3)
+        end
+      end
+    end
+    my emit("movq xmm0, rax")
+  end
+
+  # the words of the library: size of t, first 2 of t, sorted of t… #
+  define library with n to_do
+    word = n.field("name").value
+    holder has n.field("arg")
+    t = holder.vtype
+    name = my name_of(holder, t)
+    if n.field("by").kind != "#null": my not_yet("{word} of … by")
+    if n.field("where").kind != "#null" do
+      my where_loop(n, name)
+      return
+    end
+    counted = n.field("count").kind != "#null"
+    if word == "size" do
+      my give_value(holder)
+      if is_map_type(t) do
+        my call_runtime("pg_map_size", 1)
+      but if is_words_type(t) do
+        my call_runtime("pg_text_size", 1)
+      else do
+        my call_runtime("pg_array_size", 1)
+      end
+    but if word == "first" or word == "last" do
+      prefix = "pg_array"
+      if is_words_type(t): prefix = "pg_text"
+      my give_value(holder)
+      if counted do
+        my give_value(n.field("count"))
+        if word == "last" do
+          my give_raw("1")
+        else do
+          my give_raw("0")
+        end
+        my give_context(n, name)
+        my call_runtime("{prefix}_first_n", 4)
+      else do
+        my give_context(n, name)
+        my call_runtime("{prefix}_{word}", 2)
+      end
+    but if word == "top" or word == "bottom" do
+      my give_value(holder)
+      if counted do
+        my give_value(n.field("count"))
+      else do
+        my give_number("-1")
+      end
+      if word == "top" do
+        my give_raw("1")
+      else do
+        my give_raw("0")
+      end
+      my give_kind(element_type(t))
+      my give_context(n, name)
+      my call_runtime("pg_array_top", 5)
+    but if word == "sum" or word == "average" do
+      my give_value(holder)
+      my give_kind(element_type(t))
+      my give_context(n, name)
+      my call_runtime("pg_array_{word}", 3)
+    but if word == "sorted" do
+      my give_value(holder)
+      my give_kind(element_type(t))
+      my give_raw("0")
+      my call_runtime("pg_array_sorted", 3)
+    but if word == "reversed" do
+      my give_value(holder)
+      my call_runtime("pg_array_reversed", 1)
+    but if word == "unique" do
+      my give_value(holder)
+      my give_kind(element_type(t))
+      my call_runtime("pg_array_unique", 2)
+    but if word == "copy" do
+      my give_value(holder)
+      if is_map_type(t) do
+        my call_runtime("pg_map_copy", 1)
+      else do
+        my call_runtime("pg_array_copy", 1)
+      end
+    but if word == "keys" or word == "values" do
+      my give_value(holder)
+      my call_runtime("pg_map_{word}", 1)
+    but if word == "position" do
+      my give_value(holder)
+      my give_value(n.field("value"))
+      if is_words_type(t) do
+        my call_runtime("pg_text_position", 2)
+      else do
+        my give_kind(element_type(t))
+        my call_runtime("pg_array_position", 3)
+      end
+    but if word == "upper" or word == "lower" or word == "capitalize" or word == "trim" do
+      my give_value(holder)
+      my call_runtime("pg_text_{word}", 1)
+    but if word == "code" do
+      my give_value(holder)
+      my give_context(n, name)
+      my call_runtime("pg_letter_code", 2)
+    but if word == "rounded" do
+      my give_value(holder)
+      if n.field("digits").kind != "#null" do
+        my give_value(n.field("digits"))
+      else do
+        my give_number("0")
+      end
+      my give_context(n, "the value")
+      my call_runtime("pg_round_to", 3)
+    but if word == "root" do
+      my give_value(holder)
+      my give_context(n, "the value")
+      my call_runtime("pg_root", 2)
+    but if word == "floor" or word == "ceil" do
+      my expression(holder)
+      if word == "floor" do
+        my emit("roundsd xmm0, xmm0, 1")
+      else do
+        my emit("roundsd xmm0, xmm0, 2")
+      end
+      return
+    but if word == "abs" do
+      my expression(holder)
+      my emit("movsd xmm1, qword ptr [rip + {my number_label("-0.0")}]")
+      my emit("andnpd xmm1, xmm0")
+      my emit("movapd xmm0, xmm1")
+      return
+    else do
+      my not_yet("{word} of")
+    end
+    my emit("movq xmm0, rax")
+  end
+
+  # first / last / all / count … where: a small loop over the array, with "it" = each item #
+  define where_loop with n, name to_do
+    word = n.field("name").value
+    if not (["first", "last", "all", "count"] contains word): my not_yet("{word} of … where")
+    top = my new_label("where")
+    next_one = my new_label("where_next")
+    done = my new_label("where_end")
+    found = my new_label("where_found")
+    backwards = word == "last"
+    snapshot = my hidden_slot()
+    total = my hidden_slot()
+    index = my hidden_slot()
+    result = my hidden_slot()
+    item_slot = my slot_of("it")
+    my note_type("it", element_type(n.field("arg").vtype))
+    my expression(n.field("arg"))
+    my emit("movsd {my slot_text(snapshot)}, xmm0")
+    my give_slot(snapshot)
+    my call_runtime("pg_array_size", 1)
+    my emit("mov {my slot_text(total)}, rax")
+    if backwards do
+      my emit("mov rax, {my slot_text(total)}")
+    else do
+      my emit("mov rax, qword ptr [rip + {my number_label("1")}]")
+    end
+    my emit("mov {my slot_text(index)}, rax")
+    if word == "all" do
+      my call_runtime("pg_array_new", 0)
+      my emit("mov {my slot_text(result)}, rax")
+    end
+    if word == "count" do
+      my emit("xorpd xmm0, xmm0")
+      my emit("movsd {my slot_text(result)}, xmm0")
+    end
+    my place(top)
+    my emit("movsd xmm0, {my slot_text(index)}")
+    if backwards do
+      my emit("ucomisd xmm0, qword ptr [rip + {my number_label("1")}]")
+      my emit("jb {done}")
+    else do
+      my emit("ucomisd xmm0, {my slot_text(total)}")
+      my emit("ja {done}")
+    end
+    my give_slot(snapshot)
+    my give_slot(index)
+    my call_runtime("pg_array_item", 2)
+    my emit("mov {my slot_text(item_slot)}, rax")
+    my expression(n.field("where"))
+    my emit("xorpd xmm1, xmm1")
+    my emit("ucomisd xmm0, xmm1")
+    my emit("je {next_one}")
+    if word == "all" do
+      my give_slot(result)
+      my give_slot(item_slot)
+      my call_runtime("pg_array_push", 2)
+    but if word == "count" do
+      my emit("movsd xmm0, {my slot_text(result)}")
+      my emit("addsd xmm0, qword ptr [rip + {my number_label("1")}]")
+      my emit("movsd {my slot_text(result)}, xmm0")
+    else do
+      my emit("movsd xmm0, {my slot_text(item_slot)}")
+      my emit("jmp {found}")
+    end
+    my place(next_one)
+    my emit("movsd xmm0, {my slot_text(index)}")
+    if backwards do
+      my emit("subsd xmm0, qword ptr [rip + {my number_label("1")}]")
+    else do
+      my emit("addsd xmm0, qword ptr [rip + {my number_label("1")}]")
+    end
+    my emit("movsd {my slot_text(index)}, xmm0")
+    my emit("jmp {top}")
+    my place(done)
+    if word == "first" or word == "last" do
+      my fail_now(n, "no item of {name} matches the condition of {quote}where{quote}")
+      my place(found)
+    else do
+      my emit("movsd xmm0, {my slot_text(result)}")
+    end
   end
 
   # "Hello {name}!": the first part, then each next part joined to it #
@@ -267,6 +789,12 @@ this is class Generator with :
   define as_text with t to_do
     if t == "text" or t == "letter" do
       my emit("movq rax, xmm0")
+      return
+    end
+    if is_collection_type(t) do
+      my emit("movq rdi, xmm0")
+      my emit("lea rsi, [rip + {my description(t)}]")
+      my call_c("_pg_value_to_text")
       return
     end
     if t == "bool" do
@@ -318,6 +846,44 @@ this is class Generator with :
     my emit("movsd xmm0, qword ptr [rsp]")
     my emit("add rsp, 8")
     my depth = my depth - 1
+    if is_collection_type(left_type) do
+      if operator == "contains" do
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        if is_map_type(left_type) do
+          my kind_into_rdx(key_type(left_type))
+          my call_c("_pg_map_contains")
+        else do
+          my kind_into_rdx(element_type(left_type))
+          my call_c("_pg_array_contains")
+        end
+        my emit("movq xmm0, rax")
+        return
+      end
+      if is_array_type(left_type) and operator == "+" do
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        my call_c("_pg_array_concat")
+        my emit("movq xmm0, rax")
+        return
+      end
+      if is_array_type(left_type) and (operator == "==" or operator == "!=") do
+        compared = left_type
+        if compared contains "?": compared = right_type
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        my emit("lea rdx, [rip + {my description(compared)}]")
+        my call_c("_pg_value_equal")
+        my emit("movq xmm0, rax")
+        if operator == "!=" do
+          my emit("movapd xmm1, xmm0")
+          my emit("movsd xmm0, qword ptr [rip + {my number_label("1")}]")
+          my emit("subsd xmm0, xmm1")
+        end
+        return
+      end
+      my not_yet("the operator {operator} on collections")
+    end
     is_words = left_type == "text" or left_type == "letter"
     if is_words do
       if operator == "+" do
@@ -369,6 +935,14 @@ this is class Generator with :
     my not_yet("the operator {operator}")
   end
 
+  define kind_into_rdx with t to_do
+    if is_collection_type(t) do
+      my emit("lea rdx, [rip + {my description(t)}]")
+    else do
+      my emit("mov rdx, {kind_number(t)}")
+    end
+  end
+
   # ---------- functions ---------- #
 
   # the routine of a function: one version only in this first generator #
@@ -380,6 +954,20 @@ this is class Generator with :
     if found != 1: my not_yet("a function with {found} versions")
     if not (my queue contains name): add name to my queue
     return "L_fn_{join split name by "." with "_"}"
+  end
+
+  # the types of the parameters, from the only version of the function #
+  define note_param_types with name, f to_do
+    for_each sp in my checker.specs do
+      if sp.fn_name == ".{name}" and sp.key != "" do
+        given = split sp.key by ","
+        k = 0
+        for_each p in f.node.field("params").kids do
+          k = k + 1
+          if k <= size of given: my note_type(p.field("name").value, given[k])
+        end
+      end
+    end
   end
 
   define call_function with n to_do
@@ -402,7 +990,7 @@ this is class Generator with :
       my depth = my depth + 1
     end
     for_each k in size of args.kids to 1 step -1 do
-      my expression(args.kids[k].field("value"))
+      my copied_value(args.kids[k].field("value"))
       my emit("movq rax, xmm0")
       my push_rax()
     end
@@ -420,13 +1008,15 @@ this is class Generator with :
   end
 
   define store with name, value to_do
-    my expression(value)
+    my copied_value(value)
     my before_store(value)
     if my constant_names contains name and not (my names contains name) do
       my emit("movsd {my place_of(name)}, xmm0")
+      my note_type(name, value.vtype)
       return
     end
     my emit("movsd {my slot_text(my slot_of(name))}, xmm0")
+    my note_type(name, value.vtype)
   end
 
   define statement with n to_do
@@ -439,6 +1029,12 @@ this is class Generator with :
       t = value.vtype
       if t == "text" or t == "letter" do
         my emit("movq rdi, xmm0")
+        my call_c("_puts")
+        return
+      end
+      if is_collection_type(t) do
+        my as_text(t)
+        my emit("mov rdi, rax")
         my call_c("_puts")
         return
       end
@@ -463,14 +1059,24 @@ this is class Generator with :
     end
     if kind == "Constant" do
       name = n.field("name").value
-      if not (my constant_names contains name): add name to my constant_names
+      if not (my constant_names contains name) do
+        add name to my constant_names
+        add "" to my constant_types
+      end
       my store(name, n.field("expression"))
       return
     end
     if kind == "Declare" do
       for_each d in n.field("declarations").kids do
-        if not (SIMPLE_TYPES contains d.field("varType").value): my not_yet("a variable of type {d.field("varType").value}")
-        if d.field("expression").kind != "#null": my store(d.field("name").value, d.field("expression"))
+        declared = d.field("varType").value
+        if not can_generate(declared): my not_yet("a variable of type {declared}")
+        name = d.field("name").value
+        my slot_of(name)
+        my note_type(name, declared)
+        if d.field("expression").kind != "#null" do
+          my store(name, d.field("expression"))
+          my note_type(name, declared)
+        end
       end
       return
     end
@@ -544,6 +1150,14 @@ this is class Generator with :
       my emit("jmp {my return_label}")
       return
     end
+    if ["Add", "Remove", "RemovePick", "Replace", "Put", "IndexAssign", "Clear", "Reverse", "Sort", "Truncate"] contains kind do
+      my change_collection(n)
+      return
+    end
+    if kind == "ForEachItem" do
+      my for_each_item(n)
+      return
+    end
     if kind == "CallStatement" do
       my call_function(n.field("call"))
       return
@@ -606,6 +1220,222 @@ this is class Generator with :
       return
     end
     my not_yet(kind)
+  end
+
+  # add, remove, put, t[i] = …, sort…: the verbs that change a collection (or a text) #
+  define change_collection with n to_do
+    kind = n.kind
+    target has n.field("target")
+    if target.field("path").kind != "#null": my not_yet("a verb on a field or an item")
+    name = target.field("name").value
+    t = my type_of(name)
+    if t == "": my not_yet("a verb on {quote}{name}{quote}")
+    if not can_generate(t): my not_yet("a verb on {t}")
+    spot = my place_of(name)
+    if kind == "Add" do
+      if n.field("near").kind != "#null": my not_yet("add … ahead of / behind")
+      if is_words_type(t) do
+        # texts do not change: build the longer text and give it to the variable #
+        my emit("movsd xmm0, {spot}")
+        my emit("movq rax, xmm0")
+        my push_rax()
+        my expression(n.field("value"))
+        my emit("movq rcx, xmm0")
+        my emit("mov rdx, qword ptr [rsp]")
+        my emit("add rsp, 8")
+        my depth = my depth - 1
+        my join_rdx_rcx()
+        my emit("movq xmm0, rax")
+        my emit("movsd {spot}, xmm0")
+        return
+      end
+      if not is_array_type(t): my not_yet("add to {t}")
+      value has n.field("value")
+      if is_array_type(value.vtype) and not (is_collection_type(element_type(t)) and value.vtype == element_type(t)) do
+        my give_slot_of(spot)
+        my give_value(value)
+        my call_runtime("pg_array_extend", 2)
+        return
+      end
+      my give_slot_of(spot)
+      my copied_value(value)
+      my emit("movq rax, xmm0")
+      my push_rax()
+      if n.field("at").kind != "#null" do
+        my give_value(n.field("at"))
+        my give_context(n.field("at"), name)
+        my call_runtime("pg_array_insert", 4)
+      else do
+        my call_runtime("pg_array_push", 2)
+      end
+      return
+    end
+    if kind == "Remove" do
+      my give_slot_of(spot)
+      my give_value(n.field("value"))
+      if is_map_type(t) do
+        my give_kind(key_type(t))
+        my give_context(n.field("value"), name)
+        my call_runtime("pg_map_remove", 4)
+      else do
+        my give_kind(element_type(t))
+        if n.field("all").value == "true" do
+          my give_raw("1")
+        else do
+          my give_raw("0")
+        end
+        my give_context(n.field("value"), name)
+        my call_runtime("pg_array_remove_value", 5)
+      end
+      return
+    end
+    if kind == "RemovePick" do
+      my give_slot_of(spot)
+      my give_value(n.field("from"))
+      if n.field("to").kind != "#null" do
+        my give_value(n.field("to"))
+      else do
+        my give_value(n.field("from"))
+      end
+      my give_context(n.field("from"), name)
+      my call_runtime("pg_array_cut", 4)
+      return
+    end
+    if kind == "Replace" do
+      my give_slot_of(spot)
+      my give_value(n.field("from"))
+      my give_value(n.field("to"))
+      my give_kind(element_type(t))
+      if n.field("all").value == "true" do
+        my give_raw("1")
+      else do
+        my give_raw("0")
+      end
+      my give_context(n.field("from"), name)
+      my call_runtime("pg_array_replace", 6)
+      return
+    end
+    if kind == "Put" do
+      if not is_map_type(t): my not_yet("put in a file")
+      my give_slot_of(spot)
+      my give_value(n.field("key"))
+      my copied_value(n.field("value"))
+      my emit("movq rax, xmm0")
+      my push_rax()
+      my give_kind(key_type(t))
+      my call_runtime("pg_map_put", 4)
+      return
+    end
+    if kind == "IndexAssign" do
+      my give_slot_of(spot)
+      my give_value(n.field("index"))
+      my copied_value(n.field("value"))
+      my emit("movq rax, xmm0")
+      my push_rax()
+      if is_map_type(t) do
+        my give_kind(key_type(t))
+        my call_runtime("pg_map_put", 4)
+      else do
+        my give_context(n.field("index"), name)
+        my call_runtime("pg_array_set", 4)
+      end
+      return
+    end
+    if kind == "Clear" or kind == "Reverse" do
+      my give_slot_of(spot)
+      my call_runtime("pg_array_{lower of kind}", 1)
+      return
+    end
+    if kind == "Sort" do
+      if n.field("by").kind != "#null": my not_yet("sort … by")
+      my give_slot_of(spot)
+      my give_kind(element_type(t))
+      if n.field("descending").value == "true" do
+        my give_raw("1")
+      else do
+        my give_raw("0")
+      end
+      my call_runtime("pg_array_sort", 3)
+      return
+    end
+    if kind == "Truncate" do
+      my give_slot_of(spot)
+      my give_value(n.field("count"))
+      if t == "text" do
+        my give_raw("0")
+        my give_context(n.field("count"), name)
+        my call_runtime("pg_text_first_n", 4)
+        my emit("movq xmm0, rax")
+        my emit("movsd {spot}, xmm0")
+      else do
+        my give_context(n.field("count"), name)
+        my call_runtime("pg_array_truncate", 3)
+      end
+      return
+    end
+    my not_yet(kind)
+  end
+
+  define give_slot_of with spot to_do
+    my emit("mov rax, {spot}")
+    my push_rax()
+  end
+
+  # for_each x in t: goes through a copy of the array (or through the letters of a text) #
+  define for_each_item with n to_do
+    holder has n.field("collection")
+    t = holder.vtype
+    words = is_words_type(t)
+    if not words and not is_array_type(t): my not_yet("for_each in {t}")
+    top = my new_label("for_item")
+    next_one = my new_label("for_item_next")
+    done = my new_label("end_for_item")
+    snapshot = my hidden_slot()
+    total = my hidden_slot()
+    index = my hidden_slot()
+    my expression(holder)
+    if words do
+      my emit("movsd {my slot_text(snapshot)}, xmm0")
+    else do
+      my emit("movq rdi, xmm0")
+      my call_c("_pg_array_copy")
+      my emit("mov {my slot_text(snapshot)}, rax")
+    end
+    my give_slot(snapshot)
+    if words do
+      my call_runtime("pg_text_size", 1)
+    else do
+      my call_runtime("pg_array_size", 1)
+    end
+    my emit("mov {my slot_text(total)}, rax")
+    my emit("mov rax, qword ptr [rip + {my number_label("1")}]")
+    my emit("mov {my slot_text(index)}, rax")
+    item_name = n.field("name").value
+    item_slot = my slot_of(item_name)
+    if words do
+      my note_type(item_name, "letter")
+    else do
+      my note_type(item_name, element_type(t))
+    end
+    my place(top)
+    my emit("movsd xmm0, {my slot_text(index)}")
+    my emit("ucomisd xmm0, {my slot_text(total)}")
+    my emit("ja {done}")
+    my give_slot(snapshot)
+    my give_slot(index)
+    if words do
+      my call_runtime("pg_text_letter_at", 2)
+    else do
+      my call_runtime("pg_array_item", 2)
+    end
+    my emit("mov {my slot_text(item_slot)}, rax")
+    my loop_body(n.field("body"), done, next_one)
+    my place(next_one)
+    my emit("movsd xmm0, {my slot_text(index)}")
+    my emit("addsd xmm0, qword ptr [rip + {my number_label("1")}]")
+    my emit("movsd {my slot_text(index)}, xmm0")
+    my emit("jmp {top}")
+    my place(done)
   end
 
   # depending_on x: x is computed once, then compared with each choice in order #
@@ -732,9 +1562,11 @@ this is class Generator with :
     no_lines is array of text = []
     no_names is array of text = []
     no_slots is array of int = []
+    no_types is array of text = []
     my lines = no_lines
     my names = no_names
     my slots = no_slots
+    my types = no_types
     my slot_count = 1
     my depth = 0
     my return_label = my new_label("return")
@@ -780,6 +1612,7 @@ this is class Generator with :
       f has my checker.find_function(name)
       my start_routine()
       for_each p in f.node.field("params").kids: my slot_of(p.field("name").value)
+      my note_param_types(name, f)
       my block(f.node.field("body"))
       my finish_routine("L_fn_{join split name by "." with "_"}", false, size of f.node.field("params").kids)
     end
@@ -798,6 +1631,7 @@ this is class Generator with :
       add "L_num_{k}:" to out
       add "    .double {written}" to out
     end
+    for_each l in my description_lines: add l to out
     add "L_main_rbp:" to out
     add "    .quad 0" to out
     k = 0

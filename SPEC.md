@@ -2107,8 +2107,8 @@ Hello, I am Ana
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
 | v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
 | v1.6 ✅ | `c is a letter` (toutes les langues), `c is a digit` ; `{return}` ; un calcul devant `of` (`first n - 1 of t`) ; une plage ne compte à rebours qu'avec un pas négatif (`3 to 1 step -1`) ; paramètres typés (`names is array of text = []`) ; une fonction d'un autre fichier a ses propres variables, même si le programme a les mêmes noms |
-| v1.7 ✅ | `at` et `empty` ne sont plus réservés ; `"#"` dans un commentaire ; le vérificateur en Paragraph relie la bibliothèque standard ; **première version du générateur en Paragraph** (`bootstrap/codegen.parag`) : nombres, textes, variables, calculs, conditions, boucles, fonctions ; ses programmes affichent la même chose que ceux du compilateur |
-| après | Le générateur en Paragraph complet (tableaux, dictionnaires, classes…), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
+| v1.7 ✅ | `at` et `empty` ne sont plus réservés ; `"#"` dans un commentaire ; le vérificateur en Paragraph relie la bibliothèque standard ; **première version du générateur en Paragraph** (`bootstrap/codegen.parag`) : nombres, textes, variables, calculs, conditions, boucles, fonctions, tableaux et dictionnaires ; ses programmes affichent la même chose que ceux du compilateur |
+| après | Le générateur en Paragraph complet (classes, `try_it`, actions…), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
 
 ---
 
