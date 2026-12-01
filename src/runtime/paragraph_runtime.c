@@ -600,6 +600,9 @@ void pg_array_set(V a, V n, V value, V ctx) { arr(a)->items[index_of(arr(a), n, 
 
 V pg_array_slice(V a, V from, V to, V ctx) {
   PgArray *src = arr(a);
+  // an empty part: t[k to k - 1], from just after the end at most (v1.7) — "what comes after position k - 1"
+  int64_t f = whole(from, ctx), l = whole(to, ctx);
+  if (l == f - 1 && f >= 1 && f <= src->length + 1) return from_ptr(new_array(4));
   int64_t i = index_of(src, from, ctx, 0), j = index_of(src, to, ctx, 0);
   if (j < i) fail(ctx, "a part goes from a smaller position to a bigger one, found %lld to %lld", (long long)i + 1, (long long)j + 1);
   PgArray *out = new_array(j - i + 1);
@@ -885,6 +888,9 @@ V pg_text_letter_at(V t, V n) { int64_t i = (int64_t)num(n) - 1; return letters(
 V pg_text_pick(V t, V n, V ctx) { int64_t i = text_index(str(t), n, ctx); return letters(str(t), i, i + 1); }
 
 V pg_text_slice(V t, V from, V to, V ctx) {
+  // an empty part: s[k to k - 1], from just after the end at most (v1.7)
+  int64_t f = whole(from, ctx), l = whole(to, ctx);
+  if (l == f - 1 && f >= 1 && f <= letter_count(str(t)) + 1) return from_str("");
   int64_t i = text_index(str(t), from, ctx), j = text_index(str(t), to, ctx);
   if (j < i) fail(ctx, "a part goes from a smaller position to a bigger one, found %lld to %lld", (long long)i + 1, (long long)j + 1);
   return letters(str(t), i, j + 1);

@@ -25,6 +25,9 @@ NUMBER_TESTS is always {"<": "setb", ">": "seta", "<=": "setbe", ">=": "setae", 
 # the same for texts, after strcmp #
 TEXT_TESTS is always {"<": "setl", ">": "setg", "<=": "setle", ">=": "setge", "==": "sete", "!=": "setne"}
 
+# an empty place in the tree #
+define nothing_node gives Node: return new Node("#null")
+
 # ---------- types ---------- #
 
 define is_array_type with t gives bool: return t starts_with "array of "
@@ -55,26 +58,13 @@ end
 define key_type with t gives text: return without_parentheses(t[8 to key_end(t) - 1])
 define value_type with t gives text: return without_parentheses(t[key_end(t) + 4 to size of t])
 
-# the types this version can work with: simple ones, and arrays and maps of them #
-define can_generate with t gives bool to_do
-  if SIMPLE_TYPES contains t: return true
-  if is_array_type(t) do
-    item = element_type(t)
-    return item == "?" or can_generate(item)
-  end
-  if is_map_type(t) do
-    if key_end(t) == 0: return false
-    if key_type(t) == "?": return true
-    return SIMPLE_TYPES contains key_type(t) and can_generate(value_type(t))
-  end
-  return false
-end
 
 # how the runtime compares two items: 0 a number, 1 a text, 2 a letter, 3 a bool (a collection: its description) #
 define kind_number with t gives int to_do
   if t == "text": return 1
   if t == "letter": return 2
   if t == "bool": return 3
+  if t != "" and t[1] >= "A" and t[1] <= "Z": return 4
   return 0
 end
 
@@ -107,6 +97,7 @@ end
 this is class Generator with :
   checker is Checker,
   file_name is text,
+  main_file is text = "",
   lines is array of text = [],
   routines is array of text = [],
   numbers is array of text = [],
@@ -126,9 +117,76 @@ this is class Generator with :
   slot_count is int = 0,
   return_label is text = "",
   constant_names is array of text = [],
-  queue is array of text = [],
+  queue is array of Fn = [],
+  queue_ids is array of text = [],
+  class_names is array of text = [],
+  class_lines is array of text = [],
 
   define not_yet with what gives text: oops "NOT YET: {what}"
+
+  # the types this version can work with: simple ones, objects of classes, arrays and maps of them #
+  define can_use with t gives bool to_do
+    if SIMPLE_TYPES contains t: return true
+    if is_array_type(t) do
+      item = element_type(t)
+      return item == "?" or my can_use(item)
+    end
+    if is_map_type(t) do
+      if key_end(t) == 0: return false
+      if key_type(t) == "?": return true
+      return SIMPLE_TYPES contains key_type(t) and my can_use(value_type(t))
+    end
+    if my checker.is_class(t): return my checker.find_class(t).node.field("kind").value == "class"
+    if my checker.is_ability(t): return true
+    return false
+  end
+
+  define is_object_type with t gives bool: return my checker.is_class(t) or my checker.is_ability(t)
+
+  # the description of a class: name, fields (names, types), parent, abilities; field 0 of each object points here #
+  define class_description with name gives text to_do
+    spot = "L_class_{name}"
+    if my class_names contains name: return spot
+    add name to my class_names
+    info has my checker.find_class(name)
+    field_names is array of text = []
+    field_types is array of text = []
+    for_each f in info.fields do
+      if f.visibility == "private" do
+        add "0" to field_names
+      else do
+        add my text_label(f.name) to field_names
+      end
+      add my description(f.vtype) to field_types
+    end
+    abilities is array of text = []
+    for_each a in info.node.field("abilities").kids: add my text_label(a.field("name").value) to abilities
+    parent = "0"
+    if info.parent != "": parent = my class_description(info.parent)
+    add "{spot}:" to my class_lines
+    add "    .quad {my text_label(name)}, {size of info.fields}, {spot}_names, {spot}_types, {parent}, {size of abilities}, {spot}_can" to my class_lines
+    add "{spot}_names:" to my class_lines
+    if size of field_names == 0: add "0" to field_names
+    add "    .quad {join field_names with ", "}" to my class_lines
+    add "{spot}_types:" to my class_lines
+    if size of field_types == 0: add "0" to field_types
+    add "    .quad {join field_types with ", "}" to my class_lines
+    add "{spot}_can:" to my class_lines
+    if size of abilities == 0: add "0" to abilities
+    add "    .quad {join abilities with ", "}" to my class_lines
+    return spot
+  end
+
+  # the place of a field in its object: field 1 is at [object + 8] #
+  define field_index with class_name, field_name gives int to_do
+    k = 0
+    for_each f in my checker.find_class(class_name).fields do
+      k = k + 1
+      if f.name == field_name: return k
+    end
+    my not_yet("the field {field_name} of {class_name}")
+    return 0
+  end
 
   define emit with line: add "    {line}" to my lines
   define place with name: add "{name}:" to my lines
@@ -256,6 +314,8 @@ this is class Generator with :
     if t == "bool": line = "    .quad 3, 0, 0"
     if is_array_type(t): line = "    .quad 5, {my description(element_type(t))}, 0"
     if is_map_type(t): line = "    .quad 6, {my description(key_type(t))}, {my description(value_type(t))}"
+    if my checker.is_class(t): line = "    .quad 7, {my class_description(t)}, 0"
+    if my checker.is_ability(t): line = "    .quad 7, 0, 0"
     add "{spot}:" to my description_lines
     add line to my description_lines
     return spot
@@ -370,7 +430,7 @@ this is class Generator with :
 
   define expression with n to_do
     kind = n.kind
-    if not can_generate(n.vtype): my not_yet("a value of type {quote}{n.vtype}{quote}")
+    if not my can_use(n.vtype): my not_yet("a value of type {quote}{n.vtype}{quote}")
     if kind == "Number" do
       written = n.field("raw").value
       if written contains "_": written = join split written by "_" with ""
@@ -463,6 +523,27 @@ this is class Generator with :
     end
     if kind == "Index" do
       my index_value(n)
+      return
+    end
+    if kind == "My" do
+      my emit("movsd xmm0, {my place_of("#my")}")
+      return
+    end
+    if kind == "Field" do
+      holder has n.field("object")
+      if not my is_object_type(holder.vtype): my not_yet("a field of {holder.vtype}")
+      index = my field_index(holder.vtype, n.field("field").value)
+      my expression(holder)
+      my emit("movq rax, xmm0")
+      my emit("movsd xmm0, qword ptr [rax + {8 * index}]")
+      return
+    end
+    if kind == "New" do
+      my new_object(n)
+      return
+    end
+    if kind == "MethodCall" do
+      my method_call(n)
       return
     end
     if kind == "Join" do
@@ -608,7 +689,9 @@ this is class Generator with :
       my call_runtime("pg_array_unique", 2)
     but if word == "copy" do
       my give_value(holder)
-      if is_map_type(t) do
+      if my is_object_type(t) do
+        my call_runtime("pg_object_copy", 1)
+      but if is_map_type(t) do
         my call_runtime("pg_map_copy", 1)
       else do
         my call_runtime("pg_array_copy", 1)
@@ -791,7 +874,7 @@ this is class Generator with :
       my emit("movq rax, xmm0")
       return
     end
-    if is_collection_type(t) do
+    if is_collection_type(t) or my is_object_type(t) do
       my emit("movq rdi, xmm0")
       my emit("lea rsi, [rip + {my description(t)}]")
       my call_c("_pg_value_to_text")
@@ -884,6 +967,20 @@ this is class Generator with :
       end
       my not_yet("the operator {operator} on collections")
     end
+    if my is_object_type(left_type) and (operator == "==" or operator == "!=") do
+      if left_type != right_type: my not_yet("comparing objects of two classes")
+      my emit("movq rdi, xmm0")
+      my emit("movq rsi, xmm1")
+      my emit("lea rdx, [rip + {my description(left_type)}]")
+      my call_c("_pg_value_equal")
+      my emit("movq xmm0, rax")
+      if operator == "!=" do
+        my emit("movapd xmm1, xmm0")
+        my emit("movsd xmm0, qword ptr [rip + {my number_label("1")}]")
+        my emit("subsd xmm0, xmm1")
+      end
+      return
+    end
     is_words = left_type == "text" or left_type == "letter"
     if is_words do
       if operator == "+" do
@@ -945,28 +1042,81 @@ this is class Generator with :
 
   # ---------- functions ---------- #
 
-  # the routine of a function: one version only in this first generator #
-  define routine_of with name gives text to_do
-    found = 0
-    for_each sp in my checker.specs do
-      if sp.fn_name == ".{name}": found = found + 1
-    end
-    if found != 1: my not_yet("a function with {found} versions")
-    if not (my queue contains name): add name to my queue
-    return "L_fn_{join split name by "." with "_"}"
+  define identity_of with f gives text: return "{f.owner}.{f.name}"
+
+  define label_of with f gives text to_do
+    if f.owner == "": return "L_fn_{join split f.name by "." with "_"}"
+    return "L_m_{f.owner}_{f.name}"
   end
 
-  # the types of the parameters, from the only version of the function #
-  define note_param_types with name, f to_do
-    for_each sp in my checker.specs do
-      if sp.fn_name == ".{name}" and sp.key != "" do
-        given = split sp.key by ","
-        k = 0
-        for_each p in f.node.field("params").kids do
-          k = k + 1
-          if k <= size of given: my note_type(p.field("name").value, given[k])
-        end
+  # a version of a function, written so that versions that compile the same are equal: an int is a decimal
+    for the generated code, and "my" is any object of the class (its fields are at the same places) #
+  define version_text with f, sp gives text to_do
+    key = sp.key
+    if key contains "|" do
+      cut_at = position of "|" in key
+      self_type = key[1 to cut_at - 1]
+      if not (my checker.subtype(self_type, f.owner)): return "?"
+      key = "my|" + key[cut_at + 1 to size of key]
+    end
+    results = sp.return_types
+    if sp.checking: results = sp.assumed
+    written is array of text = []
+    parts = split key by ","
+    for_each r in results: add r to parts
+    for_each t in parts do
+      if t == "int" do
+        add "decimal" to written
+      else do
+        add t to written
       end
+    end
+    return join written with ","
+  end
+
+  # the version of a function this generator writes: one routine, if every version compiles the same #
+  define only_spec with f gives Spec to_do
+    found is array of Spec = []
+    for_each sp in my checker.specs do
+      if sp.fn_name == my identity_of(f): add sp to found
+    end
+    if size of found == 0: my not_yet("a function never checked")
+    first_one = my version_text(f, found[1])
+    for_each sp in found do
+      if my version_text(f, sp) != first_one or first_one == "?": my not_yet("a function with {size of found} different versions")
+    end
+    return found[1]
+  end
+
+  # the routine of a function, written later (once) #
+  define routine_for with f gives text to_do
+    my only_spec(f)
+    if not (my queue_ids contains my identity_of(f)) do
+      add my identity_of(f) to my queue_ids
+      add f to my queue
+    end
+    return my label_of(f)
+  end
+
+  # the types of "my" and of the parameters, from the only version of the function #
+  define note_param_types with f to_do
+    sp has my only_spec(f)
+    key = sp.key
+    if key contains "|" do
+      cut_at = position of "|" in key
+      my note_type("#my", key[1 to cut_at - 1])
+      if cut_at == size of key do
+        key = ""
+      else do
+        key = key[cut_at + 1 to size of key]
+      end
+    end
+    if key == "": return
+    given = split key by ","
+    k = 0
+    for_each p in f.node.field("params").kids do
+      k = k + 1
+      if k <= size of given: my note_type(p.field("name").value, given[k])
     end
   end
 
@@ -974,8 +1124,73 @@ this is class Generator with :
     name = n.field("name").value
     f has my checker.find_function(name)
     if f.name == "": my not_yet("a call of {quote}{name}{quote}")
+    my call_routine(f, n.field("args"), nothing_node(), -1)
+  end
+
+  # o.f(…): the object is the first argument of the routine #
+  define method_call with n to_do
+    holder has n.field("object")
+    t = holder.vtype
+    if not my is_object_type(t): my not_yet("a function of {t}")
+    method_name = n.field("name").value
+    f has my checker.find_method(t, method_name)
+    chosen = my checker.is_ability(t)
+    for_each c in my checker.classes do
+      if f.name != "" and my checker.subtype(c.name, t) and my checker.find_method(c.name, method_name).owner != f.owner: chosen = true
+    end
+    if chosen do
+      my dispatched_call(n, t)
+      return
+    end
+    if f.name == "": my not_yet("the function {method_name} of {t}")
+    my call_routine(f, n.field("args"), holder, -1)
+  end
+
+  # t.print() where t can be objects of several classes: a table (class → routine) is read while the program runs #
+  define dispatched_call with n, t to_do
+    method_name = n.field("name").value
+    rows is array of text = []
+    first_method has new Fn("", nothing_node())
+    found = false
+    for_each c in my checker.classes do
+      if my checker.subtype(c.name, t) and c.node.field("kind").value == "class" do
+        m has my checker.find_method(c.name, method_name)
+        if m.name == "": my not_yet("a class without {method_name}")
+        if not found do
+          first_method has m
+          found = true
+        end
+        add "{my class_description(c.name)}, {my routine_for(m)}" to rows
+      end
+    end
+    if not found: my not_yet("no class for {method_name}")
+    table = my new_label("dispatch")
+    add "{table}:" to my class_lines
+    add "    .quad {join rows with ", "}" to my class_lines
+    object_slot = my hidden_slot()
+    routine_slot = my hidden_slot()
+    my expression(n.field("object"))
+    my emit("movsd {my slot_text(object_slot)}, xmm0")
+    my give_slot(object_slot)
+    my give_address(table)
+    my give_raw("{size of rows}")
+    my give_context(n, method_name)
+    my call_runtime("pg_dispatch", 4)
+    my emit("mov {my slot_text(routine_slot)}, rax")
+    my call_routine_at(first_method, n.field("args"), object_slot, my slot_text(routine_slot))
+  end
+
+  # calls the routine of a function: the arguments go on the stack, the first one last (closest) #
+  define call_routine with f, args, receiver, receiver_slot to_do
+    my call_with(f, args, receiver, receiver_slot, my routine_for(f))
+  end
+
+  define call_routine_at with f, args, receiver_slot, target to_do
+    my call_with(f, args, nothing_node(), receiver_slot, target)
+  end
+
+  define call_with with f, args, receiver, receiver_slot, target to_do
     params has f.node.field("params")
-    args has n.field("args")
     if size of args.kids != size of params.kids: my not_yet("a call with default values")
     for_each p in params.kids do
       if p.field("byRef").value == "true": my not_yet("a parameter with &")
@@ -983,8 +1198,10 @@ this is class Generator with :
     for_each a in args.kids do
       if a.field("name").kind != "#null" or a.field("byRef").value == "true": my not_yet("a named argument")
     end
-    target = my routine_of(name)
-    pad = (my depth + size of args.kids) mod 2 == 1
+    total = size of args.kids
+    with_object = receiver.kind != "#null" or receiver_slot >= 0
+    if with_object: total = total + 1
+    pad = (my depth + total) mod 2 == 1
     if pad do
       my emit("sub rsp, 8")
       my depth = my depth + 1
@@ -994,11 +1211,86 @@ this is class Generator with :
       my emit("movq rax, xmm0")
       my push_rax()
     end
+    if receiver_slot >= 0 do
+      my give_slot(receiver_slot)
+    but if receiver.kind != "#null" do
+      my give_value(receiver)
+    end
     my emit("call {target}")
-    removed = size of args.kids
+    removed = total
     if pad: removed = removed + 1
     if removed > 0: my emit("add rsp, {8 * removed}")
     my depth = my depth - removed
+  end
+
+  # new Person(…): reserve the fields, give each one its value, then run "create" if there is one #
+  define new_object with n to_do
+    class_name = n.field("className").value
+    if not my can_use(class_name): my not_yet("new {class_name}")
+    info has my checker.find_class(class_name)
+    fields = info.fields
+    temporary = my hidden_slot()
+    my give_raw("{size of fields}")
+    my give_address(my class_description(class_name))
+    my call_runtime("pg_object_new", 2)
+    my emit("mov {my slot_text(temporary)}, rax")
+    create_method has my checker.find_method(class_name, "create")
+    inits is array of Node = []
+    if create_method.name != "" do
+      for_each f in fields: add f.default_value to inits
+    else do
+      for_each f in fields: add nothing_node() to inits
+      positional = 0
+      for_each arg in n.field("args").kids do
+        place = 0
+        if arg.field("name").kind != "#null" do
+          k = 0
+          for_each f in fields do
+            k = k + 1
+            if f.name == arg.field("name").value: place = k
+          end
+        else do
+          positional = positional + 1
+          place = positional
+        end
+        inits[place] = arg.field("value")
+      end
+      k = 0
+      for_each f in fields do
+        k = k + 1
+        if inits[k].kind == "#null": inits[k] = f.default_value
+      end
+    end
+    k = 0
+    for_each init in inits do
+      k = k + 1
+      if init.kind != "#null" do
+        my copied_value(init)
+        my before_store(init)
+      else do
+        my zero_value(fields[k].vtype)
+      end
+      my emit("mov rax, {my slot_text(temporary)}")
+      my emit("movsd qword ptr [rax + {8 * k}], xmm0")
+    end
+    if create_method.name != "": my call_routine(create_method, n.field("args"), nothing_node(), temporary)
+    my emit("movsd xmm0, {my slot_text(temporary)}")
+  end
+
+  # the value of a field when nothing is said: 0, "", an empty array… #
+  define zero_value with t to_do
+    if is_words_type(t) do
+      my emit("lea rax, [rip + {my text_label("")}]")
+      my emit("movq xmm0, rax")
+    but if is_array_type(t) do
+      my call_runtime("pg_array_new", 0)
+      my emit("movq xmm0, rax")
+    but if is_map_type(t) do
+      my call_runtime("pg_map_new", 0)
+      my emit("movq xmm0, rax")
+    else do
+      my emit("xorpd xmm0, xmm0")
+    end
   end
 
   # ---------- instructions ---------- #
@@ -1032,7 +1324,7 @@ this is class Generator with :
         my call_c("_puts")
         return
       end
-      if is_collection_type(t) do
+      if is_collection_type(t) or my is_object_type(t) do
         my as_text(t)
         my emit("mov rdi, rax")
         my call_c("_puts")
@@ -1069,7 +1361,7 @@ this is class Generator with :
     if kind == "Declare" do
       for_each d in n.field("declarations").kids do
         declared = d.field("varType").value
-        if not can_generate(declared): my not_yet("a variable of type {declared}")
+        if not my can_use(declared): my not_yet("a variable of type {declared}")
         name = d.field("name").value
         my slot_of(name)
         my note_type(name, declared)
@@ -1158,8 +1450,49 @@ this is class Generator with :
       my for_each_item(n)
       return
     end
+    if kind == "HasAssign" do
+      name = n.field("name").value
+      my expression(n.field("expression"))
+      my emit("movsd {my slot_text(my slot_of(name))}, xmm0")
+      my note_type(name, n.field("expression").vtype)
+      return
+    end
+    if kind == "FieldAssign" do
+      target has n.field("target")
+      holder has target.field("object")
+      if not my is_object_type(holder.vtype): my not_yet("a field of {holder.vtype}")
+      index = my field_index(holder.vtype, target.field("field").value)
+      value has n.field("expression")
+      if n.field("share").value == "true" do
+        my expression(value)
+      else do
+        my copied_value(value)
+      end
+      my before_store(value)
+      my push_xmm0()
+      my expression(holder)
+      my emit("movq rax, xmm0")
+      my emit("movsd xmm0, qword ptr [rsp]")
+      my emit("add rsp, 8")
+      my depth = my depth - 1
+      my emit("movsd qword ptr [rax + {8 * index}], xmm0")
+      return
+    end
+    if kind == "AbilityDef": return
+    if kind == "ClassDef" do
+      if n.field("kind").value != "class": my not_yet("a unique object")
+      return
+    end
+    if kind == "MethodCall" do
+      my method_call(n)
+      return
+    end
     if kind == "CallStatement" do
-      my call_function(n.field("call"))
+      if n.field("call").kind == "MethodCall" do
+        my method_call(n.field("call"))
+      else do
+        my call_function(n.field("call"))
+      end
       return
     end
     if kind == "Bof" or kind == "Authorize" do
@@ -1181,7 +1514,7 @@ this is class Generator with :
     if kind == "Hum" do
       my expression(n.field("message"))
       my emit("movq rsi, xmm0")
-      my emit("lea rdi, [rip + {my message_label(assembler_text("{my file_name}, line {n.line}"))}]")
+      my emit("lea rdi, [rip + {my message_label(assembler_text("{my main_file}, line {n.line}"))}]")
       my call_c("_pg_hum")
       return
     end
@@ -1230,7 +1563,7 @@ this is class Generator with :
     name = target.field("name").value
     t = my type_of(name)
     if t == "": my not_yet("a verb on {quote}{name}{quote}")
-    if not can_generate(t): my not_yet("a verb on {t}")
+    if not my can_use(t): my not_yet("a verb on {t}")
     spot = my place_of(name)
     if kind == "Add" do
       if n.field("near").kind != "#null": my not_yet("add … ahead of / behind")
@@ -1602,19 +1935,32 @@ this is class Generator with :
   end
 
   define generate with root gives text to_do
+    my main_file = my file_name
     my start_routine()
     my block(root.field("body"))
     my finish_routine("_main", true, 0)
     done_count = 0
     while done_count < size of my queue do
       done_count = done_count + 1
-      name = my queue[done_count]
-      f has my checker.find_function(name)
+      f has my queue[done_count]
       my start_routine()
+      # an error in a function of a used file names that file #
+      my file_name = my main_file
+      written = f.node.value
+      if f.owner != "": written = my checker.find_class(f.owner).node.value
+      if written starts_with "module:" do
+        prefix = written[8 to size of written]
+        if my checker.module_prefixes contains prefix: my file_name = my checker.module_files[position of prefix in my checker.module_prefixes]
+      end
+      count = size of f.node.field("params").kids
+      if f.owner != "" do
+        my slot_of("#my")
+        count = count + 1
+      end
       for_each p in f.node.field("params").kids: my slot_of(p.field("name").value)
-      my note_param_types(name, f)
+      my note_param_types(f)
       my block(f.node.field("body"))
-      my finish_routine("L_fn_{join split name by "." with "_"}", false, size of f.node.field("params").kids)
+      my finish_routine(my label_of(f), false, count)
     end
     out is array of text = [".intel_syntax noprefix", ".globl _main", "", ".text"]
     for_each l in my routines: add l to out
@@ -1632,6 +1978,7 @@ this is class Generator with :
       add "    .double {written}" to out
     end
     for_each l in my description_lines: add l to out
+    for_each l in my class_lines: add l to out
     add "L_main_rbp:" to out
     add "    .quad 0" to out
     k = 0

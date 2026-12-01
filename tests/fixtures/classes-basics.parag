@@ -1,0 +1,46 @@
+# classes: fields, create, methods that call each other, a child class, objects in an array (contains looks for the same object) #
+this is class Point with :
+  x is decimal,
+  y is decimal,
+  define length gives decimal: return root of (my x * my x + my y * my y)
+  define moved with dx gives Point to_do
+    return new Point(my x + dx, my y)
+  end
+close_class
+this is class Counter with :
+  private total is int = 0,
+  label is text = "c",
+  define create with start to_do
+    my total = start
+  end
+  define add_one to_do
+    my total = my total + 1
+    my show_it()
+  end
+  define show_it: show "{my label}: {my total}"
+close_class
+this is class Animal with :
+  name is text,
+  define describe gives text: return "an animal named {my name}"
+close_class
+this is class Dog from Animal with :
+  tricks is int = 0
+close_class
+p has new Point(3, 4)
+show p.length()
+q has p.moved(1)
+show q
+show p == new Point(3, 4)
+c has new Counter(5)
+c.add_one()
+c.add_one()
+show c
+d has new Dog("Rex", tricks: 2)
+show d
+show d.name
+points is array of Point = []
+add p to points
+add q to points
+for_each pt in points: show pt.x
+show size of points
+show points contains p

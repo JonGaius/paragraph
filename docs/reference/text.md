@@ -107,7 +107,7 @@ hi
 
 **Écriture** : `t[1]`, `t[2 to 4]`, `size of t`, `first of t`, `last 3 of t`, `t contains "x"`, `position of "x" in t`, `for_each l in t`
 
-Un texte se lit comme une liste de lettres : positions (à partir de 1), parties, taille, recherche.
+Un texte se lit comme une liste de lettres : positions (à partir de 1), parties, taille, recherche. Une partie vide, `t[k to k - 1]`, donne `""` (jusqu'à `k = size of t + 1`) : `t[i + 1 to size of t]` est vide quand `i` est la dernière lettre.
 
 ```paragraph
 word = "Paragraph"

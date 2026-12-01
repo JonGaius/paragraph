@@ -1,0 +1,23 @@
+# polymorphism: an ability, a child class that writes a function again, a function called with an int and a decimal #
+this is ability Printable with :
+  define label
+close_ability
+this is class Shape can Printable with :
+  name is text,
+  define area gives decimal: return 0
+  define label gives text: return "{my name}: {my area()}"
+close_class
+this is class Square from Shape with :
+  side is decimal = 1,
+  define area gives decimal: return my side * my side
+close_class
+shapes is array of Shape = []
+add new Shape("blob") to shapes
+add new Square("sq", side: 3) to shapes
+for_each s in shapes: show s.label()
+p is Printable
+p has new Square("p", side: 2)
+show p.label()
+define twice with x: return x * 2
+show twice(3)
+show twice(2.5)

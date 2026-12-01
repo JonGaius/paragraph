@@ -29,7 +29,7 @@ show grid[2][1]
 
 **Écriture** : `t[2]` · `t[2 to 4]` · `pick 2 of t` · `t[2] = valeur` · `safe pick 9 of t`
 
-Lit un élément, ou une partie. `t[i] = v` change un élément. Une position hors du tableau est une erreur ; `safe pick` donne `nothing` à la place.
+Lit un élément, ou une partie. `t[i] = v` change un élément. Une position hors du tableau est une erreur ; `safe pick` donne `nothing` à la place. Une partie vide s'écrit `t[k to k - 1]`, jusqu'à `k = size of t + 1` : `t[i + 1 to size of t]` (« ce qui vient après la position i ») donne `[]` quand `i` est la dernière position.
 
 - **Erreurs** : `a position must be a whole number, found a decimal` ; au lancement : `t has 3 items, there is no item 9`.
 

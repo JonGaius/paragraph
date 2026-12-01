@@ -1,0 +1,12 @@
+5
+Point(x: 4, y: 4)
+true
+c: 6
+c: 7
+Counter(label: "c")
+Dog(name: "Rex", tricks: 2)
+Rex
+3
+4
+2
+true

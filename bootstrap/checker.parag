@@ -381,6 +381,7 @@ end
 this is class Loaded with :
   path is text,
   prefix is text,
+  shown is text = "",
   defs is array of Node = [],
   names is array of text = [],
   exported is array of bool = [],
@@ -429,6 +430,7 @@ define all_nodes with n, &out to_do
 end
 
 this is class Linker with :
+  main_folder is text = ".",
   loaded is array of Loaded = [],
   modules is array of text = [],
   alias_names is array of text = [],
@@ -513,6 +515,15 @@ this is class Linker with :
       end
     end
     l has new Loaded(path, prefix)
+    # the name of the file in messages: its path from the folder of the program #
+    base = resolve_path(my main_folder, "x")
+    if size of base > 1 do
+      base = base[1 to size of base - 1]
+    else do
+      base = ""
+    end
+    l.shown = path
+    if base != "" and path starts_with base: l.shown = path[size of base + 1 to size of path]
     for_each d in defs do
       if d.value starts_with "module:": skip
       if d.kind == "Define" or d.kind == "Constant" do
@@ -586,6 +597,8 @@ close_class
 
 this is class Checker with :
   prelude is text = "",
+  module_prefixes is array of text = [],
+  module_files is array of text = [],
   symbols is array of Symbol = [],
   globals is array of Symbol = [],
   assigned is array of text = [],
@@ -1375,6 +1388,18 @@ this is class Checker with :
       if (op == "==" or op == "!=") and left == right: return "bool"
       my fail("{quote}{op}{quote} cannot be used with a Document: convert it first, like {quote}… as int{quote} or {quote}… as text{quote}", n)
     end
+    if op == "contains" do
+      if is_array(left) do
+        if my unify(element_of(left), right) == "": my fail("{article(left)} cannot contain {article(right)}", n)
+      but if is_map(left) do
+        if my unify(map_key(left), right) == "": my fail("the keys of {article(left)} are not {article(right)}s", n)
+      but if is_text(left) do
+        if not is_text(right): my fail("a text contains a text or a letter, not {article(right)}", n)
+      else do
+        my fail("{quote}contains{quote} works on an array, a map or a text, found {article(left)}", n)
+      end
+      return "bool"
+    end
     if my is_object(left) or my is_object(right) or left == "address" or right == "address" do
       common = left
       if left != right: common = my common_object(left, right)
@@ -1388,18 +1413,6 @@ this is class Checker with :
       shown = right
       if my is_choice(left): shown = left
       my fail("{quote}{op}{quote} cannot be used with {article(shown)}", n)
-    end
-    if op == "contains" do
-      if is_array(left) do
-        if my unify(element_of(left), right) == "": my fail("{article(left)} cannot contain {article(right)}", n)
-      but if is_map(left) do
-        if my unify(map_key(left), right) == "": my fail("the keys of {article(left)} are not {article(right)}s", n)
-      but if is_text(left) do
-        if not is_text(right): my fail("a text contains a text or a letter, not {article(right)}", n)
-      else do
-        my fail("{quote}contains{quote} works on an array, a map or a text, found {article(left)}", n)
-      end
-      return "bool"
     end
     if is_collection(left) or is_collection(right) do
       common = my unify(left, right)
@@ -4452,9 +4465,16 @@ this is class Checker with :
   define check_program with root gives array of text to_do
     linker has new Linker
     no_chain is array of text = []
+    linker.main_folder = my folder
     names, targets = linker.link(root, my folder, no_chain)
     if my prelude != "": linker.link_prelude(root, my prelude, &names, &targets)
     my modules = linker.modules
+    for_each l in linker.loaded do
+      add l.prefix to my module_prefixes
+      shown = l.shown
+      if l.prefix == "core": shown = "core.parag"
+      add shown to my module_files
+    end
     my alias_names = names
     my alias_targets = targets
     body has root.field("body")

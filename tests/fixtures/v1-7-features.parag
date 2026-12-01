@@ -1,0 +1,16 @@
+# v1.7: "at" and "empty" can be names, a "#" in quotes inside a comment, empty parts of a text or an array #
+at = 3
+empty = [1, 2]
+show at + 1
+show empty is empty
+m = {"a": 1}
+put at in m at "b"
+show m
+s = "abc"
+show "[{s[4 to 3]}]"
+show "[{s[1 to 0]}]"
+show empty[3 to 2]
+show s[2 to 3]
+key = "Point|"
+cut_at = position of "|" in key
+show "[{key[cut_at + 1 to size of key]}]"
