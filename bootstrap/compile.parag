@@ -1,0 +1,24 @@
+#
+  Compiles a program with the compiler written in Paragraph (lexer, parser, checker, generator), and
+  writes its assembly next to it:
+    paragraph bootstrap/compile.parag examples/hello.parag hello.s [src/library/core.parag]
+  The assembly is then assembled with the runtime, like the compiler does (paragraph build).
+#
+bof
+  authorize files, system
+end
+use generate_source from "codegen.parag"
+
+check size of $args == 2 or size of $args == 3, "give the program and the assembly to write: paragraph bootstrap/compile.parag file.parag file.s"
+given_file = $args[1]
+given_folder = "."
+if given_file contains "/": given_folder = given_file[1 to size of given_file - size of (last of split given_file by "/") - 1]
+prelude = ""
+if size of $args == 3: prelude = $args[3]
+result = generate_source(read new File(given_file), given_folder, last of split given_file by "/", prelude)
+if result starts_with "error " or result starts_with "skip " do
+  show result
+  quit
+end
+authorize files
+put result in new File($args[2])

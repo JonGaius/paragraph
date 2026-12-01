@@ -1,16 +1,18 @@
 # Le bootstrap : Paragraph écrit en Paragraph
 
-Le but, à terme : que le compilateur de Paragraph soit écrit en Paragraph. On le réécrit étape par étape : le **lexer**, puis le **parser** (v1.5). Chaque étape réécrite doit donner **exactement** le même résultat que celle du compilateur en JavaScript.
+Le but, à terme : que le compilateur de Paragraph soit écrit en Paragraph. On le réécrit étape par étape : le **lexer**, le **parser** et le **vérificateur** (v1.5), puis le **générateur** (première version en v1.7). Chaque étape réécrite doit donner **exactement** le même résultat que celle du compilateur en JavaScript.
 
 ```text
 bootstrap/lexer.parag     le lexer, en Paragraph (public define tokenize with source)
 bootstrap/parser.parag    le parser, en Paragraph (public define parse with source, dump)
 bootstrap/tokens.parag    montre les tokens d'un fichier, un par ligne
-bootstrap/checker.parag   le vérificateur, en Paragraph (première partie : public define check_source)
+bootstrap/checker.parag   le vérificateur, en Paragraph (public define check_source)
+bootstrap/codegen.parag   le générateur, en Paragraph (public define generate_source)
 bootstrap/tree.parag      montre l'arbre d'un fichier, une instruction par ligne
 bootstrap/types.parag     montre les erreurs d'un fichier, ou le type de chaque expression
-tests/bootstrap.test.js   compare avec src/lexer.js et src/parser.js : tous les fichiers .parag du projet,
-                          et les 245 petits programmes (souvent faux) des tests unitaires
+bootstrap/compile.parag   compile un programme avec tout le compilateur en Paragraph : écrit son assembleur
+tests/bootstrap.test.js   compare avec le compilateur : tous les fichiers .parag du projet, les petits
+                          programmes (souvent faux) des tests unitaires, et les exemples de la doc
 ```
 
 ```sh
@@ -67,7 +69,8 @@ error 5:8: "+" needs numbers, found a bool
 - `bootstrap/checker.parag` (4 500 lignes) fait ce que fait `src/checker.js` : une classe `Linker` relie d'abord les fichiers utilisés avec `use` (ce que fait `src/modules.js` : noms renommés en `math.double_it`, `public`, boucles entre fichiers), puis une classe `Checker` parcourt l'arbre. Pour chaque expression, elle range son type dans le nœud (`vtype`) ; `src/checker.js` range le sien dans `node.checkedType`.
 - Tout le langage y est : valeurs, variables et leurs blocs, constantes, nombres de toutes les tailles, textes, conditions, boucles, tableaux, dictionnaires, fonctions et leurs spécialisations, `gives`, classes, héritage, capacités et polymorphisme, `nothing` et les types « peut être » (avec ce qu'on sait d'une variable après un `if`), actions et leurs copies, minuteurs, réactions, tâches, `List`, `Set`, `Document`, dates, durées, fichiers, permissions, `unsafe`, liens et verrous, tests.
 - Le test compare, pour chaque programme, les erreurs (jusqu'à 10 à la fois, avec les mêmes règles pour taire les erreurs en cascade), ou le type de chaque expression et les avertissements : **les 380 programmes** (les fichiers du projet, dont le vérificateur lui-même, et les petits programmes des tests unitaires) donnent exactement le même résultat.
-- Pas encore : la bibliothèque standard (`src/library/core.parag`) n'est pas reliée (le test la laisse de côté des deux côtés), et le vérificateur ne prépare pas encore ce dont le générateur aura besoin (la place de chaque variable, les cases cachées…).
+- La bibliothèque standard (`src/library/core.parag`) est reliée comme pour un vrai programme : `max of t` devient un appel de `core.max`, et une erreur dans la bibliothèque est montrée à l'endroit de l'appel (v1.7).
+- Le vérificateur note aussi, sur la valeur, ce que le générateur doit faire en la rangeant (`store` : vérifier qu'un entier tient dans son type, arrondir un `float`).
 
 ## Ce que le bootstrap a appris au langage
 
@@ -89,8 +92,19 @@ Ce qui reste à voir pour la suite :
 
 - une liste partagée par plusieurs objets s'écrit encore avec un tableau dans un champ ;
 - un tableau donné à une fonction est copié : pour qu'elle le remplisse, il faut `&` (`define collect with n, &out`) ;
-- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés (v1.5) ; une plage ne compte à rebours qu'avec un pas négatif, un paramètre peut dire son type (et avoir une liste vide par défaut), une fonction d'un autre fichier a ses propres variables, `{return}`, `c is a letter`, un calcul devant `of` (v1.6).
+- ✅ réglé : un `if …:` d'une ligne n'a plus de `else` (le `else` qui suit appartient au bloc autour) ; une variable vit dans son bloc ; `where`, `check`, `stop`, `descending`, `from`, `to`, `step`, `by` ne sont plus réservés (v1.5) ; une plage ne compte à rebours qu'avec un pas négatif, un paramètre peut dire son type (et avoir une liste vide par défaut), une fonction d'un autre fichier a ses propres variables, `{return}`, `c is a letter`, un calcul devant `of` (v1.6) ; `at`, `empty` ne sont plus réservés, `"#"` dans un commentaire (v1.7).
+
+## Le générateur (première version, v1.7)
+
+```sh
+paragraph bootstrap/compile.parag examples/hello.parag hello.s src/library/core.parag
+```
+
+- `bootstrap/codegen.parag` lit l'arbre vérifié (le type de chaque nœud, noté par le vérificateur) et écrit l'assembleur x86-64, comme `src/codegen.js` : chaque valeur passe par `xmm0`, un calcul garde son côté gauche sur la pile, un texte est l'adresse de ses lettres, les erreurs sautent vers `pg_raise` avec le même message. Le programme est ensuite assemblé avec le même runtime.
+- Une classe `Generator` garde les lignes de la routine en cours, les nombres et les textes de la section `.data`, et la place de chaque variable (une case de la pile par nom ; la case 0 sert à `asprintf`). Chaque fonction appelée devient une routine `L_fn_…`, écrite après `main`.
+- Cette version connaît : nombres, booléens, lettres, textes avec des valeurs dedans, variables, constantes, calculs (`+ - * / mod ^`), comparaisons, `and` / `or` / `not`, `show`, `if`, `while`, `repeat`, `for_each` sur une plage, `end_here`, `skip`, `depending_on`, fonctions (une version chacune) et `return`, `hum`, `oops`, `check`, `bof` et les permissions. Pour le reste, elle répond `skip NOT YET: …` et n'écrit rien.
+- Le test compile avec elle chaque fichier du projet et chaque exemple de la doc ; pour les **114 programmes** qu'elle sait compiler, le programme obtenu affiche exactement la même chose (sortie, erreurs, code de sortie) que celui du compilateur.
 
 ## La suite
 
-Le **générateur d'assembleur** (`src/codegen.js`) : il lira l'arbre vérifié et écrira l'assembleur x86-64. Avant lui, le vérificateur en Paragraph devra noter ce dont il a besoin (la place de chaque variable, les cases cachées des boucles…). Quand il sera fait, le compilateur en Paragraph pourra se compiler lui-même.
+Le générateur en Paragraph pour les tableaux et les dictionnaires (le plus grand nombre de programmes encore sautés), puis les classes, les actions et le reste. Quand il saura compiler `bootstrap/*.parag`, le compilateur en Paragraph pourra se compiler lui-même.

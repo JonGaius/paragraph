@@ -2,14 +2,17 @@
   Shows what the checker written in Paragraph says about a file: its errors, or the type of each
   expression, as the compiler finds them:
     paragraph bootstrap/types.parag examples/greetings.parag
+  With the path of src/library/core.parag after the file, the standard library is linked too.
 #
 bof
   authorize files, system
 end
 use check_source from "checker.parag"
 
-check size of $args == 1, "give the file to read: paragraph bootstrap/types.parag file.parag"
+check size of $args == 1 or size of $args == 2, "give the file to read: paragraph bootstrap/types.parag file.parag [library/core.parag]"
 given_file = $args[1]
 given_folder = "."
 if given_file contains "/": given_folder = given_file[1 to size of given_file - size of (last of split given_file by "/") - 1]
-for_each line in check_source(read new File(given_file), given_folder): show line
+prelude = ""
+if size of $args == 2: prelude = $args[2]
+for_each line in check_source(read new File(given_file), given_folder, prelude): show line

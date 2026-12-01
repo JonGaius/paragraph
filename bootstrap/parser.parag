@@ -24,7 +24,7 @@ COUNTABLE is always ["first", "last", "top", "bottom"]
 # library words that accept "where": first of books where … #
 WITH_WHERE is always ["first", "last", "count"]
 # the words that close a block, and cannot start an instruction #
-CONTEXT_WORDS is always ["to", "step", "from", "by", "where", "descending", "check", "stop"]
+CONTEXT_WORDS is always ["to", "step", "from", "by", "where", "descending", "check", "stop", "at", "empty"]
 CLOSING_WORDS is always ["end", "else", "but", "otherwise", "if_wrong", "if_good", "anyway"]
 UNITS is always {
   "millisecond": 0, "milliseconds": 0, "second": 1, "seconds": 1, "minute": 2, "minutes": 2, "hour": 3, "hours": 3,
@@ -46,6 +46,8 @@ this is class Node with :
   vtype is text = "",
   vtypes is array of text = [],
   extra is array of Node = [],
+  # what the generated code must do when this value is stored (written by the checker): "check:2"… #
+  store is text = "",
 
   # a field that holds a node (or a leaf, a list…) #
   define attach with role, child to_do

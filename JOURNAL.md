@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-01 — v1.7
+
+- **Fait, dans le langage** : `at` et `empty` ne sont plus réservés (ils ne comptent qu'à leur place : `put 5 in m at "a"`, `t is empty`) ; un texte entre guillemets dans un commentaire est sauté en entier (`# the "#" sign #`) ; un texte seul avant `define` explique où mettre la description d'une fonction.
+- **Fait, le bootstrap** : le vérificateur en Paragraph relie la bibliothèque standard (`core.parag`), comme le compilateur (382 programmes identiques), et note ce que le générateur doit faire en rangeant un nombre (vérifier qu'un entier tient). **Première version du générateur en Paragraph** (`bootstrap/codegen.parag`, et `bootstrap/compile.parag` qui écrit l'assembleur d'un programme) : nombres, booléens, textes avec des valeurs dedans, variables et constantes, calculs, comparaisons, `show`, `if`, `while`, `repeat`, `for_each` sur une plage, `depending_on`, fonctions, `hum`, `oops`, `check`, permissions. Le test compile 114 programmes (fichiers du projet et exemples de la doc) avec lui : chacun affiche exactement la même chose qu'avec le compilateur.
+- **Prochaine étape** : le générateur en Paragraph pour les tableaux et les dictionnaires, puis les classes.
+
 ## 2026-11-30 — v1.6
 
 - **Fait** : la documentation est réorganisée en quatre parties (Guide, Référence, Notes techniques, Contribuer), avec une Référence d'environ 150 fiches (une par mot du langage, chacune avec un exemple vérifié par les tests) et une section pour les développeurs qui viennent de Python, JavaScript, Java ou C#.

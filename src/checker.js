@@ -3598,7 +3598,7 @@ export function check(program, options = {}) {
       }
 
       case 'Description':
-        fail('a text alone does nothing: write show "…" to display it', node);
+        fail('a text alone does nothing: write show "…" to display it (to describe a function, put the text on the first line inside it)', node);
         return;
 
       case 'Hum':

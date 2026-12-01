@@ -17,7 +17,7 @@ export const KEYWORDS = new Set([
   'end_here', 'skip', 'depending_on', 'otherwise',
   'define', 'with', 'to_do', 'return', 'do_it',
   'add', 'remove', 'all', 'replace', 'clear', 'cut', 'truncate', 'sort',
-  'reverse', 'put', 'pick', 'of', 'at', 'it', 'contains', 'empty', 'join', 'split',
+  'reverse', 'put', 'pick', 'of', 'it', 'contains', 'join', 'split',
   'hum', 'oops', 'try_it', 'if_wrong', 'if_good', 'anyway', 'retry', 'test',
   'this', 'class', 'object', 'choice', 'ability', 'close_class', 'close_object', 'close_choice', 'close_ability',
   'between', 'new', 'has', 'my', 'private', 'readonly', 'public', 'can', 'as',
@@ -34,7 +34,7 @@ export const KEYWORDS = new Set([
  * "for_each i in 1 to 10 step 2", "sort t by age descending", "check x > 0", "stop clock"… but also
  * "step = 2", "define f with from, to".
  */
-export const CONTEXT_WORDS = new Set(['to', 'step', 'from', 'by', 'where', 'descending', 'check', 'stop']);
+export const CONTEXT_WORDS = new Set(['to', 'step', 'from', 'by', 'where', 'descending', 'check', 'stop', 'at', 'empty']);
 
 /** Units of time, written after a number: 3 days, 1 hour, 90 minutes. Not reserved. */
 export const UNITS = {
@@ -312,9 +312,17 @@ export function tokenize(source, start = { line: 1, column: 1 }, language = lang
     }
 
     // Comments: #like this#, possibly on several lines. They produce nothing.
+    // A text in quotes inside a comment is skipped whole, so # the "#" sign # is one comment (v1.6).
     if (c === '#') {
       advance();
-      while (i < source.length && source[i] !== '#') advance();
+      while (i < source.length && source[i] !== '#') {
+        if (source[i] === '"') {
+          let j = i + 1;
+          while (j < source.length && source[j] !== '"' && source[j] !== '\n') j++;
+          if (j < source.length && source[j] === '"') { while (i <= j) advance(); continue; }
+        }
+        advance();
+      }
       if (i >= source.length) {
         fail(`unclosed comment, opened at line ${startLine}: a comment ends with another "#"`, startLine, startColumn);
       }

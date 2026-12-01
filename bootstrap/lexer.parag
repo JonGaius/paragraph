@@ -15,7 +15,7 @@ KEYWORDS is always [
   "end_here", "skip", "depending_on", "otherwise",
   "define", "with", "to_do", "return", "do_it",
   "add", "remove", "all", "replace", "clear", "cut", "truncate", "sort",
-  "reverse", "put", "pick", "of", "at", "it", "contains", "empty", "join", "split",
+  "reverse", "put", "pick", "of", "it", "contains", "join", "split",
   "hum", "oops", "try_it", "if_wrong", "if_good", "anyway", "retry", "test",
   "this", "class", "object", "choice", "ability", "close_class", "close_object", "close_choice", "close_ability",
   "between", "new", "has", "my", "private", "readonly", "public", "can", "as",
@@ -321,7 +321,18 @@ this is class Lexer with :
       # comments, between two hashes, maybe on several lines #
       if c == "#" do
         my advance()
-        while not my at_end() and my peek() != "#": my advance()
+        while not my at_end() and my peek() != "#" do
+          # a text in quotes inside a comment is skipped whole #
+          if my peek() == "{quote}" do
+            ahead = 1
+            while my peek(ahead) != "" and my peek(ahead) != "{quote}" and my peek(ahead) != "{newline}": ahead = ahead + 1
+            if my peek(ahead) == "{quote}" do
+              repeat ahead + 1 times: my advance()
+              skip
+            end
+          end
+          my advance()
+        end
         if my at_end(): my fail("unclosed comment, opened at line {start_line}: a comment ends with another {quote}#{quote}", start_line, start_column)
         my advance()
         skip

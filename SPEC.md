@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.6.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.7.
 > Extension de fichier : `.parag`
 
 ---
@@ -30,7 +30,7 @@ Règles d'or :
 - Entre `[ ]` et `{ }`, les retours à la ligne ne comptent pas : un long tableau ou un long dictionnaire s'écrit sur plusieurs lignes (v1.5).
 
 ### 2.2 Commentaires
-Délimités par `#` des deux côtés. Ils peuvent tenir au milieu d'une ligne ou sur plusieurs lignes.
+Délimités par `#` des deux côtés. Ils peuvent tenir au milieu d'une ligne ou sur plusieurs lignes. Un texte entre guillemets, fermé sur la même ligne, est sauté en entier : `# the "#" sign #` est un seul commentaire (v1.7).
 
 ```
 #this is a comment#
@@ -54,7 +54,7 @@ Un commentaire non fermé est une erreur : `Unclosed comment, opened at line 3`.
   - objets uniques en minuscules (`settings`) ;
   - constantes en majuscules (`PI`).
 - Les mots-clés composés s'écrivent avec `_` : `to_do`, `for_each`, `close_class`.
-- Les mots-clés (section 3) sont réservés, sauf les **mots de contexte** (v1.5) : `to`, `step`, `from`, `by`, `where`, `descending`, `check`, `stop`. Ils ne comptent qu'à leur place dans la phrase (`for_each i in 1 to 9 step 2`, `sort t by age`, `check x > 0`, `stop clock`) et peuvent servir de noms ailleurs (`step = 2`, `define f with from, to`). De même pour `take`, `gives`, `becomes`, `done`…
+- Les mots-clés (section 3) sont réservés, sauf les **mots de contexte** (v1.5) : `to`, `step`, `from`, `by`, `where`, `descending`, `check`, `stop`, et `at`, `empty` (v1.7). Ils ne comptent qu'à leur place dans la phrase (`for_each i in 1 to 9 step 2`, `sort t by age`, `check x > 0`, `stop clock`) et peuvent servir de noms ailleurs (`step = 2`, `define f with from, to`). De même pour `take`, `gives`, `becomes`, `done`…
 
 ### 2.4 Littéraux
 
@@ -2107,7 +2107,8 @@ Hello, I am Ana
 | v1.4 ✅ | Des tâches : `in_background`, `wait for`, `is done`, `pause` / `resume` / `stop` (à tour de rôle, chacune sur sa pile) |
 | v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
 | v1.6 ✅ | `c is a letter` (toutes les langues), `c is a digit` ; `{return}` ; un calcul devant `of` (`first n - 1 of t`) ; une plage ne compte à rebours qu'avec un pas négatif (`3 to 1 step -1`) ; paramètres typés (`names is array of text = []`) ; une fonction d'un autre fichier a ses propres variables, même si le programme a les mêmes noms |
-| après | Le générateur d'assembleur en Paragraph (le lexer, le parser et le vérificateur sont faits), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
+| v1.7 ✅ | `at` et `empty` ne sont plus réservés ; `"#"` dans un commentaire ; le vérificateur en Paragraph relie la bibliothèque standard ; **première version du générateur en Paragraph** (`bootstrap/codegen.parag`) : nombres, textes, variables, calculs, conditions, boucles, fonctions ; ses programmes affichent la même chose que ceux du compilateur |
+| après | Le générateur en Paragraph complet (tableaux, dictionnaires, classes…), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
 
 ---
 

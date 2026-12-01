@@ -105,7 +105,7 @@ export default defineConfig({
       { text: 'Notes techniques', link: '/internals/architecture', activeMatch: '^/internals/' },
       { text: 'Contribuer', link: '/contribute/', activeMatch: '^/contribute/' },
       {
-        text: 'v1.6',
+        text: 'v1.7',
         items: [
           { text: 'Journal des versions', link: '/contribute/journal' },
           { text: 'Code source', link: 'https://github.com/JonGaius/paragraph' },

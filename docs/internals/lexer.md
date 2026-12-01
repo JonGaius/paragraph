@@ -21,7 +21,8 @@ devient :
 | Type | Exemple | Remarque |
 |---|---|---|
 | `NUMBER` | `42`, `3.14` | Le point n'est pris que s'il est suivi d'un chiffre |
-| `KEYWORD` | `show`, `is`, `always`, `mod`, `true`, `false`, `if`, `but`, `else`, `do`, `end`, `and`, `or`, `not`, `newline`, `tab`, `quote`, `apostrophe`, `repeat`, `times`, `while`, `until`, `for_each`, `in`, `to`, `step`, `end_here`, `skip`, `depending_on`, `otherwise`, `define`, `with`, `to_do`, `return`, `do_it`, `add`, `remove`, `all`, `from`, `replace`, `clear`, `cut`, `truncate`, `sort`, `descending`, `reverse`, `put`, `pick`, `of`, `at`, `by`, `where`, `it`, `contains`, `empty`, `join`, `split` | Les mots réservés (le **cœur**), listés dans `KEYWORDS` |
+| `KEYWORD` | `show`, `is`, `always`, `mod`, `true`, `false`, `if`, `but`, `else`, `do`, `end`, `and`, `or`, `not`, `newline`, `tab`, `quote`, `apostrophe`, `repeat`, `times`, `while`, `until`, `for_each`, `in`, `end_here`, `skip`, `depending_on`, `otherwise`, `define`, `with`, `to_do`, `return`, `do_it`, `add`, `remove`, `all`, `replace`, `clear`, `cut`, `truncate`, `sort`, `reverse`, `put`, `pick`, `of`, `it`, `contains`, `join`, `split`… | Les mots réservés (le **cœur**), listés dans `KEYWORDS` |
+| `WORD` (contexte) | `to`, `step`, `from`, `by`, `where`, `descending`, `check`, `stop`, `at`, `empty` | **Pas** réservés (`CONTEXT_WORDS`) : le parser les reconnaît à leur place dans la phrase |
 | `WORD` (bibliothèque) | `first`, `last`, `size`, `sum`, `average`, `top`, `bottom`, `sorted`, `reversed`, `unique`, `copy`, `keys`, `values`, `position`, `count` | **Pas** réservés (spec 3.0) : ce sont des fonctions quand ils sont suivis de `of`, sinon des noms ordinaires |
 | `TYPE` | `int`, `decimal`, `bool`, `text`, `letter`, `array`, `map` | Les types disponibles, réservés eux aussi |
 | `TEXT` | `"Hello {name}"`, `` `brut` `` | Porte ses **morceaux** (`parts`) : texte fixe et expressions |

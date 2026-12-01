@@ -3,14 +3,16 @@
 // src/parser.js), for every .parag file of the project.
 // bootstrap/tokens.parag shows the tokens of a file, one per line, and bootstrap/tree.parag its tree, one
 // instruction per line; tokenDump() and treeDump() below write those of the compiler the same way.
+// The checker (bootstrap/checker.parag, through types.parag) must find the same errors and types, and the
+// generator (bootstrap/codegen.parag, through compile.parag) must make programs that print the same thing.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join, relative, dirname } from 'node:path';
-import { compile, assemble, ParagraphError } from '../src/index.js';
+import { join, relative, dirname, basename } from 'node:path';
+import { compile, assemble, run, ParagraphError } from '../src/index.js';
 import { tokenize } from '../src/lexer.js';
 import { parse } from '../src/parser.js';
 import { linkModules } from '../src/modules.js';
@@ -76,14 +78,15 @@ export function treeDump(source) {
 
 /**
  * What the checker of the compiler says about a program, written as bootstrap/types.parag writes it: the
- * errors, or the type of each expression ("line:column Kind type", sorted) and the warnings. The standard
- * library is left out (the checker in Paragraph does not link it yet).
+ * errors, or the type of each expression ("line:column Kind type", sorted) and the warnings, with the
+ * standard library linked as for a real program.
  */
+export const PRELUDE = join(root, 'src', 'library', 'core.parag');
 export function typesDump(source, dir = root) {
   let program;
   try {
     program = parse(tokenize(source));
-    linkModules(program, { dir, sources: new Map() });
+    linkModules(program, { dir, sources: new Map(), prelude: PRELUDE });
   } catch (error) {
     if (!(error instanceof ParagraphError)) throw error;
     return `error ${error.line}:${error.column}: ${error.message}\n`;
@@ -120,6 +123,7 @@ const build = (name) => {
 const exe = build('tokens');
 const treeExe = build('tree');
 const typesExe = build('types');
+const compileExe = build('compile');
 test.after(() => rmSync(work, { recursive: true, force: true }));
 
 for (const file of files) {
@@ -169,7 +173,7 @@ test('bootstrap checker: the programs it covers', () => {
       file = join(work, `checked${k}.parag`);
       writeFileSync(file, source);
     }
-    const result = spawnSync(typesExe, [file], { encoding: 'utf8' });
+    const result = spawnSync(typesExe, [file, PRELUDE], { encoding: 'utf8' });
     if (result.stdout.startsWith('skip ')) return;
     covered++;
     const expected = typesDump(source, dirname(file));
@@ -183,4 +187,42 @@ test('bootstrap checker: the programs it covers', () => {
   console.log(`# the checker in Paragraph covers ${covered} of ${sources.length} programs`);
   assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
   assert.ok(covered >= 380, `only ${covered} programs covered`);
+});
+
+// The generator in Paragraph (first version) knows a part of the language: it skips ("skip NOT YET: …") the
+// programs that use more. Every program it compiles must print the same thing as the one of the compiler:
+// the files of the project and the examples of the documentation.
+test('bootstrap generator: the programs it compiles', () => {
+  const programs = files.filter((f) => !f.includes('/bootstrap/') && !f.includes('/src/library/')).map((file) => ({ file, source: readFileSync(file, 'utf8') }));
+  const BLOCK = /```paragraph\n((?:(?!```)[\s\S])*?)```/g;
+  for (const folder of ['learn', 'from', 'reference']) {
+    for (const page of readdirSync(join(root, 'docs', folder)).filter((f) => f.endsWith('.md')).sort()) {
+      let k = 0;
+      for (const [, source] of readFileSync(join(root, 'docs', folder, page), 'utf8').matchAll(BLOCK)) {
+        const file = join(work, `${folder}_${page.replace('.md', '')}_${++k}.parag`);
+        writeFileSync(file, source);
+        programs.push({ file, source });
+      }
+    }
+  }
+  const cwd = mkdtempSync(join(work, 'run-'));
+  const output = join(work, 'generated.s');
+  const exe = join(work, 'generated');
+  let compiled = 0;
+  const wrong = [];
+  for (const { file, source } of programs) {
+    rmSync(output, { force: true });
+    spawnSync(compileExe, [file, output, PRELUDE], { encoding: 'utf8' });
+    if (!existsSync(output)) continue;
+    compiled++;
+    const expected = run(source, { file: basename(file), dir: dirname(file), cwd });
+    assemble(readFileSync(output, 'utf8'), exe);
+    const got = spawnSync(exe, [], { encoding: 'utf8', cwd });
+    if (got.stdout + got.stderr !== expected.stdout + expected.stderr || got.status !== expected.status) {
+      wrong.push(`${relative(root, file)}\n    got:      ${JSON.stringify(got.stdout + got.stderr).slice(0, 200)}\n    expected: ${JSON.stringify(expected.stdout + expected.stderr).slice(0, 200)}`);
+    }
+  }
+  console.log(`# the generator in Paragraph compiles ${compiled} of ${programs.length} programs`);
+  assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
+  assert.ok(compiled >= 110, `only ${compiled} programs compiled`);
 });

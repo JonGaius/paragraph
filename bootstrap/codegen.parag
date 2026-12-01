@@ -1,0 +1,858 @@
+#
+  The code generator of Paragraph, written in Paragraph: the last step of the bootstrap (first version).
+  It does what src/codegen.js does for a part of the language, and writes x86-64 assembly for macOS:
+
+    show 2 + 3   →   movsd xmm0, … / addsd xmm0, xmm1 / … / call _printf
+
+  Like the compiler, every value is 64 bits in xmm0: a number is a double, a bool is 1.0 or 0.0, a text
+  is the address of its characters. The program is checked first by checker.parag; the generator reads
+  the type that the checker wrote on each node.
+
+  This version knows: numbers, bools, texts (with values inside), variables and constants, calculations,
+  comparisons, and, or, not, show, if, while, repeat, for_each on a range, end_here, skip, functions
+  (one version each) and return. For anything else, it says "NOT YET" and writes nothing.
+#
+use check_source from "checker.parag"
+use parse from "parser.parag"
+
+# the types of value this version can work with #
+SIMPLE_TYPES is always ["int", "decimal", "bool", "text", "letter"]
+
+# the instruction that keeps the answer of a comparison of numbers #
+NUMBER_TESTS is always {"<": "setb", ">": "seta", "<=": "setbe", ">=": "setae", "==": "sete", "!=": "setne"}
+
+# the same for texts, after strcmp #
+TEXT_TESTS is always {"<": "setl", ">": "setg", "<=": "setle", ">=": "setge", "==": "sete", "!=": "setne"}
+
+# a text written for the assembler: the special characters as \octal #
+define assembler_text with words gives text: return "{quote}{escaped(words)}{quote}"
+
+define escaped with words gives text to_do
+  out = ""
+  for_each c in split words by "" do
+    number = code of c
+    if c == "{quote}" or c == "\" or number < 32 or number == 127 do
+      out = out + "\" + "{floor of (number / 64)}{floor of (number / 8) mod 8}{number mod 8}"
+    else do
+      out = out + c
+    end
+  end
+  return out
+end
+
+this is class Generator with :
+  checker is Checker,
+  file_name is text,
+  lines is array of text = [],
+  routines is array of text = [],
+  numbers is array of text = [],
+  texts is array of text = [],
+  messages is array of text = [],
+  error_lines is array of text = [],
+  label_count is int = 0,
+  depth is int = 0,
+  loop_ends is array of text = [],
+  loop_nexts is array of text = [],
+  names is array of text = [],
+  slots is array of int = [],
+  slot_count is int = 0,
+  return_label is text = "",
+  constant_names is array of text = [],
+  queue is array of text = [],
+
+  define not_yet with what gives text: oops "NOT YET: {what}"
+
+  define emit with line: add "    {line}" to my lines
+  define place with name: add "{name}:" to my lines
+  define new_label with base gives text to_do
+    my label_count = my label_count + 1
+    return "L_{base}_{my label_count}"
+  end
+
+  # a number written in the program, kept in the data section #
+  define number_label with written gives text to_do
+    if not (my numbers contains written): add written to my numbers
+    return "L_num_{position of written in my numbers}"
+  end
+
+  define text_label with words gives text to_do
+    if not (my texts contains words): add words to my texts
+    return "L_str_{position of words in my texts}"
+  end
+
+  # a message for the runtime, already written for the assembler #
+  define message_label with written gives text to_do
+    add written to my messages
+    return "L_msg_{size of my messages}"
+  end
+
+  define where_text with n gives text: return "Error at {my file_name}, line {n.line}, column {n.column}: "
+
+  # jumps to a runtime error if xmm1 is zero #
+  define fail_if_zero with n, what to_do
+    error_label = my new_label("error")
+    where_label = my message_label(assembler_text(my where_text(n)))
+    what_label = my message_label(assembler_text(what))
+    add "{error_label}:" to my error_lines
+    add "    lea rdi, [rip + {where_label}]" to my error_lines
+    add "    lea rsi, [rip + {what_label}]" to my error_lines
+    add "    jmp L_raise" to my error_lines
+    my emit("xorpd xmm2, xmm2")
+    my emit("ucomisd xmm1, xmm2")
+    my emit("je {error_label}")
+  end
+
+  # calls a C function, with the stack aligned on 16 bytes #
+  define call_c with name to_do
+    odd = my depth mod 2 == 1
+    if odd: my emit("sub rsp, 8")
+    my emit("call {name}")
+    if odd: my emit("add rsp, 8")
+  end
+
+  define push_xmm0 to_do
+    my emit("sub rsp, 8")
+    my emit("movsd qword ptr [rsp], xmm0")
+    my depth = my depth + 1
+  end
+
+  define push_rax to_do
+    my emit("sub rsp, 8")
+    my emit("mov qword ptr [rsp], rax")
+    my depth = my depth + 1
+  end
+
+  # ---------- variables ---------- #
+
+  define slot_text with slot gives text: return "qword ptr [rbp - {8 * (slot + 1)}]"
+
+  define hidden_slot gives int to_do
+    slot = my slot_count
+    my slot_count = my slot_count + 1
+    return slot
+  end
+
+  define slot_of with name gives int to_do
+    if my names contains name: return my slots[position of name in my names]
+    slot = my hidden_slot()
+    add name to my names
+    add slot to my slots
+    return slot
+  end
+
+  # where a name lives: a case of the frame, or the data section (a constant) #
+  define place_of with name gives text to_do
+    if my names contains name: return my slot_text(my slots[position of name in my names])
+    if my constant_names contains name: return "qword ptr [rip + L_global_{position of name in my constant_names}]"
+    my not_yet("the variable {quote}{name}{quote} here")
+    return ""
+  end
+
+  # what the generated code does before storing a value (a whole number must fit…) #
+  define before_store with n to_do
+    if n.store == "": return
+    if n.store == "wide": my not_yet("a wide number")
+    if n.store == "float" do
+      my emit("cvtsd2ss xmm0, xmm0")
+      my emit("cvtss2sd xmm0, xmm0")
+      return
+    end
+    parts = split n.store by ":"
+    context = my message_label("{quote}{escaped(my where_text(n))}\000the value{quote}")
+    my emit("movq rdi, xmm0")
+    my emit("mov rsi, {parts[2]}")
+    my emit("lea rdx, [rip + {context}]")
+    if parts[1] == "wrap" do
+      my call_c("_pg_wrap_whole")
+    else do
+      my call_c("_pg_check_whole")
+    end
+    my emit("movq xmm0, rax")
+  end
+
+  # ---------- expressions: the value ends in xmm0 ---------- #
+
+  define expression with n to_do
+    kind = n.kind
+    if not (SIMPLE_TYPES contains n.vtype): my not_yet("a value of type {quote}{n.vtype}{quote}")
+    if kind == "Number" do
+      written = n.field("raw").value
+      if written contains "_": written = join split written by "_" with ""
+      my emit("movsd xmm0, qword ptr [rip + {my number_label(written)}]")
+      return
+    end
+    if kind == "Boolean" do
+      one = "0"
+      if n.field("value").value == "true": one = "1"
+      my emit("movsd xmm0, qword ptr [rip + {my number_label(one)}]")
+      return
+    end
+    if kind == "Variable" do
+      my emit("movsd xmm0, {my place_of(n.field("name").value)}")
+      return
+    end
+    if kind == "Letter" do
+      my emit("lea rax, [rip + {my text_label(n.field("value").value)}]")
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Text" do
+      my text_value(n)
+      return
+    end
+    if kind == "Unary" do
+      operator = n.field("operator").value
+      if operator != "-" and operator != "not": my not_yet("the operator {operator}")
+      my expression(n.field("operand"))
+      my emit("movapd xmm1, xmm0")
+      if operator == "not" do
+        my emit("movsd xmm0, qword ptr [rip + {my number_label("1")}]")
+      else do
+        my emit("xorpd xmm0, xmm0")
+      end
+      my emit("subsd xmm0, xmm1")
+      return
+    end
+    if kind == "Binary" do
+      my binary(n)
+      return
+    end
+    if kind == "Call" do
+      my call_function(n)
+      return
+    end
+    my not_yet(kind)
+  end
+
+  # "Hello {name}!": the first part, then each next part joined to it #
+  define text_value with n to_do
+    pieces is array of Node = []
+    for_each p in n.field("parts").kids do
+      if not (p.kind == "#text" and p.value == ""): add p to pieces
+    end
+    if size of pieces == 0 or size of pieces == 1 and pieces[1].kind == "#text" do
+      words = ""
+      if size of pieces == 1: words = pieces[1].value
+      my emit("lea rax, [rip + {my text_label(words)}]")
+      my emit("movq xmm0, rax")
+      return
+    end
+    my piece_to_rax(pieces[1])
+    my push_rax()
+    if size of pieces > 1 do
+      for_each k in 2 to size of pieces do
+        my piece_to_rax(pieces[k])
+        my emit("mov rcx, rax")
+        my emit("mov rdx, qword ptr [rsp]")
+        my join_rdx_rcx()
+        my emit("mov qword ptr [rsp], rax")
+      end
+    end
+    my emit("mov rax, qword ptr [rsp]")
+    my emit("add rsp, 8")
+    my depth = my depth - 1
+    my emit("movq xmm0, rax")
+  end
+
+  define piece_to_rax with p to_do
+    if p.kind == "#text" do
+      my emit("lea rax, [rip + {my text_label(p.value)}]")
+      return
+    end
+    my expression(p)
+    my as_text(p.vtype)
+  end
+
+  # the value of xmm0 as a text, in rax #
+  define as_text with t to_do
+    if t == "text" or t == "letter" do
+      my emit("movq rax, xmm0")
+      return
+    end
+    if t == "bool" do
+      my emit("xorpd xmm1, xmm1")
+      my emit("ucomisd xmm0, xmm1")
+      my emit("lea rax, [rip + L_text_false]")
+      my emit("lea rcx, [rip + L_text_true]")
+      my emit("cmovne rax, rcx")
+      return
+    end
+    my emit("lea rdi, [rbp - 8]")
+    my emit("lea rsi, [rip + L_fmt_g]")
+    my emit("mov al, 1")
+    my call_c("_pg_asprintf")
+    my emit("mov rax, qword ptr [rbp - 8]")
+  end
+
+  # asprintf(&scratch, "%s%s", rdx, rcx): the address of the joined text in rax #
+  define join_rdx_rcx to_do
+    my emit("lea rdi, [rbp - 8]")
+    my emit("lea rsi, [rip + L_fmt_join]")
+    my emit("xor eax, eax")
+    my call_c("_pg_asprintf")
+    my emit("mov rax, qword ptr [rbp - 8]")
+  end
+
+  define binary with n to_do
+    operator = n.field("operator").value
+    if operator == "and" or operator == "or" do
+      done = my new_label(operator)
+      my expression(n.field("left"))
+      my emit("xorpd xmm1, xmm1")
+      my emit("ucomisd xmm0, xmm1")
+      if operator == "and" do
+        my emit("je {done}")
+      else do
+        my emit("jne {done}")
+      end
+      my expression(n.field("right"))
+      my place(done)
+      return
+    end
+    left_type = n.field("left").vtype
+    right_type = n.field("right").vtype
+    my expression(n.field("left"))
+    my push_xmm0()
+    my expression(n.field("right"))
+    my emit("movapd xmm1, xmm0")
+    my emit("movsd xmm0, qword ptr [rsp]")
+    my emit("add rsp, 8")
+    my depth = my depth - 1
+    is_words = left_type == "text" or left_type == "letter"
+    if is_words do
+      if operator == "+" do
+        my emit("movq rdx, xmm0")
+        my emit("movq rcx, xmm1")
+        my join_rdx_rcx()
+        my emit("movq xmm0, rax")
+        return
+      end
+      if ["contains", "starts_with", "ends_with"] contains operator do
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        my call_c("_pg_text_{operator}")
+        my emit("movq xmm0, rax")
+        return
+      end
+      if TEXT_TESTS contains operator do
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        my call_c("_strcmp")
+        my emit("test eax, eax")
+        my emit("{TEXT_TESTS[operator]} al")
+        my emit("movzx eax, al")
+        my emit("cvtsi2sd xmm0, eax")
+        return
+      end
+      my not_yet("the operator {operator} on texts")
+    end
+    if operator == "+": my emit("addsd xmm0, xmm1")
+    if operator == "-": my emit("subsd xmm0, xmm1")
+    if operator == "*": my emit("mulsd xmm0, xmm1")
+    if operator == "/" do
+      my fail_if_zero(n, "cannot divide by zero")
+      my emit("divsd xmm0, xmm1")
+    end
+    if operator == "mod" do
+      my fail_if_zero(n, "cannot use {quote}mod{quote} with zero")
+      my call_c("_fmod")
+    end
+    if operator == "^": my call_c("_pow")
+    if ["+", "-", "*", "/", "mod", "^"] contains operator: return
+    if NUMBER_TESTS contains operator do
+      my emit("ucomisd xmm0, xmm1")
+      my emit("{NUMBER_TESTS[operator]} al")
+      my emit("movzx eax, al")
+      my emit("cvtsi2sd xmm0, eax")
+      return
+    end
+    my not_yet("the operator {operator}")
+  end
+
+  # ---------- functions ---------- #
+
+  # the routine of a function: one version only in this first generator #
+  define routine_of with name gives text to_do
+    found = 0
+    for_each sp in my checker.specs do
+      if sp.fn_name == ".{name}": found = found + 1
+    end
+    if found != 1: my not_yet("a function with {found} versions")
+    if not (my queue contains name): add name to my queue
+    return "L_fn_{join split name by "." with "_"}"
+  end
+
+  define call_function with n to_do
+    name = n.field("name").value
+    f has my checker.find_function(name)
+    if f.name == "": my not_yet("a call of {quote}{name}{quote}")
+    params has f.node.field("params")
+    args has n.field("args")
+    if size of args.kids != size of params.kids: my not_yet("a call with default values")
+    for_each p in params.kids do
+      if p.field("byRef").value == "true": my not_yet("a parameter with &")
+    end
+    for_each a in args.kids do
+      if a.field("name").kind != "#null" or a.field("byRef").value == "true": my not_yet("a named argument")
+    end
+    target = my routine_of(name)
+    pad = (my depth + size of args.kids) mod 2 == 1
+    if pad do
+      my emit("sub rsp, 8")
+      my depth = my depth + 1
+    end
+    for_each k in size of args.kids to 1 step -1 do
+      my expression(args.kids[k].field("value"))
+      my emit("movq rax, xmm0")
+      my push_rax()
+    end
+    my emit("call {target}")
+    removed = size of args.kids
+    if pad: removed = removed + 1
+    if removed > 0: my emit("add rsp, {8 * removed}")
+    my depth = my depth - removed
+  end
+
+  # ---------- instructions ---------- #
+
+  define block with list to_do
+    for_each s in list.kids: my statement(s)
+  end
+
+  define store with name, value to_do
+    my expression(value)
+    my before_store(value)
+    if my constant_names contains name and not (my names contains name) do
+      my emit("movsd {my place_of(name)}, xmm0")
+      return
+    end
+    my emit("movsd {my slot_text(my slot_of(name))}, xmm0")
+  end
+
+  define statement with n to_do
+    kind = n.kind
+    if kind == "Define" or kind == "Description": return
+    if kind == "Show" do
+      if n.field("bold").value == "true" or n.field("table").value == "true" or n.field("question").value == "true" or n.field("color").kind != "#null": my not_yet("show with a style")
+      value has n.field("expression")
+      my expression(value)
+      t = value.vtype
+      if t == "text" or t == "letter" do
+        my emit("movq rdi, xmm0")
+        my call_c("_puts")
+        return
+      end
+      if t == "bool" do
+        my emit("xorpd xmm1, xmm1")
+        my emit("ucomisd xmm0, xmm1")
+        my emit("lea rdi, [rip + L_text_false]")
+        my emit("lea rax, [rip + L_text_true]")
+        my emit("cmovne rdi, rax")
+        my call_c("_puts")
+        return
+      end
+      my emit("lea rdi, [rip + L_fmt_number]")
+      my emit("mov al, 1")
+      my call_c("_printf")
+      return
+    end
+    if kind == "Assign" do
+      if n.field("question").value == "true": my not_yet("a question mark")
+      my store(n.field("name").value, n.field("expression"))
+      return
+    end
+    if kind == "Constant" do
+      name = n.field("name").value
+      if not (my constant_names contains name): add name to my constant_names
+      my store(name, n.field("expression"))
+      return
+    end
+    if kind == "Declare" do
+      for_each d in n.field("declarations").kids do
+        if not (SIMPLE_TYPES contains d.field("varType").value): my not_yet("a variable of type {d.field("varType").value}")
+        if d.field("expression").kind != "#null": my store(d.field("name").value, d.field("expression"))
+      end
+      return
+    end
+    if kind == "If" do
+      done = my new_label("end_if")
+      for_each b in n.field("branches").kids do
+        next_one = my new_label("next")
+        my expression(b.field("condition"))
+        my emit("xorpd xmm1, xmm1")
+        my emit("ucomisd xmm0, xmm1")
+        my emit("je {next_one}")
+        my block(b.field("body"))
+        my emit("jmp {done}")
+        my place(next_one)
+      end
+      if n.field("elseBody").kind != "#null": my block(n.field("elseBody"))
+      my place(done)
+      return
+    end
+    if kind == "While" do
+      top = my new_label("while")
+      done = my new_label("end_loop")
+      my place(top)
+      my expression(n.field("condition"))
+      my emit("xorpd xmm1, xmm1")
+      my emit("ucomisd xmm0, xmm1")
+      if n.field("until").value == "true" do
+        my emit("jne {done}")
+      else do
+        my emit("je {done}")
+      end
+      my loop_body(n.field("body"), done, top)
+      my emit("jmp {top}")
+      my place(done)
+      return
+    end
+    if kind == "Repeat" do
+      top = my new_label("repeat")
+      done = my new_label("end_repeat")
+      counter = my slot_text(my hidden_slot())
+      my expression(n.field("count"))
+      my emit("cvttsd2si rax, xmm0")
+      my emit("mov {counter}, rax")
+      my place(top)
+      my emit("mov rax, {counter}")
+      my emit("test rax, rax")
+      my emit("jle {done}")
+      my emit("dec rax")
+      my emit("mov {counter}, rax")
+      my loop_body(n.field("body"), done, top)
+      my emit("jmp {top}")
+      my place(done)
+      return
+    end
+    if kind == "ForEach" do
+      my for_each_range(n)
+      return
+    end
+    if kind == "EndHere" do
+      my emit("jmp {last of my loop_ends}")
+      return
+    end
+    if kind == "Skip" do
+      my emit("jmp {last of my loop_nexts}")
+      return
+    end
+    if kind == "Return" do
+      values has n.field("values")
+      if size of values.kids > 1: my not_yet("several results")
+      if size of values.kids == 1: my expression(values.kids[1])
+      my emit("jmp {my return_label}")
+      return
+    end
+    if kind == "CallStatement" do
+      my call_function(n.field("call"))
+      return
+    end
+    if kind == "Bof" or kind == "Authorize" do
+      bits = 0
+      for_each p in n.field("permissions").kids do
+        permission = p.field("name").value
+        if permission == "files": bits = bits + 1
+        if permission == "network": bits = bits + 2
+        if permission == "system": bits = bits + 4
+      end
+      if kind == "Bof" and bits == 0: return
+      grant = "1"
+      if kind == "Authorize" and n.field("grant").value == "false": grant = "0"
+      my emit("mov rdi, {bits}")
+      my emit("mov rsi, {grant}")
+      my call_c("_pg_authorize")
+      return
+    end
+    if kind == "Hum" do
+      my expression(n.field("message"))
+      my emit("movq rsi, xmm0")
+      my emit("lea rdi, [rip + {my message_label(assembler_text("{my file_name}, line {n.line}"))}]")
+      my call_c("_pg_hum")
+      return
+    end
+    if kind == "Oops" do
+      my expression(n.field("message"))
+      my emit("movq rsi, xmm0")
+      my emit("lea rdi, [rip + {my message_label(assembler_text(my where_text(n)))}]")
+      my call_c("_pg_raise")
+      return
+    end
+    if kind == "Check" do
+      fine = my new_label("check_ok")
+      my expression(n.field("condition"))
+      my emit("xorpd xmm1, xmm1")
+      my emit("ucomisd xmm0, xmm1")
+      my emit("jne {fine}")
+      if n.field("message").kind != "#null" do
+        my expression(n.field("message"))
+        my emit("movq rsi, xmm0")
+      else do
+        my emit("lea rsi, [rip + {my message_label(assembler_text("check failed: {n.field("text").value}"))}]")
+      end
+      my emit("lea rdi, [rip + {my message_label(assembler_text(my where_text(n)))}]")
+      my call_c("_pg_raise")
+      my place(fine)
+      return
+    end
+    if kind == "DependingOn" do
+      my choose_branch(n)
+      return
+    end
+    if kind == "DoIt" do
+      call has n.field("expression")
+      if call.kind != "Call": my not_yet("do_it on {call.kind}")
+      my call_function(call)
+      return
+    end
+    my not_yet(kind)
+  end
+
+  # depending_on x: x is computed once, then compared with each choice in order #
+  define choose_branch with n to_do
+    subject = my slot_text(my hidden_slot())
+    done = my new_label("end_depending")
+    is_words = n.field("subject").vtype == "text" or n.field("subject").vtype == "letter"
+    my expression(n.field("subject"))
+    my emit("movsd {subject}, xmm0")
+    for_each b in n.field("branches").kids do
+      matched = my new_label("is")
+      next_branch = my new_label("next_is")
+      for_each option in b.field("choices").kids do
+        if option.field("value").kind != "#null" do
+          my expression(option.field("value"))
+          my emit("movapd xmm1, xmm0")
+          my emit("movsd xmm0, {subject}")
+          if is_words do
+            my emit("movq rdi, xmm0")
+            my emit("movq rsi, xmm1")
+            my call_c("_strcmp")
+            my emit("test eax, eax")
+          else do
+            my emit("ucomisd xmm0, xmm1")
+          end
+          my emit("je {matched}")
+        else do
+          next_choice = my new_label("next_choice")
+          my expression(option.field("from"))
+          my emit("movapd xmm1, xmm0")
+          my emit("movsd xmm0, {subject}")
+          my emit("ucomisd xmm0, xmm1")
+          my emit("jb {next_choice}")
+          my expression(option.field("to"))
+          my emit("movapd xmm1, xmm0")
+          my emit("movsd xmm0, {subject}")
+          my emit("ucomisd xmm0, xmm1")
+          my emit("jbe {matched}")
+          my place(next_choice)
+        end
+      end
+      my emit("jmp {next_branch}")
+      my place(matched)
+      my block(b.field("body"))
+      my emit("jmp {done}")
+      my place(next_branch)
+    end
+    if n.field("otherwiseBody").kind != "#null": my block(n.field("otherwiseBody"))
+    my place(done)
+  end
+
+  define loop_body with list, done, next_one to_do
+    add done to my loop_ends
+    add next_one to my loop_nexts
+    my block(list)
+    innermost = size of my loop_ends
+    remove pick innermost of my loop_ends
+    remove pick innermost of my loop_nexts
+  end
+
+  # for_each i in a to b step s:  i = a + k × s (k = 0, 1, 2…), as the compiler does #
+  define for_each_range with n to_do
+    if n.field("from").kind == "#null" or n.field("to").kind == "#null": my not_yet("for_each on a collection")
+    start = my slot_text(my hidden_slot())
+    finish = my slot_text(my hidden_slot())
+    jump = my slot_text(my hidden_slot())
+    index = my slot_text(my hidden_slot())
+    counter = my slot_text(my slot_of(n.field("name").value))
+    top = my new_label("for_each")
+    down = my new_label("for_down")
+    inside = my new_label("for_body")
+    next_one = my new_label("for_next")
+    done = my new_label("end_for")
+    my expression(n.field("from"))
+    my emit("movsd {start}, xmm0")
+    my expression(n.field("to"))
+    my emit("movsd {finish}, xmm0")
+    if n.field("step").kind != "#null" do
+      my expression(n.field("step"))
+      my emit("movapd xmm1, xmm0")
+      my fail_if_zero(n.field("step"), "the step of a range cannot be zero")
+    else do
+      my emit("movsd xmm0, qword ptr [rip + {my number_label("1")}]")
+      my emit("movapd xmm1, xmm0")
+      my fail_if_zero(n, "the step of a range cannot be zero")
+    end
+    my emit("movsd {jump}, xmm1")
+    my emit("movsd xmm0, {jump}")
+    my emit("mulsd xmm0, qword ptr [rip + {my number_label("1e-9")}]")
+    my emit("addsd xmm0, {finish}")
+    my emit("movsd {finish}, xmm0")
+    my emit("xorpd xmm0, xmm0")
+    my emit("movsd {index}, xmm0")
+    my place(top)
+    my emit("movsd xmm0, {index}")
+    my emit("mulsd xmm0, {jump}")
+    my emit("addsd xmm0, {start}")
+    my emit("movsd {counter}, xmm0")
+    my emit("movsd xmm1, {finish}")
+    my emit("movsd xmm2, {jump}")
+    my emit("xorpd xmm3, xmm3")
+    my emit("ucomisd xmm2, xmm3")
+    my emit("jb {down}")
+    my emit("ucomisd xmm0, xmm1")
+    my emit("ja {done}")
+    my emit("jmp {inside}")
+    my place(down)
+    my emit("ucomisd xmm0, xmm1")
+    my emit("jb {done}")
+    my place(inside)
+    my loop_body(n.field("body"), done, next_one)
+    my place(next_one)
+    my emit("movsd xmm0, {index}")
+    my emit("addsd xmm0, qword ptr [rip + {my number_label("1")}]")
+    my emit("movsd {index}, xmm0")
+    my emit("jmp {top}")
+    my place(done)
+  end
+
+  # ---------- routines and the whole program ---------- #
+
+  # starts a routine: slot 0 is the scratch case where asprintf writes #
+  define start_routine to_do
+    no_lines is array of text = []
+    no_names is array of text = []
+    no_slots is array of int = []
+    my lines = no_lines
+    my names = no_names
+    my slots = no_slots
+    my slot_count = 1
+    my depth = 0
+    my return_label = my new_label("return")
+  end
+
+  # the frame, then the instructions, then the way out #
+  define finish_routine with name, is_main, params to_do
+    frame = (my slot_count * 8 + 15) / 16
+    frame = floor of frame * 16
+    add "" to my routines
+    add "{name}:" to my routines
+    add "    push rbp" to my routines
+    add "    mov rbp, rsp" to my routines
+    if is_main do
+      add "    mov rdx, rbp" to my routines
+      add "    call _pg_start" to my routines
+      add "    mov qword ptr [rip + L_main_rbp], rbp" to my routines
+    end
+    add "    sub rsp, {frame}" to my routines
+    if params > 0 do
+      for_each k in 1 to params do
+        add "    mov rax, qword ptr [rbp + {8 + 8 * k}]" to my routines
+        add "    mov {my slot_text(k)}, rax" to my routines
+      end
+    end
+    for_each l in my lines: add l to my routines
+    if is_main: add "    call _pg_run_timers" to my routines
+    add "{my return_label}:" to my routines
+    if is_main: add "    xor eax, eax" to my routines
+    add "    mov rsp, rbp" to my routines
+    add "    pop rbp" to my routines
+    add "    ret" to my routines
+  end
+
+  define generate with root gives text to_do
+    my start_routine()
+    my block(root.field("body"))
+    my finish_routine("_main", true, 0)
+    done_count = 0
+    while done_count < size of my queue do
+      done_count = done_count + 1
+      name = my queue[done_count]
+      f has my checker.find_function(name)
+      my start_routine()
+      for_each p in f.node.field("params").kids: my slot_of(p.field("name").value)
+      my block(f.node.field("body"))
+      my finish_routine("L_fn_{join split name by "." with "_"}", false, size of f.node.field("params").kids)
+    end
+    out is array of text = [".intel_syntax noprefix", ".globl _main", "", ".text"]
+    for_each l in my routines: add l to out
+    for_each l in my error_lines: add l to out
+    add "L_raise:" to out
+    add "    and rsp, -16" to out
+    add "    call _pg_raise" to out
+    add "" to out
+    add ".data" to out
+    add ".p2align 3" to out
+    k = 0
+    for_each written in my numbers do
+      k = k + 1
+      add "L_num_{k}:" to out
+      add "    .double {written}" to out
+    end
+    add "L_main_rbp:" to out
+    add "    .quad 0" to out
+    k = 0
+    for_each c in my constant_names do
+      k = k + 1
+      add "L_global_{k}:" to out
+      add "    .quad 0" to out
+    end
+    add "L_fmt_number:" to out
+    add "    .asciz {quote}%.15g\012{quote}" to out
+    add "L_fmt_g:" to out
+    add "    .asciz {quote}%.15g{quote}" to out
+    add "L_fmt_join:" to out
+    add "    .asciz {quote}%s%s{quote}" to out
+    add "L_text_true:" to out
+    add "    .asciz {quote}true{quote}" to out
+    add "L_text_false:" to out
+    add "    .asciz {quote}false{quote}" to out
+    k = 0
+    for_each words in my texts do
+      k = k + 1
+      add "L_str_{k}:" to out
+      add "    .asciz {assembler_text(words)}" to out
+    end
+    k = 0
+    for_each m in my messages do
+      k = k + 1
+      add "L_msg_{k}:" to out
+      add "    .asciz {m}" to out
+    end
+    return join out with "{newline}" + "{newline}"
+  end
+close_class
+
+#
+  The assembly of a program, or what stops it: "error line:column: message" (the checker found a
+  mistake) or "skip NOT YET: …" (this version of the generator does not know a part of it).
+#
+public define generate_source with source, folder, file_name, prelude = "" gives text to_do
+  checker has new Checker
+  checker.folder = folder
+  checker.prelude = prelude
+  result = ""
+  try_it do
+    root has parse(source)
+    lines = checker.check_program(root)
+    if size of lines > 0 and lines[1] starts_with "error " do
+      result = join lines with "{newline}"
+    else do
+      g has new Generator(checker, file_name)
+      result = g.generate(root)
+    end
+  if_wrong with problem do
+    if problem starts_with "NOT YET": result = "skip {problem}"
+    if not (problem starts_with "NOT YET"): result = "error {problem}"
+  end
+  return result
+end

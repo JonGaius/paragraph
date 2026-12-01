@@ -51,6 +51,8 @@ take several lines.
 #
 ```
 
+Pour parler du signe `#` dans un commentaire, mets-le entre guillemets : `# the "#" sign #` reste un seul commentaire (un texte entre guillemets, sur une ligne, est sauté en entier).
+
 ::: warning Attention
 Un commentaire doit être **fermé** par un second `#`. Si tu oublies le `#` de fin, tout le reste du fichier devient un commentaire, et Paragraph te le signale :
 

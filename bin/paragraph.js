@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { basename, extname, dirname, resolve } from 'node:path';
 import { compile, assemble, run, launch, describe, ParagraphError, formatError, RUNTIME_PATH } from '../src/index.js';
 
-const HELP = `Paragraph 1.6
+const HELP = `Paragraph 1.7
 
 Usage:
   paragraph <file.parag> [args…]            compile and run (like "launch")
@@ -42,14 +42,14 @@ if (command && command.endsWith('.parag')) {
 }
 
 if (command === '--version' || command === '-v') {
-  process.stdout.write('Paragraph 1.6\n');
+  process.stdout.write('Paragraph 1.7\n');
   process.exit(0);
 }
 
 // paragraph alone, or paragraph shell: the shell
 if (!command || command === 'shell') {
   const { startShell } = await import('../src/shell.js');
-  await startShell({ version: '1.6' });
+  await startShell({ version: '1.7' });
   process.exit(0);
 }
 

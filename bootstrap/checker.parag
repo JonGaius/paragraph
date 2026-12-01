@@ -527,6 +527,32 @@ this is class Linker with :
     return l
   end
 
+  # the standard library (src/library/core.parag): used by every program, every public name aliased #
+  define link_prelude with tree, path, &names, &targets to_do
+    use_node has new Node("Use", line: 1, column: 1, placed: true)
+    use_node.set_text("path", path)
+    use_node.set_int("pathLine", 1)
+    use_node.set_int("pathColumn", 1)
+    no_chain is array of text = []
+    core has my load(use_node, ".", no_chain)
+    if not (my modules contains core.prefix): add core.prefix to my modules
+    if not core.merged do
+      core.merged = true
+      body is array of Node = []
+      for_each d in core.defs: add d to body
+      for_each n in tree.field("body").kids: add n to body
+      list has new Node("#list")
+      for_each n in body: list.attach("", n)
+      tree.replace_field("body", list)
+    end
+    for_each k in 1 to size of core.names do
+      if core.exported[k] and not (names contains core.names[k]) do
+        add core.names[k] to names
+        add "{core.prefix}.{core.names[k]}" to targets
+      end
+    end
+  end
+
   # links the "use" of one file; gives its aliases (use x from …) #
   define link with tree, folder, chain gives array of text, array of text to_do
     own_names is array of text = []
@@ -559,6 +585,7 @@ this is class Linker with :
 close_class
 
 this is class Checker with :
+  prelude is text = "",
   symbols is array of Symbol = [],
   globals is array of Symbol = [],
   assigned is array of text = [],
@@ -2076,6 +2103,29 @@ this is class Checker with :
   # size of tab, first 3 of tab, all of tab where it > 2, position of x in tab… #
   define library with n gives text to_do
     name = n.field("name").value
+    # max of scores: a call to the function max of the standard library (unless the program has its own) #
+    if ["max", "min", "product", "reversed", "capitalize"] contains name and n.field("count").kind == "#null" and n.field("where").kind == "#null" and n.field("by").kind == "#null" do
+      called = ""
+      if my find_function(name).name != "" do
+        called = name
+      but if my find_function("core.{name}").name != "" do
+        called = "core.{name}"
+      end
+      if called != "" do
+        argument has new Node("", line: n.line, column: n.column, placed: true)
+        argument.set_null("name")
+        argument.set_flag("byRef", false)
+        argument.attach("value", n.field("arg"))
+        arguments has new Node("#list")
+        arguments.attach("", argument)
+        n.kind = "Call"
+        no_kids is array of Node = []
+        n.kids = no_kids
+        n.set_text("name", called)
+        n.attach("args", arguments)
+        return my call(n)
+      end
+    end
     if name == "next" or name == "previous" do
       spot = my value(n.field("arg"))
       what = my value(n.field("value"))
@@ -2287,9 +2337,21 @@ this is class Checker with :
             return
           end
           if is_wide(target): my make_literal(n, "wide")
+          return
         end
+        # the generated code checks that the value fits (as the compiler does) #
+        if is_wide(target) or is_wide(t) do
+          n.store = "wide"
+          return
+        end
+        if t == target and n.kind == "Variable": return
+        if target == "int" and t == "int" and not (["Binary", "Unary", "Factorial", "Call", "MethodCall"] contains n.kind): return
+        mode = "check"
+        if my unsafe_depth > 0: mode = "wrap"
+        n.store = "{mode}:{position of target in WHOLE - 1}"
         return
       end
+      if target == "float" and t != "float": n.store = "float"
       return
     end
     if target == t: return
@@ -3198,7 +3260,7 @@ this is class Checker with :
       end
       return
     end
-    if kind == "Description": my fail("a text alone does nothing: write show {quote}…{quote} to display it", n)
+    if kind == "Description": my fail("a text alone does nothing: write show {quote}…{quote} to display it (to describe a function, put the text on the first line inside it)", n)
     if ["Add", "Remove", "RemovePick", "Replace", "Put", "IndexAssign", "Clear", "Reverse", "Sort", "Truncate"] contains kind do
       my collection_statement(n)
       return
@@ -4033,7 +4095,29 @@ this is class Checker with :
   end
 
   # checks (once per kind of arguments) the body of a function #
+  # a function of the standard library that cannot work with these values: the error is shown where it is called #
   define specialize with f, types, refs, call_node, self_type = "" gives Spec to_do
+    if f.node.value != "module:core": return my specialize_once(f, types, refs, call_node, self_type)
+    found has new Spec("", "")
+    try_it do
+      found has my specialize_once(f, types, refs, call_node, self_type)
+    if_wrong with problem do
+      if problem starts_with "NOT YET" or problem == "#errors": oops problem
+      given is array of text = []
+      for_each t in types: add article(t) to given
+      shown = join given with ", "
+      if shown == "": shown = "no value"
+      message = problem
+      if message contains ": " do
+        cut_at = position of ": " in message
+        message = message[cut_at + 2 to size of message]
+      end
+      my fail("{quote}{f.name[6 to size of f.name]}{quote} cannot work with {shown}: {message}", call_node)
+    end
+    return found
+  end
+
+  define specialize_once with f, types, refs, call_node, self_type = "" gives Spec to_do
     keys is array of text = []
     if size of types > 0 do
       for_each k in 1 to size of types do
@@ -4369,6 +4453,7 @@ this is class Checker with :
     linker has new Linker
     no_chain is array of text = []
     names, targets = linker.link(root, my folder, no_chain)
+    if my prelude != "": linker.link_prelude(root, my prelude, &names, &targets)
     my modules = linker.modules
     my alias_names = names
     my alias_targets = targets
@@ -4472,9 +4557,10 @@ close_class
   What the checker says about a program: its errors ("error line:column: message"), or the type of each
   expression ("line:column Kind type", in order) and its warnings. "skip …" if it is not covered yet.
 #
-public define check_source with source, folder gives array of text to_do
+public define check_source with source, folder, prelude = "" gives array of text to_do
   checker has new Checker
   checker.folder = folder
+  checker.prelude = prelude
   lines is array of text = []
   try_it do
     root has parse(source)
