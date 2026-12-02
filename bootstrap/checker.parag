@@ -597,6 +597,8 @@ close_class
 
 this is class Checker with :
   prelude is text = "",
+  # what find_choice and find_ability give when there is no such name (one node, never changed) #
+  not_found is Node = new Node("#none"),
   module_prefixes is array of text = [],
   module_files is array of text = [],
   symbols is array of Symbol = [],
@@ -735,7 +737,7 @@ this is class Checker with :
     for_each c in my choices do
       if c.field("name").value == name: return c
     end
-    return new Node("#none")
+    return my not_found
   end
 
   define is_choice with t gives bool: return my find_choice(t).kind != "#none"
@@ -744,7 +746,7 @@ this is class Checker with :
     for_each a in my abilities do
       if a.field("name").value == name: return a
     end
-    return new Node("#none")
+    return my not_found
   end
 
   define is_ability with t gives bool: return my find_ability(t).kind != "#none"
@@ -789,7 +791,15 @@ this is class Checker with :
   define subtype with sub, sup gives bool to_do
     if sub == sup: return true
     if not my is_class(sub): return false
-    if my is_class(sup): return my ancestors(sub) contains sup
+    if my is_class(sup) do
+      # the parents of sub, one after the other #
+      c = sub
+      while c != "" and my is_class(c) do
+        if c == sup: return true
+        c = my find_class(c).parent
+      end
+      return false
+    end
     return my is_ability(sup) and my abilities_of(sub) contains sup
   end
 

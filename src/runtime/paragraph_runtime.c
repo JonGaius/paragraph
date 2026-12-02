@@ -68,7 +68,10 @@ static void gc_out_of_memory(void) {
   exit(1);
 }
 
-static size_t gc_hash(uintptr_t p) { return (size_t)((p >> 4) * 0x9E3779B97F4A7C15ull); }
+static size_t gc_hash(uintptr_t p) {
+  uint64_t x = (uint64_t)(p >> 4) * 0x9E3779B97F4A7C15ull;
+  return (size_t)(x ^ (x >> 29)); // the high bits are the well mixed ones
+}
 
 static void gc_put(uintptr_t *table, size_t capacity, uintptr_t p) {
   size_t i = gc_hash(p) & (capacity - 1);
@@ -824,6 +827,13 @@ V pg_array_top(V a, V count, V biggest, V kind, V ctx) {
   return pg_array_first_n(sorted, count, 0, ctx);
 }
 
+/** Writes a text at `at` (and its end mark), and gives where the next text goes: joining stays linear. */
+static char *put_text(char *at, const char *s) {
+  size_t n = strlen(s);
+  memcpy(at, s, n + 1);
+  return at + n;
+}
+
 V pg_array_join(V a, V separator, V kind) {
   PgArray *src = arr(a);
   size_t total = 1, sep = strlen(str(separator));
@@ -834,9 +844,10 @@ V pg_array_join(V a, V separator, V kind) {
   }
   char *out = reserve(total);
   out[0] = 0;
+  char *end = out + strlen(out);
   for (int64_t k = 0; k < src->length; k++) {
-    if (k) strcat(out, str(separator));
-    strcat(out, parts[k]);
+    if (k) end = put_text(end, str(separator));
+    end = put_text(end, parts[k]);
   }
   return from_str(out);
 }
@@ -858,11 +869,12 @@ V pg_array_to_text(V a, V kind) {
   }
   char *out = reserve(total);
   strcpy(out, "[");
+  char *end = out + strlen(out);
   for (int64_t k = 0; k < src->length; k++) {
-    if (k) strcat(out, ", ");
-    strcat(out, parts[k]);
+    if (k) end = put_text(end, ", ");
+    end = put_text(end, parts[k]);
   }
-  strcat(out, "]");
+  end = put_text(end, "]");
   return from_str(out);
 }
 
@@ -1041,11 +1053,12 @@ V pg_map_to_text(V m, V key_kind, V value_kind) {
   }
   char *out = reserve(total);
   strcpy(out, "{");
+  char *end = out + strlen(out);
   for (int64_t k = 0; k < src->length; k++) {
-    if (k) strcat(out, ", ");
-    strcat(out, parts[k]);
+    if (k) end = put_text(end, ", ");
+    end = put_text(end, parts[k]);
   }
-  strcat(out, "}");
+  end = put_text(end, "}");
   return from_str(out);
 }
 
@@ -1154,11 +1167,12 @@ static char *describe(V v, const TypeDesc *t, int quoted) {
       }
       out = reserve(total);
       strcpy(out, t->kind == TYPE_LIST ? "List(" : t->kind == TYPE_SET ? "Set(" : "[");
+      char *end = out + strlen(out);
       for (int64_t k = 0; k < a->length; k++) {
-        if (k) strcat(out, ", ");
-        strcat(out, parts[k]);
+        if (k) end = put_text(end, ", ");
+        end = put_text(end, parts[k]);
       }
-      strcat(out, t->kind == TYPE_ARRAY ? "]" : ")");
+      end = put_text(end, t->kind == TYPE_ARRAY ? "]" : ")");
       return out;
     }
     case TYPE_MAP: {
@@ -1173,11 +1187,12 @@ static char *describe(V v, const TypeDesc *t, int quoted) {
       }
       out = reserve(total);
       strcpy(out, "{");
+      char *end = out + strlen(out);
       for (int64_t k = 0; k < m->length; k++) {
-        if (k) strcat(out, ", ");
-        strcat(out, parts[k]);
+        if (k) end = put_text(end, ", ");
+        end = put_text(end, parts[k]);
       }
-      strcat(out, "}");
+      end = put_text(end, "}");
       return out;
     }
     case TYPE_OBJECT: {
@@ -1192,15 +1207,16 @@ static char *describe(V v, const TypeDesc *t, int quoted) {
       }
       out = reserve(total);
       strcpy(out, c->name);
-      strcat(out, "(");
+      char *end = out + strlen(out);
+      end = put_text(end, "(");
       int first = 1;
       for (int64_t k = 0; k < c->count; k++) {
         if (!parts[k]) continue;
-        if (!first) strcat(out, ", ");
-        strcat(out, parts[k]);
+        if (!first) end = put_text(end, ", ");
+        end = put_text(end, parts[k]);
         first = 0;
       }
-      strcat(out, ")");
+      end = put_text(end, ")");
       return out;
     }
     default:

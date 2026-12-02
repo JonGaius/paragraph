@@ -1,4 +1,4 @@
-// The compiler written in Paragraph compiles itself (npm run test:self, about 4 minutes, macOS only).
+// The compiler written in Paragraph compiles itself (npm run test:self, about a minute, macOS only).
 //
 //   stage 0: the compiler in JavaScript compiles bootstrap/compile.parag
 //   stage 1: that program compiles bootstrap/compile.parag again → stage1.s

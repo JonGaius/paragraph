@@ -154,6 +154,13 @@ function unionParts(type) {
 const unwrapType = (type) => (type.startsWith('(') && type.endsWith(')') ? type.slice(1, -1) : type);
 const isArrayType = (type) => typeof type === 'string' && !isUnionType(type) && /^(array|List|Set) of /.test(type);
 const NOTHING = '0x7FF4DEAD00000000';
+
+/** The instructions and values that may change an array (see canChangeArrays). */
+const CHANGING_NODES = new Set(['Call', 'MethodCall', 'CallValue', 'CallStatement', 'DoIt', 'New', 'Cut', 'Add', 'Remove', 'RemovePick',
+  'Replace', 'Put', 'IndexAssign', 'Clear', 'Reverse', 'Sort', 'Truncate', 'Shuffle', 'Swap', 'Round', 'MultiAssign', 'Wait',
+  'WaitUntil', 'WaitFor', 'Task', 'BackgroundStatement', 'Launch', 'Pause', 'Unsafe', 'Link', 'Test']);
+/** Annotations of the checker that lead out of the body (into a function, a class…). */
+const NOT_WALKED = new Set(['spec', 'keys', 'storage', 'resolvedArgs', 'inits', 'create', 'newNode', 'dispatch', 'captures', 'callee', 'valueDispatch', 'tryNode', 'symbolStorage', 'targetStorage']);
 /** The numbers kept as 64-bit integers, and the "kind" the runtime knows them by. */
 const WIDE_KIND = { bigint: 5, 'unsigned bigint': 6, exact: 7 };
 const isWide = (type) => type in WIDE_KIND;
@@ -2644,6 +2651,25 @@ export function generate(program, options = {}) {
 
   // for_each x in tab: goes through a copy of the array (so changing tab inside the loop is safe),
   // or through the letters of a text.
+  /**
+   * Can the body of a for_each change an array while it runs? Only through a verb, t[i] = …, cut, a call
+   * (a function, a method, create), a wait (timers and tasks run then), or a reaction (any store may run one).
+   * When it cannot, the loop goes through the array itself instead of a copy (v1.8).
+   */
+  function canChangeArrays(body) {
+    if (hasReactions) return true;
+    const seen = new WeakSet();
+    const walk = (n) => {
+      if (!n || typeof n !== 'object' || seen.has(n)) return false;
+      seen.add(n);
+      if (Array.isArray(n)) return n.some(walk);
+      if (n.type && CHANGING_NODES.has(n.type)) return true;
+      if (n.spec) return true;
+      return Object.keys(n).some((k) => !NOT_WALKED.has(k) && walk(n[k]));
+    };
+    return walk(body);
+  }
+
   function forEachItem(node) {
     if (node.choiceCount !== undefined) {
       forEachChoice(node);
@@ -2659,7 +2685,7 @@ export function generate(program, options = {}) {
     const idx = slotAddress(node.indexSlot);
 
     expression(node.collection);
-    if (!isText) {
+    if (!isText && canChangeArrays(node.body)) {
       emit('movq rdi, xmm0');
       callC('_pg_array_copy');
       emit(`mov ${snap}, rax`);

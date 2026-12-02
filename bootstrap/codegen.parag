@@ -25,6 +25,18 @@ NUMBER_TESTS is always {"<": "setb", ">": "seta", "<=": "setbe", ">=": "setae", 
 # the same for texts, after strcmp #
 TEXT_TESTS is always {"<": "setl", ">": "setg", "<=": "setle", ">=": "setge", "==": "sete", "!=": "setne"}
 
+# the instructions and values that may change an array while a for_each goes through it #
+CHANGING_NODES is always ["Call", "MethodCall", "CallValue", "CallStatement", "DoIt", "New", "Cut", "Add", "Remove", "RemovePick", "Replace", "Put", "IndexAssign", "Clear", "Reverse", "Sort", "Truncate", "Shuffle", "Swap", "Round", "MultiAssign", "Wait", "WaitUntil", "WaitFor", "Task", "BackgroundStatement", "Launch", "Pause", "Unsafe", "Link", "Test", "When", "Every"]
+
+# can these instructions change an array? (only through a verb, t[i] = …, cut, a call, a wait…) #
+define can_change_arrays with n gives bool to_do
+  if CHANGING_NODES contains n.kind: return true
+  for_each k in n.kids do
+    if can_change_arrays(k): return true
+  end
+  return false
+end
+
 # an empty place in the tree #
 define nothing_node gives Node: return new Node("#null")
 
@@ -163,6 +175,7 @@ this is class Generator with :
   constant_names is array of text = [],
   queue is array of Fn = [],
   queue_specs is array of Spec = [],
+  known_versions is map of text to array of text = {},
   queue_ids is array of text = [],
   class_names is array of text = [],
   class_lines is array of text = [],
@@ -1439,13 +1452,16 @@ this is class Generator with :
 
   # the versions of a function that compile differently (an int and a decimal compile the same) #
   define versions_of with f gives array of text to_do
+    identity = my identity_of(f)
+    if my known_versions contains identity: return my known_versions[identity]
     found is array of text = []
     for_each sp in my checker.specs do
-      if sp.fn_name == my identity_of(f) do
+      if sp.fn_name == identity do
         v = my version_text(f, sp)
         if v != "?" and not (found contains v): add v to found
       end
     end
+    put found in my known_versions at identity
     return found
   end
 
@@ -1468,8 +1484,9 @@ this is class Generator with :
   end
 
   define spec_of with f, key gives Spec to_do
+    identity = my identity_of(f)
     for_each sp in my checker.specs do
-      if sp.fn_name == my identity_of(f) and sp.key == key: return sp
+      if sp.fn_name == identity and sp.key == key: return sp
     end
     my not_yet("the version ({key}) of {f.name}")
     return new Spec("", "")
@@ -2242,7 +2259,8 @@ this is class Generator with :
     total = my hidden_slot()
     index = my hidden_slot()
     my expression(holder)
-    if words do
+    # the loop goes through a copy, unless its body cannot change the array (v1.8) #
+    if words or not can_change_arrays(n.field("body")) do
       my emit("movsd {my slot_text(snapshot)}, xmm0")
     else do
       my emit("movq rdi, xmm0")

@@ -111,18 +111,29 @@ paragraph bootstrap/compile.parag examples/hello.parag hello.s src/library/core.
 
 ## Le point fixe (v1.8)
 
+Le compilateur en Paragraph met environ **9 secondes** à se compiler (6 secondes pour le compilateur en JavaScript). Il en mettait 90 au début de la v1.8 ; ce qui l'a accéléré, trouvé avec `sample` (le profileur de macOS) :
+
+| Cause | Correction |
+|---|---|
+| `join` (et l'affichage des tableaux, des dictionnaires, des objets) collait chaque morceau avec `strcat`, qui reparcourt tout le texte déjà écrit : quadratique sur les 210 000 lignes de l'assembleur | le runtime avance un curseur au bout du texte (`put_text`) |
+| `for_each x in my liste` copiait la liste à chaque tour de recherche (`find_class`, `find`…) | pas de copie quand le corps ne peut pas changer de tableau (voir [le générateur](./codegen#for-each-x-in-tab)) |
+| le générateur recalculait le nom de chaque version de fonction, pour chaque appel | calculé une fois, et les versions gardées en mémoire |
+| le vérificateur créait un nœud « rien trouvé » à chaque recherche ratée, et une liste des ancêtres à chaque test de sous-type | un seul nœud partagé ; les parents parcourus un par un |
+
+Ce qui reste coûte surtout le ramasse-miettes et `malloc` (un bloc par valeur) : un allocateur plus rapide dans le runtime serait le prochain pas.
+
 ```sh
-npm run test:self     # environ 5 minutes, sous macOS
+npm run test:self     # environ 1 minute, sous macOS
 ```
 
 ```text
-stage 0: the compiler in JavaScript compiles compile.parag… 8 s
-stage 1: compile.parag compiles itself… 90 s
-stage 2: the compiler made by stage 1 compiles compile.parag… 90 s
-ok: stage 1 and stage 2 are the same (210405 lines of assembly)
-tokens.parag, compiled by stage 0 and by stage 1… 1 s
-tree.parag, compiled by stage 0 and by stage 1… 13 s
-types.parag, compiled by stage 0 and by stage 1… 110 s
+stage 0: the compiler in JavaScript compiles compile.parag… 6 s
+stage 1: compile.parag compiles itself… 10 s
+stage 2: the compiler made by stage 1 compiles compile.parag… 9 s
+ok: stage 1 and stage 2 are the same (211136 lines of assembly)
+tokens.parag, compiled by stage 0 and by stage 1… 0 s
+tree.parag, compiled by stage 0 and by stage 1… 4 s
+types.parag, compiled by stage 0 and by stage 1… 15 s
 ok: the compiler in Paragraph compiles itself
 ```
 
@@ -133,5 +144,4 @@ ok: the compiler in Paragraph compiles itself
 
 Ce qui reste :
 
-- **la vitesse** : le compilateur en Paragraph met environ 90 secondes à se compiler (le compilateur en JavaScript : 8 secondes) ;
 - **le reste du langage** dans le générateur en Paragraph : les actions, les dates, les `List` et `Set`, les `Document`, les nombres larges, les tâches, les minuteurs… (il ne les utilise pas lui-même ; il répond `skip NOT YET` pour les programmes qui s'en servent).

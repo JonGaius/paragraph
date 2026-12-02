@@ -4,7 +4,8 @@
 
 - **Fait** : le générateur en Paragraph apprend `try_it` / `if_wrong` / `if_good` / `anyway` et `retry`, `nothing`, `safe`, `x is T`, les unions (boîtes notées par le vérificateur : `box`, `unbox`), `as` (et `as hex`), `$args` et les autres valeurs du système, les fichiers, les valeurs par défaut et nommées (`resolved`), les paramètres `&`, plusieurs résultats, `quit`, `is a letter`, les verbes sur un champ (`add t to my tokens`), et une routine par version d'une fonction (le vérificateur revérifie le corps avec les types de chaque version, `recheck`). 271 programmes compilés avec lui, chacun identique (199 avant).
 - **Le point fixe** : le compilateur en Paragraph compile ses propres sources ; le programme obtenu les recompile et écrit exactement le même assembleur (210 405 lignes). Le lexer, le parser et le vérificateur qu'il compile donnent les mêmes résultats sur tous les fichiers du projet. Nouveau test : `npm run test:self` (environ 5 minutes). Corrigé dans le test du générateur : chaque programme tourne dans son propre dossier vide.
-- **Prochaine étape** : la vitesse (il met 90 s à se compiler, contre 8 s pour le compilateur en JavaScript), puis le reste du langage dans son générateur (actions, dates, `List`, `Document`…).
+- **Fait, la vitesse** : le compilateur en Paragraph se compile en 9 s au lieu de 90 (6 s pour celui en JavaScript). Trouvé avec `sample` : `join` quadratique dans le runtime (`strcat`), `for_each` qui copiait la liste même quand le corps ne peut pas la changer (les deux générateurs ne copient plus dans ce cas : tous les programmes en profitent), des textes et des nœuds jetables dans le vérificateur et le générateur en Paragraph. `npm run test:self` prend une minute.
+- **Prochaine étape** : le reste du langage dans le générateur en Paragraph (actions, dates, `List`, `Document`…) ; un allocateur plus rapide dans le runtime.
 
 ## 2026-12-01 — v1.7
 

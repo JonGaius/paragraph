@@ -298,6 +298,8 @@ Un tableau ou un dictionnaire est une **adresse**, comme un texte. Toutes les op
 
 La boucle parcourt une **copie** du tableau : modifier `tab` pendant la boucle ne la dérange pas. Pour un texte, elle passe d'une lettre à la suivante.
 
+Depuis la v1.8, la copie n'est faite que si le corps de la boucle **peut** changer un tableau : un verbe (`add`, `remove`…), `t[i] = …`, `cut`, un appel de fonction ou de méthode, `new` (qui lance `create`), une attente (`wait` : les minuteurs et les tâches tournent alors), `unsafe`, ou n'importe quel rangement si le programme a une réaction `when` (elle peut se lancer à chaque rangement). Sinon, la boucle parcourt le tableau lui-même : le résultat est le même, sans copie (`canChangeArrays` dans `src/codegen.js`, `can_change_arrays` dans le générateur en Paragraph). Une recherche comme `for_each c in my classes: if c.name == name: return c` ne copie donc plus la liste à chaque appel.
+
 ## Les objets
 
 Un objet est l'**adresse** d'un bloc de champs, 8 octets chacun, réservé par `pg_object_new`. Le champ numéro `i` est à `[adresse + 8 × i]` :
