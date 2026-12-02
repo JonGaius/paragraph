@@ -205,7 +205,6 @@ test('bootstrap generator: the programs it compiles', () => {
       }
     }
   }
-  const cwd = mkdtempSync(join(work, 'run-'));
   const output = join(work, 'generated.s');
   const exe = join(work, 'generated');
   let compiled = 0;
@@ -215,14 +214,15 @@ test('bootstrap generator: the programs it compiles', () => {
     spawnSync(compileExe, [file, output, PRELUDE], { encoding: 'utf8' });
     if (!existsSync(output)) continue;
     compiled++;
-    const expected = run(source, { file: basename(file), dir: dirname(file), cwd });
+    // each program runs in its own empty folder (a program may write files)
+    const expected = run(source, { file: basename(file), dir: dirname(file), cwd: mkdtempSync(join(work, 'run-')) });
     assemble(readFileSync(output, 'utf8'), exe);
-    const got = spawnSync(exe, [], { encoding: 'utf8', cwd });
+    const got = spawnSync(exe, [], { encoding: 'utf8', cwd: mkdtempSync(join(work, 'run-')) });
     if (got.stdout + got.stderr !== expected.stdout + expected.stderr || got.status !== expected.status) {
       wrong.push(`${relative(root, file)}\n    got:      ${JSON.stringify(got.stdout + got.stderr).slice(0, 200)}\n    expected: ${JSON.stringify(expected.stdout + expected.stderr).slice(0, 200)}`);
     }
   }
   console.log(`# the generator in Paragraph compiles ${compiled} of ${programs.length} programs`);
   assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
-  assert.ok(compiled >= 195, `only ${compiled} programs compiled`);
+  assert.ok(compiled >= 265, `only ${compiled} programs compiled`);
 });

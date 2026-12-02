@@ -1223,7 +1223,10 @@ this is class Checker with :
       if my only_inside contains name: my fail("{quote}{name}{quote} may have no value here: it only gets one inside {my only_inside[name]}", n)
       my fail("{quote}{name}{quote} has no value yet (declared at line {s.line})", n)
     end
-    if (is_union(s.vtype) or my is_object(s.vtype)) and my narrow contains name: return my narrow[name]
+    if (is_union(s.vtype) or my is_object(s.vtype)) and my narrow contains name do
+      if is_boxed(s.vtype) and my narrow[name] != "nothing": n.unbox = true
+      return my narrow[name]
+    end
     return s.vtype
   end
 
@@ -2318,8 +2321,12 @@ this is class Checker with :
       end
       if is_union(t): my fail("{quote}{name}{quote} can be {article(target)}: it cannot receive a value that can be {article(t)}", n)
       if t == "void" or is_callable(t): my fail("{quote}{name}{quote} cannot receive {article(t)}", n)
-      if target == "anything": return
+      if target == "anything" do
+        n.box = t
+        return
+      end
       if my member_for(target, t) == "": my fail("{quote}{name}{quote} can be {article(target)}, not {article(t)}", n)
+      if is_boxed(target): n.box = my member_for(target, t)
       return
     end
     if is_union(t) or t == "nothing" do
@@ -2696,6 +2703,7 @@ this is class Checker with :
       fake.set_text("name", "create")
       fake.attach("args", n.field("args"))
       my method_arguments(create_method, fake, class_name)
+      n.resolved = fake.resolved
     else do
       given is array of Node = []
       filled is array of bool = []
@@ -3061,6 +3069,11 @@ this is class Checker with :
 
   # a value goes where a number type is expected: a decimal cannot become a wide number as it is #
   define coerce with n, target to_do
+    if is_boxed(target) and not is_union(n.vtype) and n.vtype != "nothing" and n.vtype != "" do
+      member = my member_for(target, n.vtype)
+      if member != "": n.box = member
+      return
+    end
     if is_array(target) and n.kind == "ArrayLiteral" do
       for_each item in n.field("items").kids: my coerce(item, element_of(target))
       return
@@ -3979,6 +3992,7 @@ this is class Checker with :
         end
       end
     end
+    n.resolved = given
     return given
   end
 
@@ -4261,6 +4275,49 @@ this is class Checker with :
       end
     end
     oops "{f.node.line}:{f.node.column}: cannot work out what {quote}{f.name}{quote} gives: make every {quote}return{quote} give the same kind of value"
+  end
+
+  #
+    For the generator: checks the body of a function again with the types of one of its versions, so
+    that each node of the body carries the types of this version (the tree keeps the last ones checked).
+  #
+  define recheck with f, sp to_do
+    key = sp.key
+    self_type = ""
+    if f.owner != "" and not (f.owner starts_with "#") and key contains "|" do
+      cut_at = position of "|" in key
+      self_type = key[1 to cut_at - 1]
+      key = key[cut_at + 1 to size of key]
+    end
+    types is array of text = []
+    if key != "" do
+      for_each t in split key by ",": add t to types
+    end
+    params has f.node.field("params")
+    body has f.node.field("body")
+    my enter("function", f.name)
+    my spec has sp
+    my self_type = self_type
+    my in_other_file = f.node.value starts_with "module:"
+    if self_type != "" and f.owner != "" and my find_class(f.owner).node.value starts_with "module:": my in_other_file = true
+    try_it do
+      if size of params.kids > 0 do
+        for_each k in 1 to size of params.kids do
+          param has params.kids[k]
+          written = types[k]
+          if written starts_with "&": written = written[2 to size of written]
+          my define_name(param.field("name").value, "parameter", written, param.line, param.column, false)
+          my assign_name(param.field("name").value)
+        end
+      end
+      for_each s in body.kids do
+        if s.kind != "Description": my statement(s)
+      end
+    if_wrong with problem do
+      my leave()
+      oops problem
+    end
+    my leave()
   end
 
   define declaration with d to_do

@@ -1,6 +1,8 @@
 # Le bootstrap : Paragraph écrit en Paragraph
 
-Le but, à terme : que le compilateur de Paragraph soit écrit en Paragraph. On le réécrit étape par étape : le **lexer**, le **parser** et le **vérificateur** (v1.5), puis le **générateur** (première version en v1.7). Chaque étape réécrite doit donner **exactement** le même résultat que celle du compilateur en JavaScript.
+Le compilateur de Paragraph est réécrit en Paragraph, étape par étape : le **lexer**, le **parser** et le **vérificateur** (v1.5), puis le **générateur** (v1.7). Chaque étape réécrite doit donner **exactement** le même résultat que celle du compilateur en JavaScript.
+
+**Depuis la v1.8, le compilateur en Paragraph se compile lui-même** : compilé par le compilateur en JavaScript, il compile ses propres sources ; le programme obtenu les compile à son tour et écrit exactement le même assembleur (210 000 lignes, identiques à l'octet près). Voir [Le point fixe](#le-point-fixe-v1-8).
 
 ```text
 bootstrap/lexer.parag     le lexer, en Paragraph (public define tokenize with source)
@@ -101,12 +103,35 @@ paragraph bootstrap/compile.parag examples/hello.parag hello.s src/library/core.
 ```
 
 - `bootstrap/codegen.parag` lit l'arbre vérifié (le type de chaque nœud, noté par le vérificateur) et écrit l'assembleur x86-64, comme `src/codegen.js` : chaque valeur passe par `xmm0`, un calcul garde son côté gauche sur la pile, un texte est l'adresse de ses lettres, les erreurs sautent vers `pg_raise` avec le même message. Le programme est ensuite assemblé avec le même runtime.
-- Une fonction a une routine par version dans le compilateur ; ici, une seule routine, quand toutes ses versions donnent le même code (un `int` et un `decimal` sont tous deux des nombres en `xmm0`, et une méthode héritée trouve les champs du parent aux mêmes places dans l'objet de l'enfant).
+- Une fonction a une routine par version, comme dans le compilateur, mais deux versions qui donnent le même code n'en font qu'une (un `int` et un `decimal` sont tous deux des nombres en `xmm0`, et une méthode héritée trouve les champs du parent aux mêmes places dans l'objet de l'enfant). Comme l'arbre ne garde que les types de la dernière version vérifiée, le générateur demande au vérificateur de revérifier le corps de la fonction avec les types d'une version (`recheck`) juste avant de l'écrire. À chaque appel, il retrouve la version utilisée d'après le type des valeurs données (et de `my`).
 - Une classe `Generator` garde les lignes de la routine en cours, les nombres et les textes de la section `.data`, et la place et le type de chaque variable (une case de la pile par nom ; la case 0 sert à `asprintf`). Chaque fonction appelée devient une routine `L_fn_…`, écrite après `main`.
 - Un tableau ou un dictionnaire est l'adresse d'une structure du runtime : le générateur appelle ses fonctions (`pg_array_push`, `pg_map_get`…) avec la convention du C (`give_value`, `give_kind`… rangent chaque opérande sur la pile, puis `call_runtime` les met dans `rdi`, `rsi`, `rdx`…). Pour montrer, comparer ou copier une valeur, il écrit la description de son type dans `.data` (`L_type_…`), comme le compilateur. `=` et l'appel d'une fonction copient un tableau lu dans une variable ; un tableau de tableaux est copié en profondeur.
-- Cette version connaît : nombres, booléens, lettres, textes avec des valeurs dedans, variables, constantes, calculs (`+ - * / mod ^`), comparaisons, `and` / `or` / `not`, `show`, `if`, `while`, `repeat`, `for_each` sur une plage, `end_here`, `skip`, `depending_on`, fonctions (une version chacune) et `return`, `hum`, `oops`, `check`, `bof` et les permissions ; les tableaux et les dictionnaires : `[…]`, `{…}`, `t[i]`, `t[a to b]`, `m[k]`, `add`, `remove`, `remove pick`, `cut pick`, `replace`, `put … at`, `t[i] = …`, `clear`, `reverse`, `sort`, `truncate`, `for_each x in t` (et les lettres d'un texte), `contains`, `is empty`, `==` entre tableaux, `+`, `join`, `split`, et les mots de la bibliothèque (`size`, `first`, `last`, `top`, `bottom`, `sum`, `average`, `sorted`, `reversed`, `unique`, `copy`, `keys`, `values`, `position`, `upper`, `lower`, `rounded`, `abs`…), avec `where` (`count of t where it > 3`) ; les classes : `new` (et `create`), les champs, les méthodes et `my`, `has`, l'héritage, les capacités et le polymorphisme (une table classe → routine, lue par `pg_dispatch` pendant que le programme tourne), la description de chaque classe dans `.data` (`L_class_…`) pour montrer et comparer les objets. Pour le reste, elle répond `skip NOT YET: …` et n'écrit rien.
-- Le test compile avec elle chaque fichier du projet et chaque exemple de la doc ; pour les **199 programmes** qu'elle sait compiler, le programme obtenu affiche exactement la même chose (sortie, erreurs, code de sortie) que celui du compilateur.
+- Cette version connaît : nombres, booléens, lettres, textes avec des valeurs dedans, variables, constantes, calculs (`+ - * / mod ^`), comparaisons, `and` / `or` / `not`, `show`, `if`, `while`, `repeat`, `for_each` sur une plage, `end_here`, `skip`, `depending_on`, fonctions (une version chacune) et `return`, `hum`, `oops`, `check`, `bof` et les permissions ; les tableaux et les dictionnaires : `[…]`, `{…}`, `t[i]`, `t[a to b]`, `m[k]`, `add`, `remove`, `remove pick`, `cut pick`, `replace`, `put … at`, `t[i] = …`, `clear`, `reverse`, `sort`, `truncate`, `for_each x in t` (et les lettres d'un texte), `contains`, `is empty`, `==` entre tableaux, `+`, `join`, `split`, et les mots de la bibliothèque (`size`, `first`, `last`, `top`, `bottom`, `sum`, `average`, `sorted`, `reversed`, `unique`, `copy`, `keys`, `values`, `position`, `upper`, `lower`, `rounded`, `abs`…), avec `where` (`count of t where it > 3`) ; les classes : `new` (et `create`), les champs, les méthodes et `my`, `has`, l'héritage, les capacités et le polymorphisme (une table classe → routine, lue par `pg_dispatch` pendant que le programme tourne), la description de chaque classe dans `.data` (`L_class_…`) pour montrer et comparer les objets. Depuis la v1.8 : `try_it` / `if_wrong` / `if_good` / `anyway` et `retry` (avec `setjmp`, comme le compilateur ; `return`, `end_here` et `skip` préviennent le runtime des `try_it` qu'ils quittent) ; `nothing`, `safe`, `x is T`, `x is nothing`, `== nothing` et les types « peut être » (`int or nothing` est un nombre ou la valeur spéciale de `nothing` ; les autres unions sont des boîtes qui gardent leur type, `pg_box` : le vérificateur note sur le nœud la boîte à faire, `box`, ou à ouvrir, `unbox`) ; `as` ; `$args`, `$os`, `$HOME`… ; les fichiers (`new File(…)`, `read`, `put … in`, `add … to`, `exists`, `files of`, `all files under`, `above`, `get`) ; les valeurs par défaut et les valeurs nommées (le vérificateur garde sur l'appel la valeur de chaque paramètre, `resolved`) ; les paramètres `&` (la case garde l'adresse de la variable de l'appelant) ; plusieurs résultats (`a, b = f()`) ; `quit` ; `is a letter`, `is a digit` ; les verbes sur un champ ou un élément (`add t to my tokens`). Pour le reste, elle répond `skip NOT YET: …` et n'écrit rien.
+- Le test compile avec elle chaque fichier du projet et chaque exemple de la doc ; pour les **271 programmes** qu'elle sait compiler (199 en v1.7), le programme obtenu affiche exactement la même chose (sortie, erreurs, code de sortie) que celui du compilateur.
 
-## La suite
+## Le point fixe (v1.8)
 
-Le générateur en Paragraph pour `try_it`, les actions, `nothing`, les dates et le reste. Quand il saura compiler `bootstrap/*.parag`, le compilateur en Paragraph pourra se compiler lui-même.
+```sh
+npm run test:self     # environ 5 minutes, sous macOS
+```
+
+```text
+stage 0: the compiler in JavaScript compiles compile.parag… 8 s
+stage 1: compile.parag compiles itself… 90 s
+stage 2: the compiler made by stage 1 compiles compile.parag… 90 s
+ok: stage 1 and stage 2 are the same (210405 lines of assembly)
+tokens.parag, compiled by stage 0 and by stage 1… 1 s
+tree.parag, compiled by stage 0 and by stage 1… 13 s
+types.parag, compiled by stage 0 and by stage 1… 110 s
+ok: the compiler in Paragraph compiles itself
+```
+
+- **Stage 0** : le compilateur en JavaScript compile `bootstrap/compile.parag` (le compilateur en Paragraph : lexer, parser, vérificateur, générateur).
+- **Stage 1** : ce programme compile `compile.parag` ; on assemble ce qu'il écrit.
+- **Stage 2** : le programme obtenu compile encore `compile.parag`. Son assembleur est **identique** à celui du stage 1 : le compilateur en Paragraph, compilé par lui-même, fait exactement ce qu'il fait quand le compilateur en JavaScript l'a compilé.
+- Le lexer, le parser et le vérificateur compilés par le stage 1 donnent aussi les mêmes tokens, les mêmes arbres et les mêmes types que ceux compilés par le compilateur en JavaScript, pour tous les fichiers du projet.
+
+Ce qui reste :
+
+- **la vitesse** : le compilateur en Paragraph met environ 90 secondes à se compiler (le compilateur en JavaScript : 8 secondes) ;
+- **le reste du langage** dans le générateur en Paragraph : les actions, les dates, les `List` et `Set`, les `Document`, les nombres larges, les tâches, les minuteurs… (il ne les utilise pas lui-même ; il répond `skip NOT YET` pour les programmes qui s'en servent).

@@ -48,6 +48,12 @@ this is class Node with :
   extra is array of Node = [],
   # what the generated code must do when this value is stored (written by the checker): "check:2"… #
   store is text = "",
+  # a value that goes into a box remembering its type (a union like "int or text"): the type it has #
+  box is text = "",
+  # a boxed variable read where its type is known: the value inside the box #
+  unbox is bool = false,
+  # the values of a call, one per parameter (named ones in place, default ones added) #
+  resolved is array of Node = [],
 
   # a field that holds a node (or a leaf, a list…) #
   define attach with role, child to_do

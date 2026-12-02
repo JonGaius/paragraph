@@ -1,7 +1,7 @@
 # Paragraph — Spécification du langage
 
 > Statut : v1.0 — document de référence pour le compilateur.
-> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.7.
+> Implémentation : compilateur écrit en JavaScript (Node), qui produit de l'assembleur x86-64 pour macOS. Version du compilateur : 1.8.
 > Extension de fichier : `.parag`
 
 ---
@@ -2108,7 +2108,8 @@ Hello, I am Ana
 | v1.5 ✅ | `gives` (dire ce qu'une fonction donne), `take … from` (plusieurs champs d'un coup). Début du *bootstrap* : le lexer et le parser écrits en Paragraph (`bootstrap/lexer.parag`, `bootstrap/parser.parag`), qui donnent les mêmes tokens et le même arbre que `src/lexer.js` et `src/parser.js`. Ce qu'il a demandé au langage : comparer des textes et des lettres, tableaux sur plusieurs lignes, plusieurs résultats d'une méthode, récursion sans résultat |
 | v1.6 ✅ | `c is a letter` (toutes les langues), `c is a digit` ; `{return}` ; un calcul devant `of` (`first n - 1 of t`) ; une plage ne compte à rebours qu'avec un pas négatif (`3 to 1 step -1`) ; paramètres typés (`names is array of text = []`) ; une fonction d'un autre fichier a ses propres variables, même si le programme a les mêmes noms |
 | v1.7 ✅ | `at` et `empty` ne sont plus réservés ; `"#"` dans un commentaire ; une partie vide `t[k to k - 1]` ; le vérificateur en Paragraph relie la bibliothèque standard ; **première version du générateur en Paragraph** (`bootstrap/codegen.parag`) : nombres, textes, variables, calculs, conditions, boucles, fonctions, tableaux et dictionnaires, classes, capacités et polymorphisme ; ses programmes affichent la même chose que ceux du compilateur |
-| après | Le générateur en Paragraph complet (`try_it`, actions, dates, `nothing`…), puis le compilateur qui se compile lui-même. Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
+| v1.8 ✅ | **Le compilateur en Paragraph se compile lui-même** (point fixe : compilé par lui-même, il écrit exactement le même assembleur ; `npm run test:self`). Le générateur en Paragraph apprend `try_it` et `retry`, `nothing`, `safe`, `is`, les unions, `as`, `$args`, les fichiers, les valeurs par défaut et nommées, `&`, plusieurs résultats, `quit`, une routine par version d'une fonction |
+| après | Un compilateur en Paragraph plus rapide ; le reste du langage dans son générateur (actions, dates, `List`, `Document`, nombres larges, tâches…). Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
 
 ---
 

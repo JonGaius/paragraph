@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-02 — v1.8 : Paragraph se compile lui-même
+
+- **Fait** : le générateur en Paragraph apprend `try_it` / `if_wrong` / `if_good` / `anyway` et `retry`, `nothing`, `safe`, `x is T`, les unions (boîtes notées par le vérificateur : `box`, `unbox`), `as` (et `as hex`), `$args` et les autres valeurs du système, les fichiers, les valeurs par défaut et nommées (`resolved`), les paramètres `&`, plusieurs résultats, `quit`, `is a letter`, les verbes sur un champ (`add t to my tokens`), et une routine par version d'une fonction (le vérificateur revérifie le corps avec les types de chaque version, `recheck`). 271 programmes compilés avec lui, chacun identique (199 avant).
+- **Le point fixe** : le compilateur en Paragraph compile ses propres sources ; le programme obtenu les recompile et écrit exactement le même assembleur (210 405 lignes). Le lexer, le parser et le vérificateur qu'il compile donnent les mêmes résultats sur tous les fichiers du projet. Nouveau test : `npm run test:self` (environ 5 minutes). Corrigé dans le test du générateur : chaque programme tourne dans son propre dossier vide.
+- **Prochaine étape** : la vitesse (il met 90 s à se compiler, contre 8 s pour le compilateur en JavaScript), puis le reste du langage dans son générateur (actions, dates, `List`, `Document`…).
+
 ## 2026-12-01 — v1.7
 
 - **Fait, dans le langage** : `at` et `empty` ne sont plus réservés (ils ne comptent qu'à leur place : `put 5 in m at "a"`, `t is empty`) ; un texte entre guillemets dans un commentaire est sauté en entier (`# the "#" sign #`) ; un texte seul avant `define` explique où mettre la description d'une fonction.
