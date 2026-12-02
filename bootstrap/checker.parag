@@ -1490,6 +1490,7 @@ this is class Checker with :
       for_each element in n.field("items").kids do
         t = my value(element, allow_empty: true, allow_union: true)
         if t != target and not my fits_union(target, t): my fail("an {expected} cannot contain {article(t)}", element)
+        my coerce(element, target)
       end
       return expected
     end
@@ -1689,6 +1690,7 @@ this is class Checker with :
     shown_node.set_text("name", shown_name)
     shown_node.attach("args", n.field("args"))
     args = my resolve_arguments(first_fn, shown_node)
+    n.resolved = shown_node.resolved
     types is array of text = []
     refs is array of bool = []
     k = 0
@@ -1773,6 +1775,8 @@ this is class Checker with :
     rule_call.set_list("args", [arg])
     keys.attach("body", rule_call)
     key = element_of(my value(keys))
+    # the generator makes the keys with this "each" #
+    n.extra = [keys]
     if not is_number(key) and not is_text(key): my fail("a rule for {quote}by{quote} gives a number or a text for each item, not {article(key)}", by)
     return key
   end
@@ -3759,6 +3763,7 @@ this is class Checker with :
         item = element_of(t)
         nothing_ok = v == "nothing" and (item == "anything" or union_members(item) contains "nothing")
         if v != item and not nothing_ok and not my fits_union(item, v): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+        my coerce(n.field("value"), item)
         if at_node.kind != "#null": my whole_number(at_node, "the position of {quote}add … at{quote}")
         return
       end
@@ -3803,6 +3808,7 @@ this is class Checker with :
       v = my value(n.field("value"), allow_union: true)
       union_item = is_union(element_of(t)) and (v == "nothing" or my fits_union(element_of(t), v))
       if my unify(element_of(t), v) == "" and not union_item: my fail("{article(t)} cannot contain {article(v)}", n.field("value"))
+      my coerce(n.field("value"), element_of(t))
       return
     end
     if kind == "RemovePick" do
@@ -3831,6 +3837,7 @@ this is class Checker with :
       v = my value(n.field("value"))
       if my unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("key"))
       if my unify(map_value(t), v) != map_value(t): my fail("the values of {article(t)} are not {article(v)}s", n.field("value"))
+      my coerce(n.field("value"), map_value(t))
       return
     end
     if kind == "IndexAssign" do
@@ -3845,6 +3852,7 @@ this is class Checker with :
       my whole_number(n.field("index"), "a position")
       v = my value(n.field("value"))
       if my unify(element_of(t), v) != element_of(t): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+      my coerce(n.field("value"), element_of(t))
       return
     end
     if kind == "Clear" or kind == "Reverse" do
@@ -4311,6 +4319,19 @@ this is class Checker with :
     my in_other_file = f.node.value starts_with "module:"
     if self_type != "" and f.owner != "" and my find_class(f.owner).node.value starts_with "module:": my in_other_file = true
     try_it do
+      if f.owner starts_with "#action" do
+        info has my find_action(f.owner[8 to size of f.owner] as int)
+        if size of info.capture_names > 0 do
+          for_each k in 1 to size of info.capture_names do
+            if info.capture_names[k] == "#my" do
+              my self_type = info.capture_types[k]
+            else do
+              my define_name(info.capture_names[k], "captured", info.capture_types[k], f.node.line, f.node.column, false)
+              my assign_name(info.capture_names[k])
+            end
+          end
+        end
+      end
       if size of params.kids > 0 do
         for_each k in 1 to size of params.kids do
           param has params.kids[k]

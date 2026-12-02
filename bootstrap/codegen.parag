@@ -48,6 +48,8 @@ define is_map_type with t gives bool: return t starts_with "map of " and not (t 
 define is_collection_type with t gives bool: return is_array_type(t) or is_map_type(t)
 define is_words_type with t gives bool: return t == "text" or t == "letter"
 define is_path_type with t gives bool: return t == "File" or t == "Folder"
+# an action (to_do) or a function used as a value; several kinds are written "action#1|function#f" #
+define is_callable_type with t gives bool: return t starts_with "action#" or t starts_with "function#"
 
 # "(int or nothing)" → "int or nothing" #
 define without_parentheses with t gives text to_do
@@ -181,12 +183,15 @@ this is class Generator with :
   class_lines is array of text = [],
   path_node is Node = new Node("#null"),
   refs is array of text = [],
+  callables is array of text = [],
+  value_functions is array of text = [],
 
   define not_yet with what gives text: oops "NOT YET: {what}"
 
   # the types this version can work with: simple ones, objects of classes, arrays and maps of them #
   define can_use with t gives bool to_do
     if SIMPLE_TYPES contains t: return true
+    if is_callable_type(t): return true
     if is_union_type(t) do
       for_each part in union_parts(t) do
         if part != "nothing" and not my can_use(part): return false
@@ -395,6 +400,7 @@ this is class Generator with :
     if t == "bool": line = "    .quad 3, 0, 0"
     if t == "File": line = "    .quad 17, 0, 0"
     if t == "Folder": line = "    .quad 18, 0, 0"
+    if is_callable_type(t): line = "    .quad 26, 0, 0"
     if is_array_type(t): line = "    .quad 5, {my description(element_type(t))}, 0"
     if is_map_type(t): line = "    .quad 6, {my description(key_type(t))}, {my description(value_type(t))}"
     if my checker.is_class(t) and not is_union_type(t): line = "    .quad 7, {my class_description(t)}, 0"
@@ -678,7 +684,26 @@ this is class Generator with :
       return
     end
     if kind == "Variable" do
-      my emit("movsd xmm0, {my place_of(n.field("name").value)}")
+      name = n.field("name").value
+      if n.vtype starts_with "function#" and not (my names contains name) and not (my constant_names contains name) do
+        # a function named without parentheses: a block that holds its number #
+        my emit("lea rax, [rip + {my callable_block("{my function_id(name)}")}]")
+        my emit("movq xmm0, rax")
+        return
+      end
+      my emit("movsd xmm0, {my place_of(name)}")
+      return
+    end
+    if kind == "Action" do
+      my action_value(n)
+      return
+    end
+    if kind == "Each" do
+      my each_becomes(n)
+      return
+    end
+    if kind == "CallValue" do
+      my value_call(n, n.extra[1])
       return
     end
     if kind == "Letter" do
@@ -957,13 +982,128 @@ this is class Generator with :
     my emit("movq xmm0, rax")
   end
 
+  #
+    sorted of t by …, top of t by …: by a field of the objects, or by the keys a rule gives (made by the
+    "each" the checker wrote in n.extra)
+  #
+  define sorted_by with n, word, holder, name to_do
+    t = holder.vtype
+    item = element_type(t)
+    by_keys = size of n.extra > 0
+    keys has nothing_node()
+    kind = ""
+    index = 0
+    if by_keys do
+      keys has n.extra[1]
+      kind = element_type(keys.vtype)
+    else do
+      by_name = n.field("by").field("name").value
+      index = my field_index(item, by_name)
+      kind = my checker.find_field(item, by_name).vtype
+    end
+    my give_value(holder)
+    if by_keys: my give_value(keys)
+    if word == "sorted" do
+      if not by_keys: my give_raw("{index}")
+      my give_kind(kind)
+      my give_raw("0")
+      if by_keys do
+        my call_runtime("pg_array_sorted_by_keys", 4)
+      else do
+        my call_runtime("pg_array_sorted_by", 4)
+      end
+    but if word == "top" or word == "bottom" do
+      if n.field("count").kind != "#null" do
+        my give_value(n.field("count"))
+      else do
+        my give_number("-1")
+      end
+      if word == "top" do
+        my give_raw("1")
+      else do
+        my give_raw("0")
+      end
+      if not by_keys: my give_raw("{index}")
+      my give_kind(kind)
+      my give_context(n, name)
+      if by_keys do
+        my call_runtime("pg_array_top_by_keys", 6)
+      else do
+        my call_runtime("pg_array_top_by", 6)
+      end
+    else do
+      my not_yet("{word} of … by")
+    end
+    my emit("movq xmm0, rax")
+  end
+
+  # each x of t becomes …: a new array, one value for each item of t #
+  define each_becomes with n to_do
+    holder has n.field("collection")
+    t = holder.vtype
+    words = is_words_type(t)
+    if not words and not is_array_type(t): my not_yet("each in {t}")
+    top = my new_label("each")
+    done = my new_label("each_done")
+    collection = my hidden_slot()
+    result = my hidden_slot()
+    total = my hidden_slot()
+    index = my hidden_slot()
+    my expression(holder)
+    my emit("movsd {my slot_text(collection)}, xmm0")
+    my call_runtime("pg_array_new", 0)
+    my emit("mov {my slot_text(result)}, rax")
+    my give_slot(collection)
+    if words do
+      my call_runtime("pg_text_size", 1)
+    else do
+      my call_runtime("pg_array_size", 1)
+    end
+    my emit("mov {my slot_text(total)}, rax")
+    my emit("mov rax, qword ptr [rip + {my number_label("1")}]")
+    my emit("mov {my slot_text(index)}, rax")
+    item_name = n.field("name").value
+    item_slot = my slot_of(item_name)
+    if words do
+      my note_type(item_name, "letter")
+    else do
+      my note_type(item_name, element_type(t))
+    end
+    my place(top)
+    my emit("movsd xmm0, {my slot_text(index)}")
+    my emit("ucomisd xmm0, {my slot_text(total)}")
+    my emit("ja {done}")
+    my give_slot(collection)
+    my give_slot(index)
+    if words do
+      my call_runtime("pg_text_letter_at", 2)
+    else do
+      my call_runtime("pg_array_item", 2)
+    end
+    my emit("mov {my slot_text(item_slot)}, rax")
+    my give_slot(result)
+    my copied_value(n.field("body"))
+    my emit("movq rax, xmm0")
+    my push_rax()
+    my call_runtime("pg_array_push", 2)
+    my emit("movsd xmm0, {my slot_text(index)}")
+    my emit("addsd xmm0, qword ptr [rip + {my number_label("1")}]")
+    my emit("movsd {my slot_text(index)}, xmm0")
+    my emit("jmp {top}")
+    my place(done)
+    my emit("movsd xmm0, {my slot_text(result)}")
+  end
+
   # the words of the library: size of t, first 2 of t, sorted of t… #
   define library with n to_do
     word = n.field("name").value
     holder has n.field("arg")
     t = holder.vtype
     name = my name_of(holder, t)
-    if n.field("by").kind != "#null": my not_yet("{word} of … by")
+    if n.field("by").kind != "#null" do
+      my sorted_by(n, word, holder, name)
+      return
+    end
     if n.field("where").kind != "#null" do
       my where_loop(n, name)
       return
@@ -1422,6 +1562,8 @@ this is class Generator with :
 
   define label_of with f gives text to_do
     if f.owner == "": return "L_fn_{join split f.name by "." with "_"}"
+    if f.owner starts_with "#action": return "L_action_{f.owner[8 to size of f.owner]}"
+    if f.owner == "#value": return "L_value_{join split f.name by "." with "_"}"
     return "L_m_{f.owner}_{f.name}"
   end
 
@@ -1545,8 +1687,98 @@ this is class Generator with :
   define call_function with n to_do
     name = n.field("name").value
     f has my checker.find_function(name)
+    if f.name == "" and is_callable_type(my type_of(name)) do
+      callee has new Node("Variable", line: n.line, column: n.column, placed: true)
+      callee.set_text("name", name)
+      callee.vtype = my type_of(name)
+      my value_call(n, callee)
+      return
+    end
     if f.name == "": my not_yet("a call of {quote}{name}{quote}")
     my call_routine(f, n, nothing_node(), -1, "")
+  end
+
+  # the block of an action that takes nothing from around it, or of a function used as a value: its number #
+  define callable_block with id gives text to_do
+    if not (my callables contains id): add id to my callables
+    return "L_callable_{id}"
+  end
+
+  # the number of a function used as a value (the actions have 1, 2, 3…) #
+  define function_id with name gives int to_do
+    if not (my value_functions contains name): add name to my value_functions
+    return 1000000 + position of name in my value_functions
+  end
+
+  # to_do … end: the address of a block, its number then a copy of each variable it reads #
+  define action_value with n to_do
+    info has my checker.find_action(n.value as int)
+    count = size of info.capture_names
+    if count == 0 do
+      my emit("lea rax, [rip + {my callable_block(n.value)}]")
+      my emit("movq xmm0, rax")
+      return
+    end
+    env = my hidden_slot()
+    my give_raw("{count + 1}")
+    my call_runtime("pg_env_new", 1)
+    my emit("mov {my slot_text(env)}, rax")
+    my emit("mov qword ptr [rax], {n.value}")
+    for_each k in 1 to count do
+      my emit("movsd xmm0, {my place_of(info.capture_names[k])}")
+      if is_collection_type(info.capture_types[k]): my copy_value(info.capture_types[k])
+      my emit("mov rax, {my slot_text(env)}")
+      my emit("movsd qword ptr [rax + {8 * k}], xmm0")
+    end
+    my emit("movsd xmm0, {my slot_text(env)}")
+  end
+
+  #
+    f(3) or do_it f, where f holds an action or a function: its block is the hidden first argument of
+    the routine. When f can hold several kinds, the number in its block chooses the routine.
+  #
+  define value_call with call, callee to_do
+    entries is array of Fn = []
+    ids is array of text = []
+    for_each m in split callee.vtype by "|" do
+      if m starts_with "action#" do
+        add my checker.find_action(m[8 to size of m] as int).fn to entries
+        add m[8 to size of m] to ids
+      else do
+        add my checker.function_value(m[10 to size of m]) to entries
+        add "{my function_id(m[10 to size of m])}" to ids
+      end
+    end
+    first has entries[1]
+    keys is array of text = []
+    for_each a in my given_of(call, first) do
+      mark = ""
+      if a.field("byRef").value == "true": mark = "&"
+      add mark + a.field("value").vtype to keys
+    end
+    key = join keys with ","
+    callee_slot = my hidden_slot()
+    my expression(callee)
+    my emit("movsd {my slot_text(callee_slot)}, xmm0")
+    if size of entries == 1 do
+      my call_with(first, call, nothing_node(), callee_slot, my routine_for(first, my spec_of(first, key)))
+      return
+    end
+    rows is array of text = []
+    for_each k in 1 to size of entries: add "{ids[k]}, {my routine_for(entries[k], my spec_of(entries[k], key))}" to rows
+    table = my new_label("dispatch")
+    add "{table}:" to my class_lines
+    add "    .quad {join rows with ", "}" to my class_lines
+    routine_slot = my hidden_slot()
+    shown = "the action"
+    if callee.kind == "Variable": shown = callee.field("name").value
+    my give_slot(callee_slot)
+    my give_address(table)
+    my give_raw("{size of rows}")
+    my give_context(call, shown)
+    my call_runtime("pg_callable_dispatch", 4)
+    my emit("mov {my slot_text(routine_slot)}, rax")
+    my call_routine_at(first, call, callee_slot, my slot_text(routine_slot))
   end
 
   # o.f(…): the object is the first argument of the routine #
@@ -2056,9 +2288,10 @@ this is class Generator with :
       return
     end
     if kind == "DoIt" do
-      call has n.field("expression")
-      if call.kind != "Call": my not_yet("do_it on {call.kind}")
-      my call_function(call)
+      call has new Node("Call", line: n.line, column: n.column, placed: true)
+      no_args is array of Node = []
+      call.set_list("args", no_args)
+      my value_call(call, n.field("expression"))
       return
     end
     my not_yet(kind)
@@ -2208,7 +2441,26 @@ this is class Generator with :
       return
     end
     if kind == "Sort" do
-      if n.field("by").kind != "#null": my not_yet("sort … by")
+      if n.field("by").kind != "#null" do
+        my give_slot_of(spot)
+        descending = "0"
+        if n.field("descending").value == "true": descending = "1"
+        if size of n.extra > 0 do
+          keys has n.extra[1]
+          my give_value(keys)
+          my give_kind(element_type(keys.vtype))
+          my give_raw(descending)
+          my call_runtime("pg_array_sort_by_keys", 4)
+          return
+        end
+        item = element_type(t)
+        by_name = n.field("by").field("name").value
+        my give_raw("{my field_index(item, by_name)}")
+        my give_kind(my checker.find_field(item, by_name).vtype)
+        my give_raw(descending)
+        my call_runtime("pg_array_sort_by", 4)
+        return
+      end
       my give_slot_of(spot)
       my give_kind(element_type(t))
       if n.field("descending").value == "true" do
@@ -2551,18 +2803,33 @@ this is class Generator with :
       # an error in a function of a used file names that file #
       my file_name = my main_file
       written = f.node.value
-      if f.owner != "": written = my checker.find_class(f.owner).node.value
+      if f.owner != "" and not (f.owner starts_with "#"): written = my checker.find_class(f.owner).node.value
       if written starts_with "module:" do
         prefix = written[8 to size of written]
         if my checker.module_prefixes contains prefix: my file_name = my checker.module_files[position of prefix in my checker.module_prefixes]
       end
       count = size of f.node.field("params").kids
-      if f.owner != "" do
+      if f.owner starts_with "#" do
+        my slot_of("#env")
+        count = count + 1
+      but if f.owner != "" do
         my slot_of("#my")
         count = count + 1
       end
       for_each p in f.node.field("params").kids: my slot_of(p.field("name").value)
       my note_param_types(f, sp)
+      if f.owner starts_with "#action" do
+        # what the action took from around it: copied from its block into the frame #
+        info has my checker.find_action(f.owner[8 to size of f.owner] as int)
+        k = 0
+        for_each name in info.capture_names do
+          k = k + 1
+          my emit("mov rax, {my place_of("#env")}")
+          my emit("mov rax, qword ptr [rax + {8 * k}]")
+          my emit("mov {my slot_text(my slot_of(name))}, rax")
+          if name != "#my": my note_type(name, info.capture_types[k])
+        end
+      end
       my block(f.node.field("body"))
       my finish_routine(my queue_ids[done_count], false, count)
     end
@@ -2583,6 +2850,10 @@ this is class Generator with :
     end
     for_each l in my description_lines: add l to out
     for_each l in my class_lines: add l to out
+    for_each id in my callables do
+      add "L_callable_{id}:" to out
+      add "    .quad {id}" to out
+    end
     add "L_main_rbp:" to out
     add "    .quad 0" to out
     k = 0
