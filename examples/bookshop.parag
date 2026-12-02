@@ -1,6 +1,8 @@
 #
   The bookshop: a tour of Paragraph, one part for each chapter of the documentation.
   Run it with: paragraph examples/bookshop.parag
+  
+  Github: https://github.com/JonGaius/paragraph
 #
 
 bof
