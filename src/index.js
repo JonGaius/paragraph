@@ -37,7 +37,7 @@ export function compile(source, options = {}) {
     linkModules(ast, { dir, sources, prelude: PRELUDE });
     const exists = (path) => existsSync(resolve(dir, path));
     const { program, slots, functions, actions, globals, warnings, tests, classes, choices, tasks, watchedSlots, abilities } = check(ast, { file: options.file, exists });
-    options.warnings?.push(...warnings);
+    options.warnings?.push(...(languageOf(source) === 'fr' ? warnings.map(frenchMessage) : warnings));
     const children = [];
     const chain = options.chain ?? (options.file ? [resolve(dir, options.file)] : []);
     // launch "hello.parag": hello.parag is compiled now, and its assembly added to this one (v0.17)
@@ -63,7 +63,7 @@ export function compile(source, options = {}) {
       }
       return `_pg_${prefix}main`;
     };
-    let assembly = generate(program, { ...options, dir, nodePath: process.execPath, cliPath: CLI, compileChild, slots, functions, actions, globals, tests, classes, choices, tasks, watchedSlots, abilities });
+    let assembly = generate(program, { ...options, french: languageOf(source) === 'fr', dir, nodePath: process.execPath, cliPath: CLI, compileChild, slots, functions, actions, globals, tests, classes, choices, tasks, watchedSlots, abilities });
     if (options.prefix) assembly = withPrefix(assembly, options.prefix);
     const all = [assembly, ...children].join('\n');
     return options.target === 'linux' && !options.prefix ? forLinux(all) : all;

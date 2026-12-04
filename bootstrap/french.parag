@@ -1,0 +1,210 @@
+#
+  The messages of the compiler for a program written in French (v1.9), like src/french.js: the sentence
+  in French (src/french-messages.txt), then the words of Paragraph between quotes in French.
+
+  load_french_messages reads the file once. Each message is kept as three texts: its English pieces
+  (joined by a new line, one between two pieces: where a $1, $2… goes), the numbers of its $1, $2… in
+  order ("12"), and its French sentence.
+#
+use french_message, french_of_words from "lexer.parag"
+
+# the messages of the file (path: src/french-messages.txt), three texts for each #
+public define load_french_messages with path gives array of text to_do
+  messages is array of text = []
+  content = ""
+  try_it do
+    content = read new File(path)
+  if_wrong do
+    content = ""
+  end
+  english = ""
+  has_english = false
+  for_each line in split content by "{newline}" do
+    if line starts_with "en " do
+      english = line[4 to size of line]
+      has_english = true
+    but if line starts_with "fr " and has_english do
+      pieces = ""
+      numbers = ""
+      piece = ""
+      k = 1
+      while k <= size of english do
+        c = english[k]
+        if c == '$' and k < size of english and english[k + 1] is a digit do
+          pieces = pieces + piece + "{newline}"
+          numbers = numbers + english[k + 1]
+          piece = ""
+          k = k + 2
+        else do
+          piece = piece + c
+          k = k + 1
+        end
+      end
+      add pieces + piece to messages
+      add numbers to messages
+      add line[4 to size of line] to messages
+      has_english = false
+    end
+  end
+  return messages
+end
+
+# the message in French: the sentence, then the words between quotes #
+public define french_text with messages is array of text, message is text gives text to_do
+  sentence, found = translate(messages, message, 0)
+  if not found: sentence = message
+  return french_message(sentence)
+end
+
+# the French sentence of a message, and whether the file has it #
+public define french_sentence with messages is array of text, message is text gives text, bool to_do
+  sentence, found = translate(messages, message, 0)
+  return sentence, found
+end
+
+# the parts of a message that take the place of $1, $2…, and whether the message has this shape #
+define match_parts with literals is array of text, message is text gives array of text, bool to_do
+  parts is array of text = []
+  first = literals[1]
+  if not (message starts_with first): return parts, false
+  if size of literals == 1: return parts, message == first
+  at = size of first + 1
+  for_each k in 2 to size of literals do
+    literal = literals[k]
+    part = ""
+    if k == size of literals do
+      if size of message - size of literal + 1 < at or not (message ends_with literal): return parts, false
+      part = message[at to size of message - size of literal]
+    else do
+      rest = message[at to size of message]
+      found = 1
+      if literal != "": found = position of literal in rest
+      if found == 0: return parts, false
+      part = rest[1 to found - 1]
+      at = at + found - 1 + size of literal
+    end
+    # a part between quotes ("$1") is a name: it has no quote inside #
+    if literals[k - 1] ends_with "{quote}" and literal starts_with "{quote}" and part contains "{quote}": return parts, false
+    add part to parts
+  end
+  return parts, true
+end
+
+# the message in French, and whether a message of the file has its shape (the longest one wins) #
+define translate with messages is array of text, message is text, depth is int gives text, bool to_do
+  best = 0
+  best_score = -1
+  best_parts is array of text = []
+  m = 1
+  while m <= size of messages do
+    literals = split messages[m] by "{newline}"
+    score = size of messages[m] - size of messages[m + 1]
+    if score > best_score do
+      parts, found = match_parts(literals, message)
+      if found do
+        best = m
+        best_score = score
+        best_parts = parts
+      end
+    end
+    m = m + 3
+  end
+  if best == 0: return message, false
+  numbers = messages[best + 1]
+  french = messages[best + 2]
+  out = ""
+  i = 1
+  while i <= size of french do
+    c = french[i]
+    if c == '$' and i < size of french and french[i + 1] is a digit do
+      wanted = french[i + 1]
+      k = position of wanted in numbers
+      if k > 0: out = out + translate_part(messages, best_parts[k], depth)
+      i = i + 2
+    else do
+      out = out + c
+      i = i + 1
+    end
+  end
+  return out, true
+end
+
+# a part of a message: one of the messages of the file, a type or words of Paragraph, else as it is #
+define translate_part with messages is array of text, part is text, depth is int gives text to_do
+  if part == "": return part
+  if depth < 3 do
+    sentence, found = translate(messages, part, depth + 1)
+    if found: return sentence
+  end
+  words, known = french_words(part)
+  if known: return words
+  return part
+end
+
+# "an int or nothing" → "un entier ou rien"; not known when a word is not a word of Paragraph (a name…) #
+define french_words with words_text is text gives text, bool to_do
+  french_of = french_of_words()
+  type_words is map of text to text = {"address": "adresse", "action": "action", "number": "nombre",
+    "anything": "n'importe quoi", "nothing": "rien", "tinyint": "tinyint", "smallint": "smallint",
+    "bigint": "bigint", "exact": "exact"}
+  feminine = ["lettre", "Liste", "Heure", "DateHeure", "Durée", "Date", "action", "adresse", "fonction"]
+  opens is array of text = []
+  words is array of text = []
+  closes is array of text = []
+  articles is array of bool = []
+  known = false
+  for_each w in split words_text by " " do
+    open = ""
+    if w starts_with "(": open = "("
+    core = w[size of open + 1 to size of w]
+    close = ""
+    if core ends_with ")": close = ")"
+    if close == "" and core ends_with ",": close = ","
+    core = core[1 to size of core - size of close]
+    add open to opens
+    add close to closes
+    if core == "a" or core == "an" do
+      add "" to words
+      add true to articles
+      known = true
+    but if type_words contains core do
+      add type_words[core] to words
+      add false to articles
+      known = true
+    but if french_of contains core do
+      add french_of[core] to words
+      add false to articles
+      known = true
+    but if is_class_name(core) do
+      add core to words
+      add false to articles
+    else do
+      return words_text, false
+    end
+  end
+  if not known: return words_text, false
+  out = ""
+  for_each i in 1 to size of words do
+    word = words[i]
+    if articles[i] do
+      word = "un"
+      if i < size of words and feminine contains words[i + 1]: word = "une"
+    end
+    if i > 1: out = out + " "
+    out = out + opens[i] + word + closes[i]
+  end
+  return out, true
+end
+
+# A capital letter, then letters, digits or _ (A to Z, a to z), like a class #
+define is_class_name with word is text gives bool to_do
+  if word == "": return false
+  first = code of word[1]
+  if first < 65 or first > 90: return false
+  for_each k in 2 to size of word do
+    c = code of word[k]
+    ok = (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95
+    if not ok: return false
+  end
+  return true
+end

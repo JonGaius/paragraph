@@ -501,8 +501,202 @@ static PgArray *arr(V v) { return (PgArray *)(uintptr_t)v; }
 static PgMap *map(V v) { return (PgMap *)(uintptr_t)v; }
 static V from_ptr(void *p) { return (V)(uintptr_t)p; }
 
+// ---------- a program written in French (v1.9) ----------
+// A program whose bof says langue = "fr" calls pg_french() first: the runtime then gives its messages,
+// true / false / nothing, the names of the months and of the days, in French. The French formats take
+// the same values in the same order as the English ones ("%.0s" skips one that French does not need).
+
+static int french = 0;
+
+void pg_french(void) { french = 1; }
+
+#define FR(english, in_french) (french ? (in_french) : (english))
+
+static const char *FRENCH_TEXTS[][2] = {
+  { "%.15g does not fit in %s %s (%s)", "%.15g ne tient pas dans un %.0s%s (%s)" },
+  { "%.15g does not fit in a bigint (-9223372036854775808 to 9223372036854775807)", "%.15g ne tient pas dans un bigint (-9223372036854775808 à 9223372036854775807)" },
+  { "%.15g does not fit in an unsigned bigint (0 to 18446744073709551615)", "%.15g ne tient pas dans un unsigned bigint (0 à 18446744073709551615)" },
+  { "%.15g is not a whole number, it cannot go in %s %s", "%.15g n'est pas un nombre entier, il ne peut pas aller dans un %.0s%s" },
+  { "%.15g is not a whole number, it has no %s writing", "%.15g n'est pas un nombre entier, il ne s'écrit pas en %s" },
+  { "%.15g is not the code of a letter (1 to 1114111)", "%.15g n'est pas le code d'une lettre (1 à 1114111)" },
+  { "%.15g is too big for an exact number", "%.15g est trop grand pour un nombre exact" },
+  { "%lld does not fit in an unsigned bigint (0 to 18446744073709551615)", "%lld ne tient pas dans un unsigned bigint (0 à 18446744073709551615)" },
+  { "%llu does not fit in a bigint (-9223372036854775808 to 9223372036854775807)", "%llu ne tient pas dans un bigint (-9223372036854775808 à 9223372036854775807)" },
+  { "%s %lld has %lld days, there is no day %lld", "%s %lld a %lld jours, il n'y a pas de jour %lld" },
+  { "%s has %lld item%s, there is no item %lld", "%s a %lld élément%s, il n'y a pas d'élément %lld" },
+  { "%s has %lld letter%s, there is no letter %lld", "%s a %lld lettre%s, il n'y a pas de lettre %lld" },
+  { "%s has no key %s", "%s n'a pas de clé %s" },
+  { "%s has no version for %s", "%s n'a pas de version pour %s" },
+  { "%s holds an unknown action", "%s contient une action inconnue" },
+  { "%s is empty", "%s est vide" },
+  { "%s is empty, it has no average", "%s est vide : pas de moyenne" },
+  { "%s is empty, it has no first item", "%s est vide : pas de premier élément" },
+  { "%s is empty, it has no first letter", "%s est vide : pas de première lettre" },
+  { "%s is empty, it has no last item", "%s est vide : pas de dernier élément" },
+  { "%s is empty, it has no last letter", "%s est vide : pas de dernière lettre" },
+  { "%s is empty, there is no item %lld", "%s est vide, il n'y a pas d'élément %lld" },
+  { "%s is empty, there is nothing to pick", "%s est vide, il n'y a rien à prendre" },
+  { "%s is empty: it has no letter", "%s est vide : pas de lettre" },
+  { "%s is not in %s", "%s n'est pas dans %s" },
+  { "%s is paused: it can never end (resume it first)", "%s est en pause : elle ne peut pas finir (reprends-la d'abord)" },
+  { "%s was stopped: it has no result", "%s a été arrêtée : elle n'a pas de résultat" },
+  { "\"%s\" does not fit in %s %s", "\"%s\" ne tient pas dans un %.0s%s" },
+  { "\"%s\" does not fit in an unsigned bigint", "\"%s\" ne tient pas dans un unsigned bigint" },
+  { "\"%s\" has more than 6 digits after the dot", "\"%s\" a plus de 6 chiffres après le point" },
+  { "\"%s\" is a file, not a folder", "\"%s\" est un fichier, pas un dossier" },
+  { "\"%s\" is a folder, not a file", "\"%s\" est un dossier, pas un fichier" },
+  { "\"%s\" is locked: write \"unlock %s\" first", "\"%s\" est verrouillé : écris d'abord \"déverrouille %s\"" },
+  { "\"%s\" is not a date and time: write it like \"2026-11-29 14:30\"", "\"%s\" n'est pas une date et une heure : écris-la comme \"2026-11-29 14:30\"" },
+  { "\"%s\" is not a date: write it like \"2026-11-29\"", "\"%s\" n'est pas une date : écris-la comme \"2026-11-29\"" },
+  { "\"%s\" is not a duration: each number needs a unit (y, mo, w, d, h, m, s, ms)", "\"%s\" n'est pas une durée : chaque nombre a besoin d'une unité (y, mo, w, d, h, m, s, ms)" },
+  { "\"%s\" is not a duration: write it like \"2h 30m\" (y, mo, w, d, h, m, s, ms)", "\"%s\" n'est pas une durée : écris-la comme \"2h 30m\" (y, mo, w, d, h, m, s, ms)" },
+  { "\"%s\" is not a duration: write it like \"2h 30m\"", "\"%s\" n'est pas une durée : écris-la comme \"2h 30m\"" },
+  { "\"%s\" is not a number", "\"%s\" n'est pas un nombre" },
+  { "\"%s\" is not a time: write it like \"14:30\" or \"14:30:15\"", "\"%s\" n'est pas une heure : écris-la comme \"14:30\" ou \"14:30:15\"" },
+  { "\"%s\" is not a whole number", "\"%s\" n'est pas un nombre entier" },
+  { "\"%s\" is not one letter", "\"%s\" n'est pas une seule lettre" },
+  { "\"%s\" is not true or false", "\"%s\" n'est ni vrai ni faux" },
+  { "\"%s\" is too big for %s %s", "\"%s\" est trop grand pour un %.0s%s" },
+  { "\"%s\" stopped with an error", "\"%s\" s'est arrêté sur une erreur" },
+  { "\"random a to b\" needs whole numbers", "\"hasard a à b\" demande des nombres entiers" },
+  { "a Date counts whole days: to add hours or minutes, use a DateTime", "une Date compte des jours entiers : pour ajouter des heures ou des minutes, utilise une DateHeure" },
+  { "a bigint power needs an exponent of 0 or more", "une puissance de bigint demande un exposant de 0 ou plus" },
+  { "a month goes from 1 to 12, found %lld", "un mois va de 1 à 12, trouvé %lld" },
+  { "a negative number has no square root, found %.15g", "un nombre négatif n'a pas de racine carrée, trouvé %.15g" },
+  { "a part goes from a smaller position to a bigger one, found %lld to %lld", "une partie va d'une petite position à une plus grande, trouvé %lld à %lld" },
+  { "a position must be a whole number, found %.15g", "une position doit être un nombre entier, trouvé %.15g" },
+  { "a task cannot wait for itself", "une tâche ne peut pas s'attendre elle-même" },
+  { "a timer needs a duration above zero", "une minuterie a besoin d'une durée plus grande que zéro" },
+  { "an hour goes from 0 to 23, found %lld", "une heure va de 0 à 23, trouvé %lld" },
+  { "cannot divide by zero", "impossible de diviser par zéro" },
+  { "cannot find \"%s\"", "impossible de trouver \"%s\"" },
+  { "cannot get \"%s\" (no answer, or an error page)", "impossible de récupérer \"%s\" (pas de réponse, ou une page d'erreur)" },
+  { "cannot get \"%s\": the program curl is missing", "impossible de récupérer \"%s\" : le programme curl manque" },
+  { "cannot keep %lld items", "impossible de garder %lld éléments" },
+  { "cannot launch \"%s\"", "impossible de lancer \"%s\"" },
+  { "cannot read \"%s\": %s", "impossible de lire \"%s\" : %s" },
+  { "cannot take %lld items", "impossible de prendre %lld éléments" },
+  { "cannot take %lld letters", "impossible de prendre %lld lettres" },
+  { "cannot write in \"%s\": %s", "impossible d'écrire dans \"%s\" : %s" },
+  { "minutes go from 0 to 59, found %lld", "les minutes vont de 0 à 59, trouvé %lld" },
+  { "positions start at 1, found %lld", "les positions commencent à 1, trouvé %lld" },
+  { "round to 0 to 15 digits after the dot, found %.15g", "on arrondit de 0 à 15 chiffres après le point, trouvé %.15g" },
+  { "seconds go from 0 to 59, found %.15g", "les secondes vont de 0 à 59, trouvé %.15g" },
+  { "the condition is false and no timer or task is running: it can never become true", "la condition est fausse et aucune minuterie ni tâche ne tourne : elle ne peut jamais devenir vraie" },
+  { "the document has no field \"%s\"", "le document n'a pas de champ \"%s\"" },
+  { "the factorial needs a whole number, 0 or more, found %.15g", "la factorielle demande un nombre entier, 0 ou plus, trouvé %.15g" },
+  { "the folder \"%s\" does not exist", "le dossier \"%s\" n'existe pas" },
+  { "the permission \"%s\" is not given here: write \"authorize %s\" before", "la permission \"%s\" n'est pas donnée ici : écris \"autorise %s\" avant" },
+  { "the result is too big for a bigint (beyond 9223372036854775807)", "le résultat est trop grand pour un bigint (au-delà de 9223372036854775807)" },
+  { "the result is too big for an exact number (beyond 9223372036854.775807)", "le résultat est trop grand pour un nombre exact (au-delà de 9223372036854.775807)" },
+  { "the sum of %s is too big for a bigint", "la somme de %s est trop grande pour un bigint" },
+  { "there is no item %s %s in %s", "il n'y a pas d'élément %s %s dans %s" },
+  { "this JSON is not valid: something comes after the end, near \"%.10s\"", "ce JSON n'est pas valide : quelque chose vient après la fin, près de \"%.10s\"" },
+  { "this number is too big for an exact number", "ce nombre est trop grand pour un nombre exact" },
+  { "this part of the document is %s, it has no field \"%s\"", "cette partie du document est %s, elle n'a pas de champ \"%s\"" },
+  { "this part of the document is %s, it has no fields", "cette partie du document est %s, elle n'a pas de champs" },
+  { "this part of the document is %s, not a number", "cette partie du document est %s, pas un nombre" },
+  { "this part of the document is %s, not true or false", "cette partie du document est %s, ni vrai ni faux" },
+  { "this JSON has a text without its closing quote", "ce JSON a un texte sans son guillemet de fin" },
+  { "this JSON is not valid: expected a key in quotes near \"%.10s\"", "ce JSON n'est pas valide : une clé entre guillemets est attendue près de \"%.10s\"" },
+  { "this JSON is not valid: expected \":\" after the key \"%s\"", "ce JSON n'est pas valide : \":\" est attendu après la clé \"%s\"" },
+  { "this JSON is not valid: expected \",\" or \"}\" near \"%.10s\"", "ce JSON n'est pas valide : \",\" ou \"}\" est attendu près de \"%.10s\"" },
+  { "this JSON is not valid: expected \",\" or \"]\" near \"%.10s\"", "ce JSON n'est pas valide : \",\" ou \"]\" est attendu près de \"%.10s\"" },
+  { "this JSON is not valid near \"%.10s\"", "ce JSON n'est pas valide près de \"%.10s\"" },
+  // written by the generated code
+  { "cannot use \"mod\" with zero", "impossible d'utiliser \"mod\" avec zéro" },
+  { "the step of a range cannot be zero", "le pas d'une plage ne peut pas être zéro" },
+  { "this unsigned bigint is too big for a calculation (beyond 9223372036854775807)", "cet unsigned bigint est trop grand pour un calcul (au-delà de 9223372036854775807)" },
+  // the names of values in the messages
+  { "the array", "le tableau" }, { "the map", "le dictionnaire" }, { "the text", "le texte" }, { "the value", "la valeur" },
+  { "the file", "le fichier" }, { "the address", "l'adresse" }, { "the folder", "le dossier" }, { "the program", "le programme" },
+  { "the task", "la tâche" }, { "the action", "l'action" }, { "the object", "l'objet" }, { "random", "hasard" },
+  { "every", "tous_les" }, { "wait until", "attends jusqu_à" }, { "date", "date" },
+  { "nothing", "rien" }, { "a number", "un nombre" }, { "a text", "un texte" }, { "true or false", "vrai ou faux" },
+  { "a list", "une liste" }, { "a document", "un document" },
+  { "-128 to 127", "-128 à 127" }, { "-32768 to 32767", "-32768 à 32767" },
+  { "about -2.1 to 2.1 billion", "environ -2,1 à 2,1 milliards" }, { "about -9.2 to 9.2 billion billion", "environ -9,2 à 9,2 milliards de milliards" },
+  { "0 to 255", "0 à 255" }, { "0 to 65535", "0 à 65535" }, { "0 to about 4.3 billion", "0 à environ 4,3 milliards" },
+  { "0 to about 18.4 billion billion", "0 à environ 18,4 milliards de milliards" },
+  { "after", "après" }, { "before", "avant" },
+  // pause
+  { "%s has no field \"%s\"\n", "%s n'a pas de champ \"%s\"\n" },
+  { "the document has no field \"%s\"\n", "le document n'a pas de champ \"%s\"\n" },
+  { "\".\" reads a field of an object or a document", "\".\" lit un champ d'un objet ou d'un document" },
+  { "expected \"]\"", "\"]\" est attendu" },
+  { "there is no item %s (%lld items)\n", "il n'y a pas d'élément %s (%lld éléments)\n" },
+  { "there is no key %s\n", "il n'y a pas de clé %s\n" },
+  { "\"[…]\" reads an item of an array or a map", "\"[…]\" lit un élément d'un tableau ou d'un dictionnaire" },
+  { "program stopped", "programme arrêté" },
+  { "a name (x, p.name, tab[2], ages[\"Ana\"]) or \"show …\": its value\n:vars: every variable\n:resume: go on\n:end_it: stop the program",
+    "un nom (x, p.name, tab[2], ages[\"Ana\"]) ou \"montre …\" : sa valeur\n:vars : toutes les variables\n:resume : continuer\n:end_it : arrêter le programme" },
+  { "no variable here", "aucune variable ici" },
+  { "unknown variable \"%s\" here (:vars lists them; :resume goes on)\n", "variable \"%s\" inconnue ici (:vars les montre ; :resume continue)\n" },
+  { "only names can be read here, like x, p.name or tab[2]\n", "on ne lit ici que des noms, comme x, p.name ou tab[2]\n" },
+};
+
+/** The French text of an English one, in a French program (the English one when there is none). */
+static const char *tr(const char *english) {
+  if (!french) return english;
+  for (size_t i = 0; i < sizeof FRENCH_TEXTS / sizeof FRENCH_TEXTS[0]; i++) {
+    if (strcmp(FRENCH_TEXTS[i][0], english) == 0) return FRENCH_TEXTS[i][1];
+  }
+  return english;
+}
+
+/** "Error at f, line L, column C: " → "Erreur dans f, ligne L, colonne C : "; "paused at f, line L"; "f, line L". */
+static const char *french_where(const char *where) {
+  if (!french) return where;
+  const char *rest = where;
+  const char *start = "";
+  if (strncmp(rest, "Error at ", 9) == 0) { start = "Erreur dans "; rest += 9; }
+  else if (strncmp(rest, "paused at ", 10) == 0) { start = "en pause dans "; rest += 10; }
+  const char *line = strstr(rest, ", line ");
+  if (!line) return where;
+  const char *column = strstr(line, ", column ");
+  char *out = NULL;
+  if (column) {
+    const char *after = column + 9;
+    size_t digits = strspn(after, "0123456789");
+    int colon = strncmp(after + digits, ": ", 2) == 0;
+    asprintf(&out, "%s%.*s, ligne %.*s, colonne %.*s%s", start, (int)(line - rest), rest, (int)(column - line - 7), line + 7,
+             (int)digits, after, colon ? " : " : after + digits);
+  } else {
+    asprintf(&out, "%s%.*s, ligne %s", start, (int)(line - rest), rest, line + 7);
+  }
+  return out;
+}
+
+/** A message written by the generated code ("cannot divide by zero", "check failed: …"), in French. */
+static const char *french_message(const char *message) {
+  if (!french) return message;
+  if (strncmp(message, "check failed: ", 14) == 0) {
+    char *out = NULL;
+    asprintf(&out, "la vérification a échoué : %s", message + 14);
+    return out;
+  }
+  static const char *GENERATED[] = { "cannot divide by zero", "cannot use \"mod\" with zero", "the step of a range cannot be zero",
+    "this unsigned bigint is too big for a calculation (beyond 9223372036854775807)",
+    "the result is too big for a bigint (beyond 9223372036854775807)" };
+  for (size_t i = 0; i < sizeof GENERATED / sizeof GENERATED[0]; i++) {
+    if (strcmp(GENERATED[i], message) == 0) return tr(message);
+  }
+  return message;
+}
+
+/** The name of a value in a message: a variable keeps its name, "the array" becomes "le tableau". */
+static const char *french_name(const char *name) {
+  static const char *NAMES[] = { "the array", "the map", "the text", "the value", "the file", "the address", "the folder",
+    "the program", "the task", "the action", "the object", "random", "every", "wait until" };
+  if (!french) return name;
+  for (size_t i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
+    if (strcmp(NAMES[i], name) == 0) return tr(name);
+  }
+  return name;
+}
+
 static const char *ctx_where(V ctx) { return str(ctx); }
-static const char *ctx_name(V ctx) { const char *w = str(ctx); return w + strlen(w) + 1; }
+static const char *ctx_name(V ctx) { const char *w = str(ctx); return french_name(w + strlen(w) + 1); }
 
 // ---------- errors: try_it / if_wrong ----------
 
@@ -538,6 +732,8 @@ V pg_problem(void) { return (V)(uintptr_t)problem; }
 
 /** An error: go back to the innermost try_it, or stop the program. */
 void pg_raise(const char *where, const char *message) {
+  where = french_where(where);
+  message = french_message(message);
   problem = message;
   problem_where = where;
   if (handlers) {
@@ -558,7 +754,7 @@ void pg_reraise(void) { pg_raise(problem_where, problem); }
 void pg_hum(const char *where_line, const char *message) {
   fflush(stdout);
   int color = isatty(2);
-  fprintf(stderr, "%shum (%s): %s%s\n", color ? "\x1b[33m" : "", where_line, message, color ? "\x1b[0m" : "");
+  fprintf(stderr, FR("%shum (%s): %s%s\n", "%shum (%s) : %s%s\n"), color ? "\x1b[33m" : "", french_where(where_line), message, color ? "\x1b[0m" : "");
 }
 
 // ---------- tests ----------
@@ -572,11 +768,14 @@ void pg_test_passed(const char *name) {
 
 void pg_test_failed(const char *name) {
   tests_failed++;
-  printf("✗ %s: %s\n", name, problem);
+  printf(FR("✗ %s: %s\n", "✗ %s : %s\n"), name, problem);
 }
 
 int64_t pg_test_summary(void) {
-  if (tests_failed == 0) printf("%d test%s passed\n", tests_passed, tests_passed == 1 ? "" : "s");
+  const char *s = tests_passed == 1 ? "" : "s";
+  if (french && tests_failed == 0) printf("%d test%s réussi%s\n", tests_passed, s, s);
+  else if (french) printf("%d test%s réussi%s, %d raté%s\n", tests_passed, s, s, tests_failed, tests_failed == 1 ? "" : "s");
+  else if (tests_failed == 0) printf("%d test%s passed\n", tests_passed, tests_passed == 1 ? "" : "s");
   else printf("%d test%s passed, %d failed\n", tests_passed, tests_passed == 1 ? "" : "s", tests_failed);
   return tests_failed == 0 ? 0 : 1;
 }
@@ -585,7 +784,7 @@ static void fail(V ctx, const char *format, ...) {
   char *message = NULL;
   va_list args;
   va_start(args, format);
-  vasprintf(&message, format, args);
+  vasprintf(&message, tr(format), args);
   va_end(args);
   pg_raise(ctx_where(ctx), message);
   exit(1); // never reached
@@ -639,7 +838,7 @@ static char *value_text(V v, int64_t kind, int quoted) {
   switch (kind) {
     case KIND_TEXT: asprintf(&out, quoted ? "\"%s\"" : "%s", str(v)); break;
     case KIND_LETTER: asprintf(&out, quoted ? "'%s'" : "%s", str(v)); break;
-    case KIND_BOOL: asprintf(&out, "%s", num(v) != 0 ? "true" : "false"); break;
+    case KIND_BOOL: asprintf(&out, "%s", num(v) != 0 ? FR("true", "vrai") : FR("false", "faux")); break;
     case KIND_INT64: asprintf(&out, "%lld", (long long)(int64_t)v); break;
     case KIND_UINT64: asprintf(&out, "%llu", (unsigned long long)v); break;
     case KIND_EXACT: return (char *)str(pg_exact_text(v));
@@ -1242,19 +1441,20 @@ static char *describe(V v, const TypeDesc *t, int quoted) {
       return out;
     }
     case 21: { // a box: { type, value } (v0.15)
-      if (v == NOTHING) return value_text(from_str("nothing"), KIND_TEXT, 0);
+      if (v == NOTHING) return value_text(from_str(FR("nothing", "rien")), KIND_TEXT, 0);
       const PgBox *b = (const PgBox *)(uintptr_t)v;
       return describe(b->value, b->type, quoted);
     }
     case 22: // T or nothing
-      if (v == NOTHING) return value_text(from_str("nothing"), KIND_TEXT, 0);
+      if (v == NOTHING) return value_text(from_str(FR("nothing", "rien")), KIND_TEXT, 0);
       return describe(v, (const TypeDesc *)t->a, quoted);
     case 23: // nothing
-      return value_text(from_str("nothing"), KIND_TEXT, 0);
+      return value_text(from_str(FR("nothing", "rien")), KIND_TEXT, 0);
     case 27: { // a task (v1.4)
       static const char *JOB_STATES[] = { "running", "done", "stopped", "paused" };
+      static const char *JOB_STATES_FR[] = { "en cours", "finie", "arrêtée", "en pause" };
       char *out = NULL;
-      asprintf(&out, "Task(%s)", JOB_STATES[((const PgJob *)(uintptr_t)v)->state]);
+      asprintf(&out, "Task(%s)", (french ? JOB_STATES_FR : JOB_STATES)[((const PgJob *)(uintptr_t)v)->state]);
       return out;
     }
     case 26: // an action (v1.1)
@@ -1450,6 +1650,10 @@ typedef struct {
 static const char *MONTH_NAMES[] = { "January", "February", "March", "April", "May", "June", "July",
   "August", "September", "October", "November", "December" };
 static const char *DAY_NAMES[] = { "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday" };
+static const char *MONTH_NAMES_FR[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+  "octobre", "novembre", "décembre" };
+static const char *DAY_NAMES_FR[] = { "jeudi", "vendredi", "samedi", "dimanche", "lundi", "mardi", "mercredi" };
+#define MONTH_NAME(m) ((french ? MONTH_NAMES_FR : MONTH_NAMES)[(m) - 1])
 
 // Howard Hinnant's algorithms: days since 1970-01-01 <-> year, month, day (proleptic Gregorian calendar).
 static int64_t days_from_civil(int64_t y, int64_t m, int64_t d) {
@@ -1481,7 +1685,7 @@ static int64_t month_days(int64_t y, int64_t m) {
 
 static int64_t check_date(int64_t y, int64_t m, int64_t d, V ctx) {
   if (m < 1 || m > 12) fail(ctx, "a month goes from 1 to 12, found %lld", (long long)m);
-  if (d < 1 || d > month_days(y, m)) fail(ctx, "%s %lld has %lld days, there is no day %lld", MONTH_NAMES[m - 1], (long long)y, (long long)month_days(y, m), (long long)d);
+  if (d < 1 || d > month_days(y, m)) fail(ctx, "%s %lld has %lld days, there is no day %lld", MONTH_NAME(m), (long long)y, (long long)month_days(y, m), (long long)d);
   return days_from_civil(y, m, d);
 }
 
@@ -1668,7 +1872,7 @@ V pg_moment_field(V v, V field, V kind) {
     case 0: return from_num((double)y);
     case 1: return from_num((double)m);
     case 2: return from_num((double)d);
-    case 3: return from_str(DAY_NAMES[((days % 7) + 7) % 7]);
+    case 3: return from_str((french ? DAY_NAMES_FR : DAY_NAMES)[((days % 7) + 7) % 7]);
     case 4: return from_num((double)((int64_t)within / 3600));
     case 5: return from_num((double)(((int64_t)within % 3600) / 60));
     case 6: return from_num(within - (double)((int64_t)within / 60 * 60));
@@ -1689,7 +1893,8 @@ static char *date_text(double days) {
   int64_t y, m, d;
   civil_from_days((int64_t)days, &y, &m, &d);
   char *out = NULL;
-  asprintf(&out, "%s %lld, %lld", MONTH_NAMES[m - 1], (long long)d, (long long)y);
+  if (french) asprintf(&out, "%lld %s %lld", (long long)d, MONTH_NAME(m), (long long)y);
+  else asprintf(&out, "%s %lld, %lld", MONTH_NAMES[m - 1], (long long)d, (long long)y);
   return out;
 }
 
@@ -1782,7 +1987,7 @@ V pg_doc_new(void) { return from_ptr(new_doc(DOC_OBJECT)); }
 /** doc.key: the inner document. With `create`, a missing key becomes an empty document. */
 V pg_doc_child(V d, V key, V create, V ctx) {
   PgDoc *p = doc(d);
-  if (p->tag != DOC_OBJECT) fail(ctx, "this part of the document is %s, it has no field \"%s\"", DOC_TAG_NAMES[p->tag], str(key));
+  if (p->tag != DOC_OBJECT) fail(ctx, "this part of the document is %s, it has no field \"%s\"", tr(DOC_TAG_NAMES[p->tag]), str(key));
   int64_t k = doc_find(p, str(key));
   if (k >= 0) return from_ptr(p->items[k]);
   if (!create) fail(ctx, "the document has no field \"%s\"", str(key));
@@ -1806,7 +2011,7 @@ static PgDoc *doc_from(V value, int64_t kind, int64_t aux) {
 
 void pg_doc_set(V d, V key, V value, V kind, V aux, V ctx) {
   PgDoc *p = doc(d);
-  if (p->tag != DOC_OBJECT) fail(ctx, "this part of the document is %s, it has no fields", DOC_TAG_NAMES[p->tag]);
+  if (p->tag != DOC_OBJECT) fail(ctx, "this part of the document is %s, it has no fields", tr(DOC_TAG_NAMES[p->tag]));
   PgDoc *item = doc_from(value, (int64_t)kind, (int64_t)aux);
   int64_t k = doc_find(p, str(key));
   if (k >= 0) p->items[k] = item;
@@ -1891,10 +2096,10 @@ V pg_doc_as(V d, V target, V ctx) {
   switch ((int64_t)target) {
     case 1: return from_str(doc_text(p));
     case 3:
-      if (p->tag != DOC_BOOL) fail(ctx, "this part of the document is %s, not true or false", DOC_TAG_NAMES[p->tag]);
+      if (p->tag != DOC_BOOL) fail(ctx, "this part of the document is %s, not true or false", tr(DOC_TAG_NAMES[p->tag]));
       return p->value;
     default:
-      if (p->tag != DOC_NUMBER) fail(ctx, "this part of the document is %s, not a number", DOC_TAG_NAMES[p->tag]);
+      if (p->tag != DOC_NUMBER) fail(ctx, "this part of the document is %s, not a number", tr(DOC_TAG_NAMES[p->tag]));
       if (target == 4) return from_num((double)(int64_t)num(p->value));
       return p->value;
   }
@@ -2055,6 +2260,8 @@ V pg_text_as_number(V text, V whole, V ctx) {
 V pg_text_as_bool(V text, V ctx) {
   if (!strcmp(str(text), "true")) return from_num(1);
   if (!strcmp(str(text), "false")) return from_num(0);
+  if (french && !strcmp(str(text), "vrai")) return from_num(1);
+  if (french && !strcmp(str(text), "faux")) return from_num(0);
   fail(ctx, "\"%s\" is not true or false", str(text));
   return 0;
 }
@@ -2079,7 +2286,7 @@ V pg_check_whole(V value, V type, V ctx) {
   int64_t t = (int64_t)type;
   if (x != floor(x)) fail(ctx, "%.15g is not a whole number, it cannot go in %s %s", x, t == 2 ? "an" : "a", WHOLE_NAMES[t]);
   if (x < WHOLE_MIN[t] || x > WHOLE_MAX[t]) {
-    fail(ctx, "%.15g does not fit in %s %s (%s)", x, (t == 2 || t >= 4) ? "an" : "a", WHOLE_NAMES[t], WHOLE_RANGES[t]);
+    fail(ctx, "%.15g does not fit in %s %s (%s)", x, (t == 2 || t >= 4) ? "an" : "a", WHOLE_NAMES[t], tr(WHOLE_RANGES[t]));
   }
   return value;
 }
@@ -2290,7 +2497,7 @@ V pg_array_neighbour(V a, V value, V kind, V after, V ctx) {
   int64_t n = after ? k + 1 : k - 1;
   if (n < 0 || n >= arr(a)->length) {
     char *shown = value_text(value, (int64_t)kind, 1);
-    fail(ctx, "there is no item %s %s in %s", after ? "after" : "before", shown, ctx_name(ctx));
+    fail(ctx, "there is no item %s %s in %s", tr(after ? "after" : "before"), shown, ctx_name(ctx));
   }
   return arr(a)->items[n];
 }
@@ -2823,12 +3030,13 @@ void pg_run_timers(void) {
 }
 
 static const char *TASK_STATES[] = { "active", "paused", "stopped" };
+static const char *TASK_STATES_FR[] = { "active", "en pause", "arrêtée" };
 
 static char *task_text(V v) {
   PgTask *t = (PgTask *)(uintptr_t)v;
   char *out = NULL;
-  if (t->is_timer) asprintf(&out, "Timer(every %s, %s)", duration_text(pg_duration_unit(from_num(t->interval), 1)), TASK_STATES[t->state]);
-  else asprintf(&out, "Reaction(%s)", TASK_STATES[t->state]);
+  if (t->is_timer) asprintf(&out, FR("Timer(every %s, %s)", "Timer(tous_les %s, %s)"), duration_text(pg_duration_unit(from_num(t->interval), 1)), (french ? TASK_STATES_FR : TASK_STATES)[t->state]);
+  else asprintf(&out, "Reaction(%s)", (french ? TASK_STATES_FR : TASK_STATES)[t->state]);
   return out;
 }
 
@@ -2960,6 +3168,7 @@ void pg_launch_embedded(V entry, V args, V path, V ctx) {
   if (pid < 0) fail(ctx, "cannot launch \"%s\"", str(path));
   if (pid == 0) {
     permissions = 0;
+    french = 0;
     task_list = NULL;
     running_depth = 0;
     handlers = NULL;
@@ -3142,7 +3351,7 @@ static int pause_follow(const char **p, V *value, const TypeDesc **type) {
         const ClassDesc *c = class_of(*value);
         int64_t k = 0;
         while (k < c->count && !(c->names[k] && strcmp(c->names[k], name) == 0)) k++;
-        if (k == c->count) { printf("%s has no field \"%s\"\n", c->name, name); return 0; }
+        if (k == c->count) { printf(tr("%s has no field \"%s\"\n"), c->name, name); return 0; }
         *value = field(*value, k + 1);
         *type = c->types[k];
         continue;
@@ -3150,11 +3359,11 @@ static int pause_follow(const char **p, V *value, const TypeDesc **type) {
       if (t->kind == TYPE_DOCUMENT) {
         PgDoc *d = doc(*value);
         int64_t k = d->tag == DOC_OBJECT ? doc_find(d, name) : -1;
-        if (k < 0) { printf("the document has no field \"%s\"\n", name); return 0; }
+        if (k < 0) { printf(tr("the document has no field \"%s\"\n"), name); return 0; }
         *value = from_ptr(d->items[k]);
         continue;
       }
-      puts("\".\" reads a field of an object or a document");
+      puts(tr("\".\" reads a field of an object or a document"));
       return 0;
     }
     // [index]
@@ -3167,12 +3376,12 @@ static int pause_follow(const char **p, V *value, const TypeDesc **type) {
     key[n] = 0;
     if (quoted && **p == '"') (*p)++;
     while (**p == ' ') (*p)++;
-    if (**p != ']') { puts("expected \"]\""); return 0; }
+    if (**p != ']') { puts(tr("expected \"]\"")); return 0; }
     (*p)++;
     if (t->kind == TYPE_ARRAY || t->kind == TYPE_LIST) {
       PgArray *a = arr(*value);
       long i = strtol(key, NULL, 10);
-      if (i < 1 || i > a->length) { printf("there is no item %s (%lld items)\n", key, (long long)a->length); return 0; }
+      if (i < 1 || i > a->length) { printf(tr("there is no item %s (%lld items)\n"), key, (long long)a->length); return 0; }
       *value = a->items[i - 1];
       *type = (const TypeDesc *)t->a;
       continue;
@@ -3185,12 +3394,12 @@ static int pause_follow(const char **p, V *value, const TypeDesc **type) {
         if (kt->kind == TYPE_TEXT || kt->kind == TYPE_LETTER) { if (strcmp(str(m->keys[k]), key) == 0) break; }
         else if (num(m->keys[k]) == strtod(key, NULL)) break;
       }
-      if (k == m->length) { printf("there is no key %s\n", key); return 0; }
+      if (k == m->length) { printf(tr("there is no key %s\n"), key); return 0; }
       *value = m->values[k];
       *type = (const TypeDesc *)t->b;
       continue;
     }
-    puts("\"[…]\" reads an item of an array or a map");
+    puts(tr("\"[…]\" reads an item of an array or a map"));
     return 0;
   }
   return 1;
@@ -3199,7 +3408,7 @@ static int pause_follow(const char **p, V *value, const TypeDesc **type) {
 void pg_pause(V table, V count, V frame, V where) {
   const PauseVar *vars = (const PauseVar *)(uintptr_t)table;
   fflush(stdout);
-  printf("%s\n", str(where));
+  printf("%s\n", french_where(str(where)));
   char line[1024];
   for (;;) {
     printf("> ");
@@ -3211,17 +3420,17 @@ void pg_pause(V table, V count, V frame, V where) {
     if (!*p) continue;
     if (strcmp(p, ":resume") == 0) return;
     if (strcmp(p, ":end_it") == 0) {
-      puts("program stopped");
+      puts(tr("program stopped"));
       fflush(stdout);
       exit(1);
     }
     if (strcmp(p, ":help") == 0) {
-      puts("a name (x, p.name, tab[2], ages[\"Ana\"]) or \"show …\": its value\n:vars: every variable\n:resume: go on\n:end_it: stop the program");
+      puts(tr("a name (x, p.name, tab[2], ages[\"Ana\"]) or \"show …\": its value\n:vars: every variable\n:resume: go on\n:end_it: stop the program"));
       continue;
     }
     if (strcmp(p, ":vars") == 0) {
       for (int64_t i = 0; i < (int64_t)count; i++) printf("%s = %s\n", vars[i].name, describe(pause_read(&vars[i], (char *)(uintptr_t)frame), vars[i].type, 1));
-      if (count == 0) puts("no variable here");
+      if (count == 0) puts(tr("no variable here"));
       continue;
     }
     if (strncmp(p, "show ", 5) == 0) p += 5;
@@ -3233,14 +3442,14 @@ void pg_pause(V table, V count, V frame, V where) {
     int64_t i = 0;
     while (i < (int64_t)count && strcmp(vars[i].name, name) != 0) i++;
     if (n == 0 || i == (int64_t)count) {
-      printf("unknown variable \"%s\" here (:vars lists them; :resume goes on)\n", name);
+      printf(tr("unknown variable \"%s\" here (:vars lists them; :resume goes on)\n"), name);
       continue;
     }
     V value = pause_read(&vars[i], (char *)(uintptr_t)frame);
     const TypeDesc *type = vars[i].type;
     if (!pause_follow((const char **)&p, &value, &type)) continue;
     while (*p == ' ') p++;
-    if (*p) { printf("only names can be read here, like x, p.name or tab[2]\n"); continue; }
+    if (*p) { fputs(tr("only names can be read here, like x, p.name or tab[2]\n"), stdout); continue; }
     puts(describe(value, type, 0));
   }
 }

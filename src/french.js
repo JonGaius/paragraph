@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // Paragraph in French (v1.3): "bof language = "fr" end" at the top of a file, then the program is written
 // with French words. The lexer turns each French word into the English word it stands for, so the rest of
 // the compiler does not change. The English words keep working too.
@@ -64,7 +66,147 @@ export function languageOf(source) {
   return setting && setting[1] === 'fr' ? 'fr' : 'en';
 }
 
-/** An error message for a French program: the words of Paragraph between quotes are given in French. */
+/**
+ * A message of the compiler for a French program (v1.9): the sentence in French (src/french-messages.txt),
+ * then the words of Paragraph between quotes in French ("do" → "faire").
+ */
 export function frenchMessage(message) {
-  return message.replace(/"([^"\s]+)"/g, (whole, word) => (FRENCH_OF[word] ? `"${FRENCH_OF[word]}"` : whole));
+  const sentence = translate(message, 0) ?? message;
+  return sentence.replace(/"([^"\s]+)"/g, (whole, word) => (FRENCH_OF[word] ? `"${FRENCH_OF[word]}"` : whole));
+}
+
+/** The messages of src/french-messages.txt: { english: [literal, literal…], placeholders: [1, 2…], french }. */
+const MESSAGES = readMessages(readFileSync(new URL('./french-messages.txt', import.meta.url), 'utf8'));
+
+function readMessages(text) {
+  const messages = [];
+  let english = null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('en ')) english = line.slice(3);
+    else if (line.startsWith('fr ') && english !== null) {
+      messages.push({ ...pieces(english), french: line.slice(3) });
+      english = null;
+    }
+  }
+  return messages;
+}
+
+/** "a $1 b $2" → literals ["a ", " b ", ""] and placeholders [1, 2] ("$" before a digit starts a placeholder). */
+function pieces(english) {
+  const literals = [];
+  const placeholders = [];
+  let literal = '';
+  for (let i = 0; i < english.length; i++) {
+    if (english[i] === '$' && i + 1 < english.length && english[i + 1] >= '0' && english[i + 1] <= '9') {
+      literals.push(literal);
+      placeholders.push(Number(english[i + 1]));
+      literal = '';
+      i++;
+    } else literal += english[i];
+  }
+  literals.push(literal);
+  return { literals, placeholders, score: literals.join('').length };
+}
+
+/** The parts of a message that take the place of $1, $2… (null when the message has another shape). */
+function match(m, message) {
+  const { literals } = m;
+  if (!message.startsWith(literals[0])) return null;
+  if (literals.length === 1) return message === literals[0] ? [] : null;
+  const parts = [];
+  let at = literals[0].length;
+  for (let k = 1; k < literals.length; k++) {
+    const literal = literals[k];
+    let part;
+    if (k === literals.length - 1) {
+      if (message.length - literal.length < at || !message.endsWith(literal)) return null;
+      part = message.slice(at, message.length - literal.length);
+    } else {
+      const found = message.indexOf(literal, at);
+      if (found < 0) return null;
+      part = message.slice(at, found);
+      at = found + literal.length;
+    }
+    // a part between quotes ("$1") is a name: it has no quote inside
+    if (literals[k - 1].endsWith('"') && literal.startsWith('"') && part.includes('"')) return null;
+    parts.push(part);
+  }
+  return parts;
+}
+
+/** The message in French, or null when no message of the file has its shape (the longest one wins). */
+function translate(message, depth) {
+  let best = null;
+  let parts = null;
+  for (const m of MESSAGES) {
+    if (best && m.score <= best.score) continue;
+    const found = match(m, message);
+    if (found) {
+      best = m;
+      parts = found;
+    }
+  }
+  if (!best) return null;
+  let out = '';
+  const french = best.french;
+  for (let i = 0; i < french.length; i++) {
+    if (french[i] === '$' && i + 1 < french.length && french[i + 1] >= '0' && french[i + 1] <= '9') {
+      const k = best.placeholders.indexOf(Number(french[i + 1]));
+      out += k < 0 ? '' : translatePart(parts[k], depth);
+      i++;
+    } else out += french[i];
+  }
+  return out;
+}
+
+/** A part of a message: one of the messages of the file, a type or words of Paragraph, else as it is. */
+function translatePart(part, depth) {
+  if (part === '') return part;
+  if (depth < 3) {
+    const sentence = translate(part, depth + 1);
+    if (sentence !== null) return sentence;
+  }
+  return frenchWords(part) ?? part;
+}
+
+/** The words of a type, in French ("an array of int" → "un tableau de entier"). */
+const TYPE_WORDS = {
+  address: 'adresse', action: 'action', number: 'nombre', anything: "n'importe quoi", nothing: 'rien',
+  tinyint: 'tinyint', smallint: 'smallint', bigint: 'bigint', exact: 'exact',
+};
+const FEMININE = new Set(['lettre', 'Liste', 'Heure', 'DateHeure', 'Durée', 'Date', 'action', 'adresse', 'fonction']);
+
+/** "an int or nothing" → "un entier ou rien"; null when a word is not a word of Paragraph (a name…). */
+function frenchWords(text) {
+  const words = text.split(' ');
+  const out = [];
+  let known = false;
+  for (const w of words) {
+    const open = w.startsWith('(') ? '(' : '';
+    let core = w.slice(open.length);
+    const close = core.endsWith(')') ? ')' : core.endsWith(',') ? ',' : '';
+    core = core.slice(0, core.length - close.length);
+    if (core === 'a' || core === 'an') {
+      out.push({ open, word: null, close });
+      known = true;
+    } else if (Object.hasOwn(TYPE_WORDS, core)) {
+      out.push({ open, word: TYPE_WORDS[core], close });
+      known = true;
+    } else if (Object.hasOwn(FRENCH_OF, core)) {
+      out.push({ open, word: FRENCH_OF[core], close });
+      known = true;
+    } else if (/^[A-Z][A-Za-z0-9_]*$/.test(core)) {
+      out.push({ open, word: core, close });
+    } else return null;
+  }
+  if (!known) return null;
+  return out.map((w, i) => {
+    const word = w.word ?? (i + 1 < out.length && FEMININE.has(out[i + 1].word) ? 'une' : 'un');
+    return w.open + word + w.close;
+  }).join(' ');
+}
+
+/** The French sentence of an English message of the compiler, or null when src/french-messages.txt does not have it. */
+export function frenchSentence(message) {
+  return translate(message, 0);
 }

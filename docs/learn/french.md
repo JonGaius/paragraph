@@ -38,7 +38,7 @@ mineur
 - `langue = "fr"` (ou `language = "fr"`) dans le `bof` : le fichier est écrit en français. Le `bof` se ferme par `fin` (ou `end`) ;
 - les noms peuvent avoir des accents : `âge`, `été`, `répète` ;
 - les mots anglais restent valables, même dans un fichier en français ;
-- dans les messages d'erreur, les mots du langage sont donnés en français : `expected "faire" or ":" after the condition of the "si"`.
+- le programme parle français (v1.9) : ses erreurs, ses avertissements et ses tests sont en français, et il écrit `vrai`, `faux` et `rien`.
 
 Une classe et un objet :
 
@@ -60,9 +60,49 @@ Dune : 412 pages
 rien trouvé
 ```
 
-::: warning Pour l'instant
-Les phrases des messages d'erreur restent en anglais (seuls les mots du langage y sont traduits), et le programme affiche `true`, `false` et `nothing` en anglais. Dans un fichier en français, `a` veut dire `has` (« dune a nouveau Livre ») : ce n'est plus un nom de variable possible.
-:::
+Dans un fichier en français, `a` veut dire `has` (« dune a nouveau Livre ») : ce n'est plus un nom de variable possible.
+
+## Un programme qui parle français
+
+Un programme écrit en français affiche ses valeurs et ses erreurs en français :
+
+```paragraph
+bof langue = "fr" fin
+
+prêt = vrai
+montre "prêt : {prêt}"
+montre [vrai, faux]
+trouvé = sûr premier de [1, 2] où il > 5
+montre trouvé
+montre nouveau Date(2026, 12, 4)
+notes = [12, 7]
+essaie faire
+  montre notes[5]
+si_erreur avec problème faire
+  montre problème
+fin
+```
+
+```text
+prêt : vrai
+[vrai, faux]
+rien
+4 décembre 2026
+notes a 2 éléments, il n'y a pas d'élément 5
+```
+
+Les erreurs de compilation aussi :
+
+```text
+Erreur dans main.parag, ligne 3, colonne 7 : "âge" est entier (d'après sa première valeur, ligne 2), il ne peut pas recevoir un texte
+  âge = "x"
+        ^
+```
+
+- `vrai`, `faux` et `rien` s'écrivent ainsi partout : avec `montre`, dans un texte (`"{prêt}"`), dans un tableau. `"vrai" comme booléen` donne `vrai` ;
+- les mois et les jours sont en français (`4 décembre 2026`, `d.weekday` donne `vendredi`) ;
+- les durées (`2h 30m`) et les nombres (`3.5`) s'écrivent comme en anglais, et un `Document` écrit toujours du JSON (`true`, `false`) ;
+- les tests : `✓ addition`, `1 test réussi, 2 ratés`.
 
 ## Tous les mots
 

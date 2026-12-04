@@ -28,7 +28,7 @@ function native(args, input = '') {
 
 test('paragraph-native: the compiler in Paragraph is made', { skip: process.platform !== 'darwin' }, () => {
   const result = native(['--version']);
-  assert.equal(result.stdout, 'Paragraph 1.7\n');
+  assert.equal(result.stdout, 'Paragraph 1.9\n');
   // the first program compiled makes the compiler, if it is not made yet
   const made = native([join(root, 'examples', 'greetings.parag')]);
   assert.equal(made.status, 0, made.stderr);

@@ -494,16 +494,22 @@ public define tokenize with source to_do
   return tokens
 end
 
-#
-An error message for a French program: the words of Paragraph between quotes are given in French
-("expected {quote}do{quote}" becomes "expected {quote}faire{quote}"), like frenchMessage in the compiler.
-#
-public define french_message with message to_do
+# English word → the French word shown in messages (like FRENCH_OF in src/french.js) #
+public define french_of_words gives map of text to text to_do
   french_of is map of text to text = {}
   for_each word in keys of FRENCH do
     if ["nouvelle", "ma", "mes", "année", "années"] contains word: skip
     french_of[FRENCH[word]] = word
   end
+  return french_of
+end
+
+#
+An error message for a French program: the words of Paragraph between quotes are given in French
+("expected {quote}do{quote}" becomes "expected {quote}faire{quote}"), like frenchMessage in the compiler.
+#
+public define french_message with message to_do
+  french_of = french_of_words()
   pieces = split message by "{quote}"
   out = pieces[1]
   if size of pieces > 1 do

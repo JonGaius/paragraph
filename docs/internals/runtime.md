@@ -61,6 +61,8 @@ Error at file.parag, line 2, column 9: tab has 2 items, there is no item 9
 
 Le texte est préparé par le compilateur, qui connaît la ligne et la colonne. Le runtime y ajoute ce qu'il est seul à savoir : la taille du tableau, la valeur absente…
 
+Un programme écrit en français (v1.9) appelle `pg_french()` au début de `main`. Le runtime écrit alors ses messages en français : `tr()` donne la version française d'un format (`FRENCH_TEXTS`, les mêmes `%s` dans le même ordre ; `%.0s` saute une valeur dont le français n'a pas besoin), `french_where()` réécrit le début (`Erreur dans file.parag, ligne 2, colonne 9 : `), et `french_name()` les noms comme `the array` (`le tableau`). `vrai`, `faux`, `rien`, les mois, les jours et les états des tâches suivent ; un `Document` écrit toujours du JSON.
+
 ## `=` copie
 
 Règle d'or n°5 : `=` copie une valeur. Pour un tableau, ça veut dire **copier ses éléments** :

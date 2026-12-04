@@ -15,6 +15,7 @@ bootstrap/types.parag     montre les erreurs d'un fichier, ou le type de chaque 
 bootstrap/compile.parag   compile un programme avec tout le compilateur en Paragraph : écrit son assembleur
 bootstrap/paragraph.parag la commande paragraph en Paragraph (asm, test, linux, help), que lance
                           bin/paragraph-native avant clang : voir « La commande sans Node »
+bootstrap/french.parag    les messages en français (src/french-messages.txt), comme src/french.js
 tests/bootstrap.test.js   compare avec le compilateur : tous les fichiers .parag du projet, les petits
                           programmes (souvent faux) des tests unitaires, et les exemples de la doc
 ```
@@ -116,7 +117,7 @@ paragraph bootstrap/compile.parag examples/hello.parag hello.s src/library/core.
 `bin/paragraph-native` est la commande `paragraph` faite avec le compilateur en Paragraph : `launch`, `build` (et `--target linux`), `asm`, `test`, `help`, `--version`. Un petit script `sh` fait ce que Paragraph ne sait pas faire : lancer clang, puis le programme. Tout le reste est écrit en Paragraph, dans `bootstrap/paragraph.parag` :
 
 - il lit le programme, le compile avec `compile_source` (de `codegen.parag`), et écrit l'assembleur seulement s'il n'y a pas d'erreur (le script le voit à ce fichier) ;
-- il montre les erreurs comme le compilateur (`Error at f.parag, line 2, column 6: …`, la ligne, le `^`, puis « 3 errors »), traduites pour un programme en français (`french_message`, dans `lexer.parag`), et les avertissements (`hum: …`, en jaune dans un terminal) ;
+- il montre les erreurs comme le compilateur (`Error at f.parag, line 2, column 6: …`, la ligne, le `^`, puis « 3 errors »), en français pour un programme en français (`french_text`, dans `french.parag`, qui lit `src/french-messages.txt` comme `src/french.js`), et les avertissements (`hum: …`, en jaune dans un terminal) ;
 - `test` : `main` ne garde que l'en-tête et les constantes, puis lance chaque bloc `test` dans un `try_it` ; le runtime compte ceux qui passent et donne le code de sortie ;
 - `--target linux` : les fonctions du C sans `_` et appelées par la PLT, `main` au lieu de `_main` (`for_linux`) ;
 - `launch nom` (un nom calculé pendant que le programme tourne) relance `bin/paragraph-native` par `/bin/sh` ; `launch "autre.parag"` compile l'autre programme en même temps.

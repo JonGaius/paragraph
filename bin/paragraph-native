@@ -23,7 +23,7 @@ trap 'rm -rf "$work"' EXIT
 
 usage() {
   cat <<'END'
-Paragraph 1.7 (the compiler written in Paragraph)
+Paragraph 1.9 (the compiler written in Paragraph)
 
 Usage:
   paragraph-native <file.parag> [args…]            compile and run (like "launch")
@@ -78,7 +78,7 @@ command="$1"
 case "$command" in
   *.parag) command=launch ;;
   "") usage; exit 0 ;;
-  --version|-v) echo "Paragraph 1.7"; exit 0 ;;
+  --version|-v) echo "Paragraph 1.9"; exit 0 ;;
   help|--help) [ -z "$2" ] && { usage; exit 0; } ; shift ;;
   shell) echo "the shell needs Node: use bin/paragraph.js" >&2; exit 1 ;;
   *) shift ;;

@@ -1657,7 +1657,9 @@ fin
 pour_chaque n dans [1, 2] : montre n
 ```
 
-Décisions (v1.3) : `langue = "fr"` (ou `language = "fr"`) dans le `bof` fait lire le fichier en français ; chaque mot français est remplacé par le mot anglais qu'il représente, avant tout le reste (la table est dans `src/french.js` et dans le chapitre 18 du guide). Les mots anglais restent valables. Les noms peuvent avoir des accents (dans toutes les langues). Les messages d'erreur donnent les mots du langage en français ; leurs phrases, et l'affichage de `true` / `false` / `nothing`, restent en anglais pour l'instant. En français, `a` veut dire `has` (« dune a nouveau Livre »).
+Décisions (v1.3) : `langue = "fr"` (ou `language = "fr"`) dans le `bof` fait lire le fichier en français ; chaque mot français est remplacé par le mot anglais qu'il représente, avant tout le reste (la table est dans `src/french.js` et dans le chapitre 18 du guide). Les mots anglais restent valables. Les noms peuvent avoir des accents (dans toutes les langues). En français, `a` veut dire `has` (« dune a nouveau Livre »).
+
+Décisions (v1.9) : un programme en français **parle français**. Ses erreurs sont en français, à la compilation (`Erreur dans f.parag, ligne 2, colonne 6 : variable "totl" inconnue (voulais-tu dire "total" ?)`, `3 erreurs`) comme pendant l'exécution (`notes a 2 éléments, il n'y a pas d'élément 5`), ainsi que ses avertissements (`hum`) et ses tests (`1 test réussi, 2 ratés`). Les phrases sont dans `src/french-messages.txt` (un message qui n'y est pas reste en anglais, avec ses mots du langage en français). Un booléen s'écrit `vrai` / `faux` et `nothing` s'écrit `rien`, partout : avec `montre`, dans un texte (`"{prêt}"` donne `"vrai"`), dans un tableau ; `"vrai" comme booléen` est accepté. Les mois et les jours aussi : `4 décembre 2026`, `vendredi`. Les durées (`2h 30m`) et les nombres (`3.5`) ne changent pas. Un `Document` écrit toujours du JSON (`true`, `false`).
 
 ### 12.2 Permissions : `authorize` et `unauthorize`
 Par défaut, un programme n'a **aucun accès** au système. Il doit le demander.
@@ -2109,7 +2111,8 @@ Hello, I am Ana
 | v1.6 ✅ | `c is a letter` (toutes les langues), `c is a digit` ; `{return}` ; un calcul devant `of` (`first n - 1 of t`) ; une plage ne compte à rebours qu'avec un pas négatif (`3 to 1 step -1`) ; paramètres typés (`names is array of text = []`) ; une fonction d'un autre fichier a ses propres variables, même si le programme a les mêmes noms |
 | v1.7 ✅ | `at` et `empty` ne sont plus réservés ; `"#"` dans un commentaire ; une partie vide `t[k to k - 1]` ; le vérificateur en Paragraph relie la bibliothèque standard ; **première version du générateur en Paragraph** (`bootstrap/codegen.parag`) : nombres, textes, variables, calculs, conditions, boucles, fonctions, tableaux et dictionnaires, classes, capacités et polymorphisme ; ses programmes affichent la même chose que ceux du compilateur |
 | v1.8 ✅ | **Le compilateur en Paragraph se compile lui-même** (point fixe : compilé par lui-même, il écrit exactement le même assembleur ; `npm run test:self`). Le générateur en Paragraph apprend `try_it` et `retry`, `nothing`, `safe`, `is`, les unions, `as`, `$args`, les fichiers, les valeurs par défaut et nommées, `&`, plusieurs résultats, `quit`, une routine par version d'une fonction. Plus rapide : il se compile en 9 s (90 s au départ) ; `for_each` ne copie plus le tableau quand le corps ne peut pas le changer |
-| après | Le reste du langage dans son générateur (actions, dates, `List`, `Document`, nombres larges, tâches…). Ensuite : pages web (JavaScript, `Page`), vrai parallélisme (L7) |
+| v1.9 ✅ | Le générateur en Paragraph connaît **tout le langage** (425 programmes, identiques à ceux du compilateur) ; `paragraph-native`, la commande sans Node (le compilateur en Paragraph puis clang) ; un allocateur par pages (le compilateur en Paragraph se compile en 3 s) ; **un programme en français parle français** : erreurs, avertissements, tests, `vrai` / `faux` / `rien`, dates |
+| après | Pages web (JavaScript, `Page`), vrai parallélisme (L7), Mac ARM |
 
 ---
 

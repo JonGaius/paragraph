@@ -1,0 +1,3 @@
+bof langue = "fr" fin
+notes = [12, 7]
+montre notes[3]

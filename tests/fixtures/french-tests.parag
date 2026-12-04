@@ -1,0 +1,8 @@
+bof langue = "fr" fin
+définis plus avec x, y : rends x + y
+test "addition" : vérifie plus(2, 3) == 5
+test "faux exprès" : vérifie plus(2, 2) == 5
+test "une erreur" faire
+  tab = [1]
+  montre tab[4]
+fin

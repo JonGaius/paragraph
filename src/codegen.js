@@ -2958,6 +2958,7 @@ export function generate(program, options = {}) {
     if (isMain) {
       emit('mov rdx, rbp                  # the top of the stack, for the garbage collector');
       emit('call _pg_start                # argc and argv (rdi, rsi) for $args');
+      if (options.french) emit('call _pg_french               # a program written in French: messages, vrai, faux, rien');
       emit('mov qword ptr [rip + L_main_rbp], rbp    # timers and reactions use the frame of main');
     }
     mainFrame = isMain;
@@ -3078,9 +3079,9 @@ export function generate(program, options = {}) {
     `    .asciz ${asciz('%s%s')}`,
     ...strings,
     'L_text_true:',
-    '    .asciz "true"',
+    `    .asciz ${asciz(options.french ? 'vrai' : 'true')}`,
     'L_text_false:',
-    '    .asciz "false"',
+    `    .asciz ${asciz(options.french ? 'faux' : 'false')}`,
     ...messages,
     '',
   ].join('\n');

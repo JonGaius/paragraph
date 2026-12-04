@@ -31,7 +31,7 @@ export function formatError(error, source, file) {
   // Several errors (v0.17): the first one carries the others.
   if (error.others?.length) {
     const all = [error, ...error.others].map((e) => formatOne(e, source, file));
-    return `${all.join('\n')}\n${all.length} errors`;
+    return `${all.join('\n')}\n${all.length} ${error.french ? 'erreurs' : 'errors'}`;
   }
   return formatOne(error, source, file);
 }
@@ -41,6 +41,12 @@ function formatOne(error, source, file) {
   if (error.file && error.source !== undefined) {
     source = error.source;
     file = error.file;
+  }
+  if (error.french) {
+    // a program written in French (v1.9)
+    const at = file ? `Erreur dans ${file}, ligne ${error.line}` : `Erreur à la ligne ${error.line}`;
+    const text = source.split('\n')[error.line - 1] ?? '';
+    return `${at}, colonne ${error.column} : ${error.message}\n  ${text}\n  ${' '.repeat(Math.max(0, error.column - 1))}^`;
   }
   const where = file ? `${file}, line ${error.line}` : `line ${error.line}`;
   const lineText = source.split('\n')[error.line - 1] ?? '';

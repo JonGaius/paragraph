@@ -1,0 +1,4 @@
+✓ addition
+✗ faux exprès : la vérification a échoué : plus ( 2 , 2 ) == 5
+✗ une erreur : tab a 1 élément, il n'y a pas d'élément 4
+1 test réussi, 2 ratés

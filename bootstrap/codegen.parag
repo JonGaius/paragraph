@@ -20,6 +20,7 @@
 #
 use check_source, resolve_path, dirname_of, basename_of from "checker.parag"
 use parse from "parser.parag"
+use is_french from "lexer.parag"
 
 # the types of value this version can work with #
 # the colors of "show … in red", in the order of pg_show_styled (1 red … 8 gray) #
@@ -273,6 +274,8 @@ this is class Generator with :
   prefix is text = "",
   # paragraph test: main runs the "test" blocks instead of the program #
   test_mode is bool = false,
+  # a program written in French (bof langue = "fr"): the runtime speaks French, true is "vrai" #
+  french is bool = false,
   # launch name (a name computed while the program runs): the command that compiles and runs it #
   launch_runner is text = "node",
   launch_cli is text = "paragraph",
@@ -4272,6 +4275,7 @@ this is class Generator with :
     end
     g has new Generator(other, basename_of(full))
     g.prefix = child_prefix
+    g.french = is_french(source)
     longer = my chain
     add full to longer
     g.chain = longer
@@ -4390,6 +4394,7 @@ this is class Generator with :
     if is_main do
       add "    mov rdx, rbp" to my routines
       add "    call _pg_start" to my routines
+      if my french: add "    call _pg_french" to my routines
       add "    mov qword ptr [rip + L_main_rbp], rbp" to my routines
     end
     add "    sub rsp, {frame}" to my routines
@@ -4513,9 +4518,15 @@ this is class Generator with :
     add "L_fmt_join:" to out
     add "    .asciz {quote}%s%s{quote}" to out
     add "L_text_true:" to out
-    add "    .asciz {quote}true{quote}" to out
-    add "L_text_false:" to out
-    add "    .asciz {quote}false{quote}" to out
+    if my french do
+      add "    .asciz {quote}vrai{quote}" to out
+      add "L_text_false:" to out
+      add "    .asciz {quote}faux{quote}" to out
+    else do
+      add "    .asciz {quote}true{quote}" to out
+      add "L_text_false:" to out
+      add "    .asciz {quote}false{quote}" to out
+    end
     k = 0
     for_each words in my texts do
       k = k + 1
@@ -4561,6 +4572,7 @@ public define compile_source with source, folder, file_name, prelude, mode, runn
       g has new Generator(checker, file_name)
       first_file is array of text = [resolve_path(folder, file_name)]
       g.chain = first_file
+      g.french = is_french(source)
       g.test_mode = mode == "test"
       g.launch_runner = runner
       g.launch_cli = cli
@@ -4615,6 +4627,7 @@ public define generate_source with source, folder, file_name, prelude = "" gives
       g has new Generator(checker, file_name)
       first_file is array of text = [resolve_path(folder, file_name)]
       g.chain = first_file
+      g.french = is_french(source)
       result = g.generate(root)
     end
   if_wrong with problem do

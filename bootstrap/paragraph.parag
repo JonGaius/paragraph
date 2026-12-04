@@ -18,7 +18,8 @@ bof
 end
 use compile_source from "codegen.parag"
 use parse from "parser.parag"
-use french_message, is_french from "lexer.parag"
+use is_french from "lexer.parag"
+use load_french_messages, french_text from "french.parag"
 
 if size of $args < 6 do
   show "give: COMMAND FILE OUTPUT PRELUDE RUNNER CLI (bin/paragraph-native gives them)"
@@ -122,6 +123,15 @@ if command == "test": mode = "test"
 if command == "linux": mode = "linux"
 result, warnings = compile_source(source, folder, name, prelude, mode, runner, cli)
 
+# a program written in French: its messages in French (src/french-messages.txt, next to src/library/) #
+french = is_french(source)
+messages is array of text = []
+if french do
+  pieces = split prelude by "/"
+  src_folder = join pieces[1 to size of pieces - 2] with "/"
+  messages = load_french_messages(src_folder + "/french-messages.txt")
+end
+
 if result starts_with "skip " do
   show "the compiler in Paragraph cannot compile this program yet: {result[6 to size of result]}"
   quit
@@ -129,7 +139,6 @@ end
 
 # error 2:6: unknown variable "y"  →  Error at main.parag, line 2, column 6: … then the line and a ^ #
 if result starts_with "error " do
-  french = is_french(source)
   source_lines = split source by "{newline}"
   errors = split result by "{newline}"
   for_each e in errors do
@@ -139,19 +148,28 @@ if result starts_with "error " do
     line = place[1] as int
     column = place[2] as int
     message = rest[colon + 2 to size of rest]
-    if french: message = french_message(message)
+    if french: message = french_text(messages, message)
     shown_line = ""
     if line >= 1 and line <= size of source_lines: shown_line = source_lines[line]
     if size of shown_line > 0 and code of shown_line[size of shown_line] == 13: shown_line = shown_line[1 to size of shown_line - 1]
     caret = ""
     while size of caret < column - 1: caret = caret + " "
-    show "Error at {name}, line {line}, column {column}: {message}"
+    if french do
+      show "Erreur dans {name}, ligne {line}, colonne {column} : {message}"
+    else do
+      show "Error at {name}, line {line}, column {column}: {message}"
+    end
     show "  {shown_line}"
     show "  {caret}^"
   end
-  if size of errors > 1: show "{size of errors} errors"
+  if size of errors > 1 and french: show "{size of errors} erreurs"
+  if size of errors > 1 and not french: show "{size of errors} errors"
   quit
 end
 
-for_each w in warnings: show "hum: {w}" in yellow
+for_each w in warnings do
+  shown = w
+  if french: shown = french_text(messages, w)
+  show "hum: {shown}" in yellow
+end
 put result in new File(output)

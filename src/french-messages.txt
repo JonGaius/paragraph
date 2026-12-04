@@ -1,0 +1,1190 @@
+# The messages of the compiler, in French (v1.9): for a program written in French (bof langue = "fr" fin).
+# Each "en" line is an English message, the "fr" line under it the same message in French. $1, $2… are the
+# parts that change (a name, a type, a line…): they are translated too when they are known words, a type
+# ("an array of int" → "un tableau de entier") or one of the messages of this file. Then the words of
+# Paragraph between quotes are given in French ("do" → "faire"). Used by src/french.js and by the compiler
+# written in Paragraph (bootstrap/french.parag). A message missing here stays in English.
+en the "{" opened here is never closed with "}"
+fr le "{" ouvert ici n'est jamais fermé par "}"
+en a "{…}" must stay on one line
+fr un "{…}" doit tenir sur une ligne
+en this text inside "{…}" has no closing quote
+fr ce texte dans "{…}" n'a pas de guillemet de fin
+en empty "{}": put a value inside, or write "{{" and "}}" to show braces
+fr "{}" vide : mets une valeur dedans, ou écris "{{" et "}}" pour montrer des accolades
+en this text has no closing quote "
+fr ce texte n'a pas de guillemet de fin "
+en a lone "}" in a text: write "}}" to show it
+fr un "}" seul dans un texte : écris "}}" pour le montrer
+en this raw text has no closing backtick `
+fr ce texte brut n'a pas de backtick de fin `
+en this letter has no closing apostrophe '
+fr cette lettre n'a pas d'apostrophe de fin '
+en a letter cannot contain a "{…}" value, only one character or {newline}, {tab}, {quote}, {apostrophe}, {return}
+fr une lettre ne peut pas contenir de valeur "{…}", seulement un caractère ou {newline}, {tab}, {quote}, {apostrophe}, {return}
+en a letter cannot be empty
+fr une lettre ne peut pas être vide
+en a letter is one character: use double quotes for a text, like "$1"
+fr une lettre est un seul caractère : utilise des guillemets pour un texte, comme "$1"
+en unclosed comment, opened at line $1: a comment ends with another "#"
+fr commentaire jamais fermé, ouvert à la ligne $1 : un commentaire finit par un autre "#"
+en expected a name after "$", like $HOME or $today
+fr un nom est attendu après "$", comme $HOME ou $today
+en unexpected character "$1"
+fr caractère inattendu "$1"
+en the "$1" opened at line $2 has no "end"
+fr le "$1" ouvert à la ligne $2 n'a pas de "end"
+en a one-line "if …:" cannot have an "else": write the "if" with "do … end"
+fr un "if …:" sur une ligne ne peut pas avoir de "else" : écris le "if" avec "faire … fin"
+en a one-line "if …:" cannot have a "but if": write the "if" with "do … end"
+fr un "if …:" sur une ligne ne peut pas avoir de "mais si" : écris le "if" avec "faire … fin"
+en "$1" without $2 to go with it
+fr "$1" sans $2 qui va avec
+en expected the end of the line, found $1
+fr la fin de la ligne est attendue, trouvé $1
+en a range "a to b" can only be used with for_each or depending_on for now
+fr une plage "a à b" ne s'utilise qu'avec pour_chaque ou selon pour l'instant
+en after ":", write the instruction on the same line, or use "do … end" for several lines
+fr après ":", écris l'instruction sur la même ligne, ou utilise "faire … fin" pour plusieurs lignes
+en expected "do" or ":" after $1, found $2
+fr "do" ou ":" est attendu après $1, trouvé $2
+en "$1" is a reserved word, it cannot be a variable name
+fr "$1" est un mot réservé, il ne peut pas être un nom de variable
+en expected the name of a field after "take", found $1
+fr le nom d'un champ est attendu après "take", trouvé $1
+en expected the name of the variable after "as", found $1
+fr le nom de la variable est attendu après "as", trouvé $1
+en expected "from" after the names, like "take name, age from ana", found $1
+fr "from" est attendu après les noms, comme "extrais nom, âge depuis ana", trouvé $1
+en expected an object, a map or a document after "from"
+fr un objet, un dictionnaire ou un document est attendu après "from"
+en expected something to show after "show"
+fr quelque chose à montrer est attendu après "show"
+en expected a color after "in", like "in red", found $1
+fr une couleur est attendue après "in", comme "dans rouge", trouvé $1
+en expected an action after "do_it", like "do_it greeting"
+fr une action est attendue après "do_it", comme "fais salut"
+en expected the name of a function after ",", found $1
+fr le nom d'une fonction est attendu après ",", trouvé $1
+en expected the name of a file after "use", like use "math.parag", found $1
+fr le nom d'un fichier est attendu après "use", comme utilise "math.parag", trouvé $1
+en the file of "use" is written as it is, without "{…}"
+fr le fichier de "use" s'écrit tel quel, sans "{…}"
+en expected the file to launch, like launch "hello.parag"
+fr le fichier à lancer est attendu, comme lance "hello.parag"
+en "public" shares a function ("public define …") or a constant ("public NAME is always …") with the files that use this one
+fr "public" partage une fonction ("public définis …") ou une constante ("public NOM est toujours …") avec les fichiers qui utilisent celui-ci
+en expected what to $1, like "$2 clock"
+fr ce qu'il faut $1 est attendu, comme "$2 horloge"
+en expected the name of a timer or a reaction after "$1", found $2
+fr le nom d'une minuterie ou d'une réaction est attendu après "$1", trouvé $2
+en expected the name of a variable after "$1", found $2
+fr le nom d'une variable est attendu après "$1", trouvé $2
+en expected a condition after "wait until"
+fr une condition est attendue après "attends jusqu_à"
+en expected how long to wait, like "wait 2 seconds"
+fr la durée de l'attente est attendue, comme "attends 2 secondes"
+en expected a type after "in", like "convert $1 in int"
+fr un type est attendu après "in", comme "convertis $1 en entier"
+en expected a message after "$1", like $2 "something is wrong"
+fr un message est attendu après "$1", comme $2 "quelque chose ne va pas"
+en expected a condition after "check", like "check age >= 0"
+fr une condition est attendue après "check", comme "vérifie âge >= 0"
+en expected how many times after "retry", like "retry 3 times"
+fr le nombre de fois est attendu après "retry", comme "réessaie 3 fois"
+en expected "times" after the number of tries, found $1
+fr "times" est attendu après le nombre d'essais, trouvé $1
+en expected the name of the test, in quotes: test "addition works" do … end
+fr le nom du test est attendu, entre guillemets : test "l'addition marche" faire … fin
+en expected "do" or ":" after the name of the test, found $1
+fr "do" ou ":" est attendu après le nom du test, trouvé $1
+en expected the end of the line after the call, found $1
+fr la fin de la ligne est attendue après l'appel, trouvé $1
+en expected an object after "$1 has"
+fr un objet est attendu après "$1 a"
+en expected "]" after the position, found $1
+fr "]" est attendu après la position, trouvé $1
+en expected "=" after "$1[…]", to change an item
+fr "=" est attendu après "$1[…]", pour changer un élément
+en expected a value after "$1[…] ="
+fr une valeur est attendue après "$1[…] ="
+en expected a name after ",", found $1
+fr un nom est attendu après ",", trouvé $1
+en expected "=" after "$1", found $2
+fr "=" est attendu après "$1", trouvé $2
+en expected a value after "$1 ="
+fr une valeur est attendue après "$1 ="
+en expected the name of a variable after "&", found $1
+fr le nom d'une variable est attendu après "&", trouvé $1
+en expected a value after "$1 can be … ="
+fr une valeur est attendue après "$1 peut être … ="
+en expected a value after "$1 is always"
+fr une valeur est attendue après "$1 est toujours"
+en expected a name to declare after ",", found $1
+fr un nom à déclarer est attendu après ",", trouvé $1
+en expected "=" or "is" after "$1", found $2
+fr "=" ou "is" est attendu après "$1", trouvé $2
+en a line must start with an instruction like "show", "if", "repeat" or a name, found $1
+fr une ligne doit commencer par une instruction comme "show", "if", "repeat" ou un nom, trouvé $1
+en expected "is" after "$1", found $2
+fr "is" est attendu après "$1", trouvé $2
+en the type "$1" is not available yet, use int, decimal, bool, text, letter, array or map for now
+fr le type "$1" n'existe pas encore, utilise entier, décimal, booléen, texte, lettre, tableau ou dico pour l'instant
+en "is always" declares a constant on its own line, it cannot be mixed with other declarations
+fr "est toujours" déclare une constante sur sa propre ligne, il ne se mélange pas avec d'autres déclarations
+en unknown type $1, expected int, decimal, bool, text, letter, array, map or the name of a class
+fr type $1 inconnu, attendu entier, décimal, booléen, texte, lettre, tableau, dico ou le nom d'une classe
+en expected a value after "$1 is $2 ="
+fr une valeur est attendue après "$1 est $2 ="
+en expected tinyint, smallint, int or bigint after "unsigned", found $1
+fr tinyint, smallint, entier ou bigint est attendu après "unsigned", trouvé $1
+en expected the type of the items after "$1 of", found $2
+fr le type des éléments est attendu après "$1 de", trouvé $2
+en expected "of" after "array", like "array of int"
+fr "of" est attendu après "array", comme "tableau de entier"
+en expected the type of the items after "array of", found $1
+fr le type des éléments est attendu après "tableau de", trouvé $1
+en expected "of" after "map", like "map of text to int"
+fr "of" est attendu après "map", comme "dico de texte à entier"
+en expected the type of the keys after "map of", found $1
+fr le type des clés est attendu après "dico de", trouvé $1
+en expected "to" after "map of $1", like "map of text to int"
+fr "to" est attendu après "dico de $1", comme "dico de texte à entier"
+en expected the type of the values after "to", found $1
+fr le type des valeurs est attendu après "to", trouvé $1
+en expected a variable, a field or an item to change, like "shelf.books" or "grid[2]"
+fr une variable, un champ ou un élément à changer est attendu, comme "étagère.livres" ou "grille[2]"
+en expected the name of a variable to change, found $1
+fr le nom d'une variable à changer est attendu, trouvé $1
+en expected "$1" after $2, found $3
+fr "$1" est attendu après $2, trouvé $3
+en only a field can be changed this way, like "p.age = 31"
+fr seul un champ se change de cette façon, comme "p.âge = 31"
+en expected a value after the field
+fr une valeur est attendue après le champ
+en expected "=" to change the field, or "(…)" to call a function, found $1
+fr "=" est attendu pour changer le champ, ou "(…)" pour appeler une fonction, trouvé $1
+en expected ")" to close the "(" opened at column $1, found $2
+fr ")" est attendu pour fermer la "(" ouverte à la colonne $1, trouvé $2
+en expected a type or "nothing" after "$1 can be", like "$2 can be int or nothing", found $3
+fr un type ou "nothing" est attendu après "$1 peut être", comme "$2 peut être entier ou rien", trouvé $3
+en "can be" lists several types, like "$1 can be $2 or nothing"; for one type, write "$3 is $4"
+fr "peut être" donne plusieurs types, comme "$1 peut être $2 ou rien" ; pour un seul type, écris "$3 est $4"
+en expected a field, a function or "to_do" after "by", found $1
+fr un champ, une fonction ou "to_do" est attendu après "by", trouvé $1
+en expected the name of a variable after "when", like "when count changes", found $1
+fr le nom d'une variable est attendu après "when", comme "quand compteur change", trouvé $1
+en "when $1 is …" (events like clicks) comes with pages; for now, write "when $2 changes"
+fr "quand $1 est …" (des événements comme les clics) viendra avec les pages ; pour l'instant, écris "quand $2 change"
+en expected "changes" after "when $1", found $2
+fr "changes" est attendu après "quand $1", trouvé $2
+en expected how often after "every", like "every 1 seconds"
+fr la fréquence est attendue après "every", comme "tous_les 1 secondes"
+en "bof" is the header of the file: it must be its very first instruction
+fr "bof" est l'en-tête du fichier : ce doit être sa toute première instruction
+en the "bof" opened at line $1 has no "end"
+fr le "bof" ouvert à la ligne $1 n'a pas de "end"
+en inside "bof", write NAME = "…" (name, author, version, description) or "authorize …", found $1
+fr dans "bof", écris NOM = "…" (name, author, version, description) ou "autorise …", trouvé $1
+en expected what to $1: files, network or system, found $2
+fr ce qu'il faut $1 est attendu : files, network ou system, trouvé $2
+en expected "is" after "this", like "this is class Person with :"
+fr "is" est attendu après "this", comme "ceci est classe Personne avec :"
+en expected "class", "object" or "choice" after "this is", found $1
+fr "class", "object" ou "choice" est attendu après "ceci est", trouvé $1
+en expected the name of the $1, found $2
+fr le nom de $1 est attendu, trouvé $2
+en a class name starts with a capital letter, like "$1"
+fr un nom de classe commence par une majuscule, comme "$1"
+en a unique object cannot come from a class yet
+fr un objet unique ne peut pas encore venir d'une classe
+en expected the name of a class after "from", found $1
+fr le nom d'une classe est attendu après "from", trouvé $1
+en expected the name of an ability after "can", found $1
+fr le nom d'une capacité est attendu après "can", trouvé $1
+en expected ":" after "with", found $1
+fr ":" est attendu après "with", trouvé $1
+en the $1 "$2" (line $3) has no "$4"
+fr "$2" ($1, ligne $3) n'a pas de "$4"
+en "readonly" is for fields; a function can be "private"
+fr "readonly" est pour les champs ; une fonction peut être "private"
+en expected a field ("name is text") or a function ("define …") in the $1, found $2
+fr un champ ("nom est texte") ou une fonction ("définis …") est attendu dans $1, trouvé $2
+en expected "is" and a type after "$1", like "$2 is text"
+fr "is" et un type sont attendus après "$1", comme "$2 est texte"
+en expected the type of "$1", found $2
+fr le type de "$1" est attendu, trouvé $2
+en expected "," or a new line after the field "$1", found $2
+fr "," ou une nouvelle ligne est attendue après le champ "$1", trouvé $2
+en expected the name of the ability, with a capital letter, found $1
+fr le nom de la capacité est attendu, avec une majuscule, trouvé $1
+en the ability "$1" (line $2) has no "close_ability"
+fr la capacité "$1" (ligne $2) n'a pas de "close_ability"
+en an ability lists functions without their body, like "define print", found $1
+fr une capacité donne des fonctions sans leur corps, comme "définis affiche", trouvé $1
+en expected the name of a function after "define", found $1
+fr le nom d'une fonction est attendu après "define", trouvé $1
+en expected the name of a parameter, found $1
+fr le nom d'un paramètre est attendu, trouvé $1
+en in an ability, "$1" has no body: each class that "can $2" writes its own
+fr dans une capacité, "$1" n'a pas de corps : chaque classe qui "peut $2" écrit le sien
+en expected the name of the choice, found $1
+fr le nom du choix est attendu, trouvé $1
+en a choice name starts with a capital letter, like "$1"
+fr un nom de choix commence par une majuscule, comme "$1"
+en expected ":" after "between", found $1
+fr ":" est attendu après "between", trouvé $1
+en expected the name of a choice, found $1
+fr le nom d'un choix est attendu, trouvé $1
+en "$1" appears twice in the choice "$2"
+fr "$1" apparaît deux fois dans le choix "$2"
+en expected "," between two choices, found $1
+fr "," est attendu entre deux choix, trouvé $1
+en this "if" uses "do … end": write "else do" here too
+fr ce "if" utilise "faire … fin" : écris "sinon faire" ici aussi
+en this "if" uses "do … end": write "$1 … do" here too
+fr ce "if" utilise "faire … fin" : écris "$1 … faire" ici aussi
+en expected "do" after the condition of the "$1", found $2
+fr "do" est attendu après la condition du "$1", trouvé $2
+en expected a condition after "$1"
+fr une condition est attendue après "$1"
+en no "?" in an "$1": write "$2 … do", as you would write it in a sentence
+fr pas de "?" dans un "$1" : écris "$2 … faire", comme dans une phrase
+en expected "do" or ":" after the condition of the "if", found $1
+fr "do" ou ":" est attendu après la condition du "if", trouvé $1
+en "but if" cannot come after "else": "else" is always the last case
+fr "mais si" ne peut pas venir après "else" : "else" est toujours le dernier cas
+en expected "if" after "but", found $1
+fr "if" est attendu après "but", trouvé $1
+en an "if" can only have one "else"
+fr un "if" ne peut avoir qu'un seul "else"
+en the "if" opened at line $1 has no "end"
+fr le "if" ouvert à la ligne $1 n'a pas de "end"
+en this "try_it" uses "do … end": write "$1 do" here too, or use ":" everywhere
+fr ce "try_it" utilise "faire … fin" : écris "$1 faire" ici aussi, ou utilise ":" partout
+en this "try_it" uses ":": write "$1:" here too, or use "do … end" everywhere
+fr ce "try_it" utilise ":" : écris "$1 :" ici aussi, ou utilise "faire … fin" partout
+en expected "do" or ":" after "$1", found $2
+fr "do" ou ":" est attendu après "$1", trouvé $2
+en "$1" comes before "$2": the order is try_it, if_wrong, if_good, anyway
+fr "$1" vient avant "$2" : l'ordre est essaie, si_erreur, si_ok, quand_même
+en expected a name after "if_wrong with", like "if_wrong with problem", found $1
+fr un nom est attendu après "si_erreur avec", comme "si_erreur avec problème", trouvé $1
+en the "try_it" opened at line $1 has no "end"
+fr le "try_it" ouvert à la ligne $1 n'a pas de "end"
+en expected a condition after "repeat until"
+fr une condition est attendue après "répète jusqu_à"
+en expected how many times after "repeat", like "repeat 3 times"
+fr le nombre de fois est attendu après "repeat", comme "répète 3 fois"
+en expected "times" after the number of repetitions, found $1
+fr "times" est attendu après le nombre de répétitions, trouvé $1
+en expected a condition after "while"
+fr une condition est attendue après "while"
+en expected a name after "for_each", like "for_each i in 1 to 10", found $1
+fr un nom est attendu après "for_each", comme "pour_chaque i dans 1 à 10", trouvé $1
+en expected "in" after "for_each $1", found $2
+fr "in" est attendu après "pour_chaque $1", trouvé $2
+en "$1" is a reserved word, it cannot be a function name
+fr "$1" est un mot réservé, il ne peut pas être un nom de fonction
+en expected the name of the function after "define", found $1
+fr le nom de la fonction est attendu après "define", trouvé $1
+en expected the type of "$1" after "is", found $2
+fr le type de "$1" est attendu après "is", trouvé $2
+en expected a default value after "$1 ="
+fr une valeur par défaut est attendue après "$1 ="
+en expected a type after "gives", like "gives int", found $1
+fr un type est attendu après "gives", comme "donne entier", trouvé $1
+en expected a type after "or", found $1
+fr un type est attendu après "or", trouvé $1
+en a function is written with "to_do": define … to_do … end (or ":" for one line)
+fr une fonction s'écrit avec "to_do" : définis … à_faire … fin (ou ":" pour une ligne)
+en expected "with", "to_do" or ":" after "define $1", found $2
+fr "with", "to_do" ou ":" est attendu après "définis $1", trouvé $2
+en "&" goes before the name of a variable, like "&score"
+fr "&" se met devant le nom d'une variable, comme "&score"
+en expected ")" to close the call of "$1" opened at column $2, found $3
+fr ")" est attendu pour fermer l'appel de "$1" ouvert à la colonne $2, trouvé $3
+en expected a value to look at after "depending_on"
+fr une valeur à regarder est attendue après "depending_on"
+en expected "do" after "depending_on …", found $1
+fr "do" est attendu après "selon …", trouvé $1
+en expected ":" after the values of the branch, found $1
+fr ":" est attendu après les valeurs de la branche, trouvé $1
+en the "depending_on" opened at line $1 has no "end"
+fr le "depending_on" ouvert à la ligne $1 n'a pas de "end"
+en "is" cannot come after "otherwise": "otherwise" is always the last case
+fr "is" ne peut pas venir après "otherwise" : "otherwise" est toujours le dernier cas
+en expected a value after "is"
+fr une valeur est attendue après "is"
+en a "depending_on" can only have one "otherwise"
+fr un "depending_on" ne peut avoir qu'un seul "otherwise"
+en expected "is", "otherwise" or "end" in the "depending_on", found $1
+fr "is", "otherwise" ou "end" est attendu dans le "depending_on", trouvé $1
+en a "depending_on" needs at least one "is" branch
+fr un "depending_on" a besoin d'au moins une branche "is"
+en expected "where" after "| all", like "| all where it > 10"
+fr "where" est attendu après "| tous", comme "| tous où il > 10"
+en "$1" cannot be followed by "where" here
+fr "$1" ne peut pas être suivi de "where" ici
+en expected a step after "|", like "sorted", "first 3" or a function name, found $1
+fr une étape est attendue après "|", comme "trié", "premier 3" ou un nom de fonction, trouvé $1
+en compare two values at a time: use "and" to chain comparisons
+fr compare deux valeurs à la fois : utilise "and" pour enchaîner les comparaisons
+en expected a type after "as", like "as int" or "as text", found $1
+fr un type est attendu après "as", comme "comme entier" ou "comme texte", trouvé $1
+en expected the name of a variable after "linked to", found $1
+fr le nom d'une variable est attendu après "lié à", trouvé $1
+en compare two values at a time: write "a < b and b < c" instead of "a < b < c"
+fr compare deux valeurs à la fois : écris "a < b et b < c" au lieu de "a < b < c"
+en expected a position between "[" and "]"
+fr une position est attendue entre "[" et "]"
+en expected "]" to close the "[" opened at column $1, found $2
+fr "]" est attendu pour fermer le "[" ouvert à la colonne $1, trouvé $2
+en expected the name of a field or a function after ".", found $1
+fr le nom d'un champ ou d'une fonction est attendu après ".", trouvé $1
+en "$1 of" cannot be followed by "where"
+fr "$1 de" ne peut pas être suivi de "where"
+en expected ")" after the question of "ask", found $1
+fr ")" est attendu après la question de "ask", trouvé $1
+en expected "]" to close the array opened at column $1, found $2
+fr "]" est attendu pour fermer le tableau ouvert à la colonne $1, trouvé $2
+en expected ":" between a key and its value, found $1
+fr ":" est attendu entre une clé et sa valeur, trouvé $1
+en expected "}" to close the map opened at column $1, found $2
+fr "}" est attendu pour fermer le dictionnaire ouvert à la colonne $1, trouvé $2
+en expected an action after "in_background", like "in_background to_do … end"
+fr une action est attendue après "in_background", comme "en_arrière_plan à_faire … fin"
+en expected a task after "wait for"
+fr une tâche est attendue après "attends pour"
+en expected a name for each item after "each", like "each x of tab becomes x * 2", found $1
+fr un nom pour chaque élément est attendu après "each", comme "chaque x de tab devient x * 2", trouvé $1
+en expected "becomes" after "each $1 of …", like "each x of tab becomes x * 2", found $2
+fr "becomes" est attendu après "chaque $1 de …", comme "chaque x de tab devient x * 2", trouvé $2
+en expected what each item becomes, after "becomes"
+fr ce que devient chaque élément est attendu, après "becomes"
+en expected a value after "safe", like "safe pick 9 of tab"
+fr une valeur est attendue après "safe", comme "sûr prends 9 de tab"
+en expected the name of a class after "new", found $1
+fr le nom d'une classe est attendu après "new", trouvé $1
+en expected the type of the items after "of", found $1
+fr le type des éléments est attendu après "of", trouvé $1
+en expected a calculation between "(" and ")"
+fr un calcul est attendu entre "(" et ")"
+en expected a value (a number, a text, true, false, a name or "("), found $1
+fr une valeur est attendue (un nombre, un texte, vrai, faux, un nom ou "("), trouvé $1
+en expected a value after "$1"
+fr une valeur est attendue après "$1"
+en a "{…}" holds one value, but $1 comes after it
+fr un "{…}" contient une seule valeur, mais $1 vient après
+en an exact number has at most 6 digits after the dot, found $1
+fr un nombre exact a au plus 6 chiffres après le point, trouvé $1
+en $1 cannot go where $2 is expected: convert it with "as $3"
+fr $1 ne peut pas aller là où $2 est attendu : convertis-le avec "comme $3"
+en "$1" lists the same type twice
+fr "$1" donne deux fois le même type
+en a "can be" has one type of number at most (int or decimal: write decimal)
+fr un "peut être" a au plus un type de nombre (entier ou décimal : écris décimal)
+en "$1" is written in the main program, not inside a function or an action
+fr "$1" s'écrit dans le programme principal, pas dans une fonction ou une action
+en "$1" cannot be written inside another "when" or "every"
+fr "$1" ne peut pas s'écrire dans un autre "when" ou "every"
+en unknown variable "$1"$2: give it a value before watching it
+fr variable "$1" inconnue$2 : donne-lui une valeur avant de la surveiller
+en "$1" is a constant: it never changes
+fr "$1" est une constante : elle ne change jamais
+en "$1" cannot be watched
+fr "$1" ne peut pas être surveillé
+en "$1" has no value yet: give it one before watching it
+fr "$1" n'a pas encore de valeur : donne-lui en une avant de le surveiller
+en "every" needs a duration, like "every 1 seconds", found $1
+fr "every" a besoin d'une durée, comme "tous_les 1 secondes", trouvé $1
+en "$1" is not public in $2.parag: write "public" before it there to share it
+fr "$1" n'est pas public dans $2.parag : écris "public" devant, là-bas, pour le partager
+en "$1" already exists ($2, line $3), it cannot be declared again
+fr "$1" existe déjà ($2, ligne $3), il ne peut pas être déclaré à nouveau
+en "$1" is already the name of a function (line $2)
+fr "$1" est déjà le nom d'une fonction (ligne $2)
+en "$1" can be $2, not nothing
+fr "$1" peut être $2, pas rien
+en "$1" can be $2: it cannot receive a value that can be $3
+fr "$1" peut être $2 : il ne peut pas recevoir une valeur qui peut être $3
+en "$1" cannot receive $2
+fr "$1" ne peut pas recevoir $2
+en "$1" can be $2, not $3
+fr "$1" peut être $2, pas $3
+en "$1" is $2 (from its first value, line $3), it cannot be nothing: declare it with "can be", like "$4 can be $5 or nothing"
+fr "$1" est $2 (d'après sa première valeur, ligne $3), il ne peut pas être rien : déclare-le avec "peut être", comme "$4 peut être $5 ou rien"
+en "$1" is $2, it cannot be nothing: declare it with "can be", like "$3 can be $4 or nothing"
+fr "$1" est $2, il ne peut pas être rien : déclare-le avec "peut être", comme "$3 peut être $4 ou rien"
+en "$1" is $2 (from its first value, line $3), but this value can be $4: check it first
+fr "$1" est $2 (d'après sa première valeur, ligne $3), mais cette valeur peut être $4 : vérifie-la d'abord
+en "$1" is $2, but this value can be $3: check it first
+fr "$1" est $2, mais cette valeur peut être $3 : vérifie-la d'abord
+en "$1" is exact: a $2 must be converted first, with "as exact"
+fr "$1" est exact : un $2 doit d'abord être converti, avec "comme exact"
+en "$1" is $2: an exact number must be converted first, with "as $3"
+fr "$1" est $2 : un nombre exact doit d'abord être converti, avec "comme $3"
+en "$1" is $2 (from its first value, line $3), it cannot receive $4
+fr "$1" est $2 (d'après sa première valeur, ligne $3), il ne peut pas recevoir $4
+en "$1" is $2, it cannot receive $3
+fr "$1" est $2, il ne peut pas recevoir $3
+en $1 does not fit in $2 ($3 to $4)
+fr $1 ne tient pas dans $2 ($3 à $4)
+en "$1" holds other actions (line $2): it cannot receive this one here
+fr "$1" contient d'autres actions (ligne $2) : il ne peut pas recevoir celle-ci ici
+en "$1" is $2: $3 cannot go in it as it is
+fr "$1" est $2 : $3 ne peut pas y aller tel quel
+en "$1" is $2, it cannot receive $3 ($4 cannot $5)
+fr "$1" est $2, il ne peut pas recevoir $3 ($4 ne peut pas $5)
+en "$1" is $2, it cannot receive $3 ($4 does not come from $5)
+fr "$1" est $2, il ne peut pas recevoir $3 ($4 ne vient pas de $5)
+en "$1" is $2, it cannot receive $3 ($4)
+fr "$1" est $2, il ne peut pas recevoir $3 ($4)
+en "?" asks a question: it must follow a comparison (true or false), not $1
+fr "?" pose une question : il doit suivre une comparaison (vrai ou faux), pas $1
+en $1 is an object: share it with "has", like "$2 has …"
+fr $1 est un objet : partage-le avec "has", comme "$2 a …"
+en "has" shares an object; for $1, write "$2 = …"
+fr "has" partage un objet ; pour $1, écris "$2 = …"
+en "$1" is a unique object (line $2), it cannot be replaced
+fr "$1" est un objet unique (ligne $2), il ne peut pas être remplacé
+en "nothing" alone has no type: declare "$1" first, like "$2 can be int or nothing"
+fr "nothing" seul n'a pas de type : déclare d'abord "$1", comme "$2 peut être entier ou rien"
+en an empty $1 needs the type of its items: write "$2 has new $3 of int"
+fr $1 vide a besoin du type de ses éléments : écris "$2 a nouveau $3 de entier"
+en an empty map needs its type: write "$1 is map of text to int = {}"
+fr un dictionnaire vide a besoin de son type : écris "$1 est dico de texte à entier = {}"
+en an empty array needs its type: write "$1 is array of int = []"
+fr un tableau vide a besoin de son type : écris "$1 est tableau de entier = []"
+en a function cannot change the variables of the program: give "$1" with "&" (like "&$2") to change it
+fr une fonction ne peut pas changer les variables du programme : donne "$1" avec "&" (comme "&$2") pour le changer
+en "$1" is a constant ("always", line $2), it cannot change
+fr "$1" est une constante ("always", ligne $2), elle ne peut pas changer
+en "$1" is the counter of a "for_each" (line $2), it cannot be changed
+fr "$1" est le compteur d'un "for_each" (ligne $2), il ne peut pas être changé
+en "$1" comes from outside the action: it was copied when the action was made, it can be read but not changed
+fr "$1" vient de l'extérieur de l'action : il a été copié quand l'action a été faite, il peut être lu mais pas changé
+en this value can be $1: give it to a variable, then check it (like "if x != nothing")
+fr cette valeur peut être $1 : range-la dans une variable, puis vérifie-la (comme "si x != rien")
+en $1 can be $2: check it first, like "$3"
+fr $1 peut être $2 : vérifie-le d'abord, comme "$3"
+en an empty map needs its type: declare it first, like "x is map of text to int = {}"
+fr un dictionnaire vide a besoin de son type : déclare-le d'abord, comme "x est dico de texte à entier = {}"
+en an empty array needs its type: declare it first, like "x is array of int = []"
+fr un tableau vide a besoin de son type : déclare-le d'abord, comme "x est tableau de entier = []"
+en this task gives no value: write "wait for $1" alone, on its own line
+fr cette tâche ne donne pas de valeur : écris "attends pour $1" seul, sur sa propre ligne
+en "$1" gives no value: it cannot be used as a value
+fr "$1" ne donne pas de valeur : il ne peut pas servir de valeur
+en "$1" gives $2 values: receive them with "a, b = $3(…)"
+fr "$1" donne $2 valeurs : reçois-les avec "a, b = $3(…)"
+en $1 is too big, even for an unsigned bigint
+fr $1 est trop grand, même pour un unsigned bigint
+en the factorial "!" needs a whole number, found $1
+fr la factorielle "!" demande un nombre entier, trouvé $1
+en "random a to b" needs whole numbers, found $1
+fr "hasard a à b" demande des nombres entiers, trouvé $1
+en the question of "ask" is a text, found $1
+fr la question de "ask" est un texte, trouvé $1
+en an action cannot be written in a text
+fr une action ne peut pas s'écrire dans un texte
+en "$1" is a choice: write one of its values, like "$2.$3"
+fr "$1" est un choix : écris une de ses valeurs, comme "$2.$3"
+en "$1" is a class: create an object with "new $2(…)"
+fr "$1" est une classe : crée un objet avec "nouveau $2(…)"
+en $1 only sees its parameters, its own variables and the constants: give "$2" as a parameter
+fr $1 ne voit que ses paramètres, ses propres variables et les constantes : donne "$2" en paramètre
+en "it" only exists inside a "where" condition, where it is the item looked at
+fr "it" n'existe que dans une condition "where", où il est l'élément regardé
+en "$1" may have no value here: it only gets one inside $2
+fr "$1" peut ne pas avoir de valeur ici : il n'en reçoit une que dans $2
+en unknown variable "$1"$2
+fr variable "$1" inconnue$2
+en "$1" has no value yet (declared at line $2)
+fr "$1" n'a pas encore de valeur (déclaré à la ligne $2)
+en "-" needs a number, found $1
+fr "-" a besoin d'un nombre, trouvé $1
+en "not" needs true or false, found $1
+fr "not" a besoin de vrai ou faux, trouvé $1
+en "@" gives where an object lives, but this is $1 (inside "unsafe", "@" also gives where a variable lives)
+fr "@" donne l'endroit où vit un objet, mais ceci est $1 (dans "unsafe", "@" donne aussi l'endroit où vit une variable)
+en "@" gives where an object lives, but this is $1
+fr "@" donne l'endroit où vit un objet, mais ceci est $1
+en "is empty" works on an array, a map or a text, found $1
+fr "est vide" marche sur un tableau, un dictionnaire ou un texte, trouvé $1
+en "in_background" runs an action (made with to_do), found $1
+fr "in_background" lance une action (faite avec à_faire), trouvé $1
+en "in_background" runs one action: give it a variable that holds a single kind of action
+fr "in_background" lance une seule action : donne-lui une variable qui contient une seule sorte d'action
+en the action of a task takes no value: write "in_background to_do … end"
+fr l'action d'une tâche ne prend pas de valeur : écris "en_arrière_plan à_faire … fin"
+en the action of a task gives one value at most
+fr l'action d'une tâche donne au plus une valeur
+en "wait for" waits for a task (made with in_background), found $1
+fr "attends pour" attend une tâche (faite avec en_arrière_plan), trouvé $1
+en "is done" asks if a task is over, found $1
+fr "est fini" demande si une tâche est terminée, trouvé $1
+en "each" goes through an array, a List, a Set or a text, found $1
+fr "each" parcourt un tableau, une Liste, un Ensemble ou un texte, trouvé $1
+en "$1" already exists (line $2): choose another name for each item
+fr "$1" existe déjà (ligne $2) : choisis un autre nom pour chaque élément
+en "each … becomes" makes an array of simple values, objects or arrays, not $1
+fr "chaque … devient" fait un tableau de valeurs simples, d'objets ou de tableaux, pas $1
+en "is a $1" works on a letter or a text, found $2
+fr "est un $1" marche sur une lettre ou un texte, trouvé $2
+en unknown ability "$1"
+fr capacité "$1" inconnue
+en "can $1" works on an object, found $2
+fr "peut $1" marche sur un objet, trouvé $2
+en "is linked" works on a variable
+fr "est lié" marche sur une variable
+en "$1" is not a variable
+fr "$1" n'est pas une variable
+en "$1" and "$2" cannot hold the same object
+fr "$1" et "$2" ne peuvent pas contenir le même objet
+en "safe" gives a value or nothing, not an action
+fr "safe" donne une valeur ou rien, pas une action
+en "safe" cannot add nothing to $1
+fr "safe" ne peut pas ajouter rien à $1
+en $1 is $2: it is never $3
+fr $1 est $2 : il n'est jamais $3
+en $1 is always $2: "is $3" is only for a value that "can be" several types
+fr $1 est toujours $2 : "est $3" ne sert que pour une valeur qui "peut être" plusieurs types
+en $1 can be $2, never $3
+fr $1 peut être $2, jamais $3
+en "read" reads a File, found $1: write read new File("…")
+fr "read" lit un Fichier, trouvé $1 : écris lis nouveau Fichier("…")
+en "read" reads a File, found $1
+fr "read" lit un Fichier, trouvé $1
+en unknown system value "$$1" (known: $args, $today, $now, $os, or an environment variable in capitals, like $HOME)
+fr valeur du système "$$1" inconnue (connues : $args, $today, $now, $os, ou une variable d'environnement en majuscules, comme $HOME)
+en "exists" works on a File or a Folder, found $1
+fr "existe" marche sur un Fichier ou un Dossier, trouvé $1
+en "all keys under" goes through a Document, found $1
+fr "toutes les clés sous" parcourt un Document, trouvé $1
+en "all $1 under" goes through a Folder, found $2
+fr "tous $1 sous" parcourt un Dossier, trouvé $2
+en "folder above" works on a File or a Folder, found $1
+fr "dossier au_dessus" marche sur un Fichier ou un Dossier, trouvé $1
+en "$1" comes after a number, found $2
+fr "$1" vient après un nombre, trouvé $2
+en "$1 between" compares two Dates, two Times or two DateTimes, found $2 and $3
+fr "$1 entre" compare deux Dates, deux Heures ou deux DateHeures, trouvé $2 et $3
+en a Time has no $1: use a Date or a DateTime
+fr une Heure n'a pas de $1 : utilise une Date ou une DateHeure
+en a Date counts whole days: "$1 between" needs DateTimes
+fr une Date compte des jours entiers : "$1 entre" demande des DateHeures
+en "my" can only be used inside the functions of a class
+fr "my" ne s'utilise que dans les fonctions d'une classe
+en "cut" works on an array, but "$1" is $2
+fr "cut" marche sur un tableau, mais "$1" est $2
+en "join" needs an array, found $1
+fr "join" a besoin d'un tableau, trouvé $1
+en "join" writes simple values; for objects, go through them with "for_each"
+fr "join" écrit des valeurs simples ; pour des objets, parcours-les avec "for_each"
+en cannot check "$1" yet
+fr impossible de vérifier "$1" pour l'instant
+en "$1" works on texts, found $2
+fr "$1" marche sur des textes, trouvé $2
+en "$1" needs true or false on both sides, found $2
+fr "$1" a besoin de vrai ou faux des deux côtés, trouvé $2
+en "$1" cannot be used with nothing
+fr "$1" ne s'utilise pas avec rien
+en $1 is $2: it is never nothing
+fr $1 est $2 : il n'est jamais rien
+en $1 can be $2: check it first, like "if $3 != nothing do … end"
+fr $1 peut être $2 : vérifie-le d'abord, comme "si $3 != rien faire … fin"
+en calculations on addresses are only allowed inside "unsafe"
+fr les calculs sur les adresses ne sont permis que dans "unsafe"
+en an address moves by a whole number of bytes: write "@x $1 8"
+fr une adresse se déplace d'un nombre entier d'octets : écris "@x $1 8"
+en "$1 …%" needs a number on the left, found $2
+fr "$1 …%" a besoin d'un nombre à gauche, trouvé $2
+en exact and $1 numbers cannot be mixed: convert with "as exact" or "as $2"
+fr les nombres exact et $1 ne se mélangent pas : convertis avec "comme exact" ou "comme $2"
+en "$1" is not available for exact numbers
+fr "$1" n'existe pas pour les nombres exacts
+en a document contains fields, written as texts, not $1
+fr un document contient des champs, écrits comme des textes, pas $1
+en "$1" cannot be used with a Document: convert it first, like "… as int" or "… as text"
+fr "$1" ne s'utilise pas avec un Document : convertis-le d'abord, comme "… comme entier" ou "… comme texte"
+en $1 cannot contain $2
+fr $1 ne peut pas contenir $2
+en the keys of $1 are not $2s
+fr les clés de $1 ne sont pas $2
+en a text contains a text or a letter, not $1
+fr un texte contient un texte ou une lettre, pas $1
+en "contains" works on an array, a map or a text, found $1
+fr "contient" marche sur un tableau, un dictionnaire ou un texte, trouvé $1
+en "$1" cannot be used with $2
+fr "$1" ne s'utilise pas avec $2
+en actions cannot be compared
+fr les actions ne se comparent pas
+en cannot compare $1 with $2
+fr impossible de comparer $1 avec $2
+en "+" cannot join a text and $1: write the value inside the text, like "Total: {x}"
+fr "+" ne peut pas joindre un texte et $1 : écris la valeur dans le texte, comme "Total : {x}"
+en "$1" compares numbers, found $2
+fr "$1" compare des nombres, trouvé $2
+en "$1" needs numbers, found $2
+fr "$1" a besoin de nombres, trouvé $2
+en a $1 needs the type of its items, like "$2 of int"
+fr $1 a besoin du type de ses éléments, comme "$2 de entier"
+en unknown type "$1": no class, ability or choice has this name
+fr type "$1" inconnu : aucune classe, capacité ou choix ne porte ce nom
+en "$1" is a unique object, not a type
+fr "$1" est un objet unique, pas un type
+en an array cannot contain $1
+fr un tableau ne peut pas contenir $1
+en a $1 contains simple values or objects; for arrays of arrays, write "array of $2"
+fr $1 contient des valeurs simples ou des objets ; pour des tableaux de tableaux, écris "tableau de $2"
+en the keys of a map are whole numbers, text or letter
+fr les clés d'un dictionnaire sont des nombres entiers, du texte ou des lettres
+en the values of a map are simple values, choices or objects for now
+fr les valeurs d'un dictionnaire sont des valeurs simples, des choix ou des objets pour l'instant
+en $1 must be a whole number, found $2
+fr $1 doit être un nombre entier, trouvé $2
+en $1 needs a text, found $2
+fr $1 a besoin d'un texte, trouvé $2
+en "$1" on a field works for arrays and maps for now; "$2" is $3
+fr "$1" sur un champ marche pour les tableaux et les dictionnaires pour l'instant ; "$2" est $3
+en a function cannot change the variables of the program: give "$1" with "&" to change it
+fr une fonction ne peut pas changer les variables du programme : donne "$1" avec "&" pour le changer
+en "$1" is a constant ("always", line $2), "$3" cannot change it
+fr "$1" est une constante ("always", ligne $2), "$3" ne peut pas la changer
+en "$1" cannot be changed here
+fr "$1" ne peut pas être changé ici
+en an $1 cannot contain $2
+fr un $1 ne peut pas contenir $2
+en all the items of an array have the same type: found $1 and $2
+fr tous les éléments d'un tableau ont le même type : trouvé $1 et $2
+en the keys of a map are whole numbers, text or letter, found $1
+fr les clés d'un dictionnaire sont des nombres entiers, du texte ou des lettres, trouvé $1
+en the values of $1 are not $2s
+fr les valeurs de $1 ne sont pas $2
+en the values of $1 cannot be nothing
+fr les valeurs de $1 ne peuvent pas être rien
+en all the keys of a map have the same type: found $1 and $2
+fr toutes les clés d'un dictionnaire ont le même type : trouvé $1 et $2
+en all the values of a map have the same type: found $1 and $2
+fr toutes les valeurs d'un dictionnaire ont le même type : trouvé $1 et $2
+en "$1 of … in" works on an array or a List, found $2
+fr "$1 de … dans" marche sur un tableau ou une Liste, trouvé $2
+en a position in a text is looked for with a text or a letter, not $1
+fr une position dans un texte se cherche avec un texte ou une lettre, pas $1
+en "position of … in" works on an array or a text, found $1
+fr "position de … dans" marche sur un tableau ou un texte, trouvé $1
+en "where" goes through an array, found $1
+fr "where" parcourt un tableau, trouvé $1
+en the condition of "where" must be true or false, found $1
+fr la condition de "where" doit être vraie ou fausse, trouvé $1
+en "all of" needs "where", like "all of tab where it > 10"
+fr "tous de" a besoin de "where", comme "tous de tab où il > 10"
+en "count of" needs "where", like "count of tab where it > 10" (to count every item, use "size of")
+fr "nombre de" a besoin de "where", comme "nombre de tab où il > 10" (pour compter tous les éléments, utilise "taille de")
+en "$1 of" works on an array, found $2
+fr "$1 de" marche sur un tableau, trouvé $2
+en "$1 of" lists what a Folder contains, found $2
+fr "$1 de" donne ce que contient un Dossier, trouvé $2
+en "$1 of" works on a File or a Folder, found $2
+fr "$1 de" marche sur un Fichier ou un Dossier, trouvé $2
+en "rounded of" needs a whole or decimal number, found $1
+fr "arrondi de" a besoin d'un nombre entier ou décimal, trouvé $1
+en "$1 of" needs a whole or decimal number, found $2
+fr "$1 de" a besoin d'un nombre entier ou décimal, trouvé $2
+en "abs of" needs a number, found $1
+fr "abs de" a besoin d'un nombre, trouvé $1
+en "root of" needs a whole or decimal number, found $1
+fr "racine de" a besoin d'un nombre entier ou décimal, trouvé $1
+en "code of" gives the code of a letter, found $1
+fr "code de" donne le code d'une lettre, trouvé $1
+en "$1 of" works on a text, found $2
+fr "$1 de" marche sur un texte, trouvé $2
+en "random of" picks an item of an array, a List or a Set, found $1
+fr "hasard de" prend un élément d'un tableau, d'une Liste ou d'un Ensemble, trouvé $1
+en "size of" works on an array, a map or a text, found $1
+fr "taille de" marche sur un tableau, un dictionnaire ou un texte, trouvé $1
+en "$1 of" compares numbers or texts, found $2
+fr "$1 de" compare des nombres ou des textes, trouvé $2
+en "$1 of" needs an array of numbers, found $2
+fr "$1 de" a besoin d'un tableau de nombres, trouvé $2
+en true and false cannot be sorted
+fr vrai et faux ne se trient pas
+en arrays of arrays cannot be sorted: there is no natural order between two arrays
+fr les tableaux de tableaux ne se trient pas : il n'y a pas d'ordre naturel entre deux tableaux
+en "copy of" a Document is not available yet
+fr "copie de" un Document n'existe pas encore
+en "copy of" works on an array, a map or an object, found $1
+fr "copie de" marche sur un tableau, un dictionnaire ou un objet, trouvé $1
+en "$1 of" works on a map, found $2
+fr "$1 de" marche sur un dictionnaire, trouvé $2
+en "$1 of" is not available yet
+fr "$1 de" n'existe pas encore
+en a map is read one key at a time: write ages["Ana"]
+fr un dictionnaire se lit une clé à la fois : écris âges["Ana"]
+en "[…]" and "pick" work on an array, a map or a text, found $1
+fr "[…]" et "prends" marchent sur un tableau, un dictionnaire ou un texte, trouvé $1
+en a Set has no positions: use "contains", or go through it with "for_each"
+fr un Ensemble n'a pas de positions : utilise "contains", ou parcours-le avec "for_each"
+en "for_each" goes through an array, a text or a range, found $1 (use "keys of")
+fr "for_each" parcourt un tableau, un texte ou une plage, trouvé $1 (utilise "clés de")
+en "for_each" goes through an array, a text or a range, found $1
+fr "for_each" parcourt un tableau, un texte ou une plage, trouvé $1
+en "$1" already exists (a constant): choose another name for the counter of the "for_each"
+fr "$1" existe déjà (une constante) : choisis un autre nom pour le compteur du "for_each"
+en "$1" already exists (line $2): choose another name for the item of the "for_each"
+fr "$1" existe déjà (ligne $2) : choisis un autre nom pour l'élément du "for_each"
+en a Set has no positions and no order: "$1" does not work on it
+fr un Ensemble n'a ni positions ni ordre : "$1" ne marche pas dessus
+en a Set has no positions: write "add x to the_set"
+fr un Ensemble n'a pas de positions : écris "ajoute x à l_ensemble"
+en "$1" does not work on $2 for now
+fr "$1" ne marche pas sur $2 pour l'instant
+en "$1" does not work on $2
+fr "$1" ne marche pas sur $2
+en "add … ahead of" works on an array or a List, found $1
+fr "ajoute … devant" marche sur un tableau ou une Liste, trouvé $1
+en "add … behind" works on an array or a List, found $1
+fr "ajoute … derrière" marche sur un tableau ou une Liste, trouvé $1
+en an action cannot be written in a file
+fr une action ne peut pas s'écrire dans un fichier
+en a letter is one character: add to a text instead
+fr une lettre est un seul caractère : ajoute plutôt à un texte
+en add a text or a letter to a text, not $1 (write it inside a text: "{x}")
+fr ajoute un texte ou une lettre à un texte, pas $1 (écris-le dans un texte : "{x}")
+en "at" is not available for texts yet
+fr "at" n'existe pas encore pour les textes
+en cannot add $1 to $2
+fr impossible d'ajouter $1 à $2
+en "at" adds one item at a time
+fr "at" ajoute un élément à la fois
+en a map has each key once: write "remove key from map"
+fr un dictionnaire a chaque clé une seule fois : écris "retire clé depuis dico"
+en "put … in … at" works on a map: for an array, write tab[2] = value, found $1
+fr "mets … dans … en" marche sur un dictionnaire : pour un tableau, écris tab[2] = valeur, trouvé $1
+en "put … in … at" works on a map, found $1
+fr "mets … dans … en" marche sur un dictionnaire, trouvé $1
+en objects are sorted by one of their fields: write "sort $1 by …"
+fr les objets se trient selon un de leurs champs : écris "trie $1 par …"
+en a rule for "by" gives a number or a text for each item, not $1
+fr une règle pour "by" donne un nombre ou un texte pour chaque élément, pas $1
+en "by" sorts objects by one of their fields, but the items are $1s
+fr "by" trie des objets selon un de leurs champs, mais les éléments sont $1
+en $1 has no field "$2" (fields: $3)
+fr $1 n'a pas de champ "$2" (champs : $3)
+en objects are sorted by a number or a text, but "$1" is $2
+fr les objets se trient par un nombre ou un texte, mais "$1" est $2
+en "$1" is private: only the functions of $2 can use it (through "my")
+fr "$1" est privé : seules les fonctions de $2 peuvent l'utiliser (avec "my")
+en "$1" is readonly: it can be read, but only the functions of $2 can change it
+fr "$1" est en lecture seule : on peut le lire, mais seules les fonctions de $2 peuvent le changer
+en "$1" is already defined
+fr "$1" est déjà défini
+en "$1" is listed twice in $2
+fr "$1" est donné deux fois dans $2
+en "$1" is a built-in object of Paragraph, choose another name
+fr "$1" est un objet intégré de Paragraph, choisis un autre nom
+en the class "$1" comes from itself ($2)
+fr la classe "$1" vient d'elle-même ($2)
+en unknown class "$1"
+fr classe "$1" inconnue
+en "$1" is a unique object, a class cannot come from it
+fr "$1" est un objet unique, une classe ne peut pas en venir
+en the field "$1" is already in $2 (or in $3)
+fr le champ "$1" est déjà dans $2 (ou dans $3)
+en the field "$1" is already in $2
+fr le champ "$1" est déjà dans $2
+en the function "$1" is already defined in $2
+fr la fonction "$1" est déjà définie dans $2
+en "$1" is already a field of $2
+fr "$1" est déjà un champ de $2
+en "$1" has $2 parameter(s) in $3: written again in $4, it must have the same number
+fr "$1" a $2 paramètre(s) dans $3 : écrite à nouveau dans $4, elle doit en avoir autant
+en unknown ability "$1" ($2 is a class: write "from $3")
+fr capacité "$1" inconnue ($2 est une classe : écris "depuis $3")
+en $1 can $2 but does not define "$3"
+fr $1 peut $2 mais ne définit pas "$3"
+en "$1" has $2 parameter(s) in $3, but $4 in $5
+fr "$1" a $2 paramètre(s) dans $3, mais $4 dans $5
+en "$1" is a choice, not a class: write "$2.$3"
+fr "$1" est un choix, pas une classe : écris "$2.$3"
+en "$1" is a unique object: use it directly, without "new"
+fr "$1" est un objet unique : utilise-le directement, sans "new"
+en "&" is not used with "new"
+fr "&" ne s'utilise pas avec "new"
+en a value without a name cannot come after a named value: put the named values last
+fr une valeur sans nom ne peut pas venir après une valeur nommée : mets les valeurs nommées à la fin
+en $1 has $2 field$3, but "new" receives more values
+fr $1 a $2 champ$3, mais "new" reçoit plus de valeurs
+en the field "$1" is given twice
+fr le champ "$1" est donné deux fois
+en "new $1" needs a value for "$2"
+fr "nouveau $1" a besoin d'une valeur pour "$2"
+en "new $1" needs a value for "$2" (it has no default value)
+fr "nouveau $1" a besoin d'une valeur pour "$2" (il n'a pas de valeur par défaut)
+en "." reads a field of an object, but this is $1
+fr "." lit un champ d'un objet, mais ceci est $1
+en a Duration has no field "$1" (fields: $2)
+fr une Durée n'a pas de champ "$1" (champs : $2)
+en "$1" is a function of $2.parag: write "$3(…)"
+fr "$1" est une fonction de $2.parag : écris "$3(…)"
+en $1.parag has no constant "$2"
+fr $1.parag n'a pas de constante "$2"
+en $1 has no choice "$2" ($3)
+fr $1 n'a pas de choix "$2" ($3)
+en $1 is an ability: it has functions, not fields (check first, like "if x is Book")
+fr $1 est une capacité : elle a des fonctions, pas des champs (vérifie d'abord, comme "si x est Livre")
+en "$1" is a function of $2: write "$3()" to use it
+fr "$1" est une fonction de $2 : écris "$3()" pour l'utiliser
+en $1.parag has no function "$2"
+fr $1.parag n'a pas de fonction "$2"
+en "$1" is a field of $2, not a function: write "….$3" without "()"
+fr "$1" est un champ de $2, pas une fonction : écris "….$3" sans "()"
+en $1 has no function "$2"
+fr $1 n'a pas de fonction "$2"
+en "create" runs by itself when the object is made with "new"
+fr "create" se lance tout seul quand l'objet est fait avec "new"
+en $1 has no function "$2" (functions: $3)
+fr $1 n'a pas de fonction "$2" (fonctions : $3)
+en no class can $1 yet: "$2" can never run
+fr aucune classe ne peut encore $1 : "$2" ne peut jamais tourner
+en "$1" may be written differently in each class: give its values without names
+fr "$1" peut s'écrire différemment dans chaque classe : donne ses valeurs sans noms
+en "$1" gives $2 value(s) in $3, but $4 in $5
+fr "$1" donne $2 valeur(s) dans $3, mais $4 dans $5
+en "$1" gives $2 in $3, but $4 in $5
+fr "$1" donne $2 dans $3, mais $4 dans $5
+en "new $1" takes plain values, without names or "&"
+fr "nouveau $1" prend des valeurs simples, sans noms ni "&"
+en all the items of a $1 have the same type: found $2 and $3
+fr tous les éléments de $1 ont le même type : trouvé $2 et $3
+en a $1 contains simple values, choices, dates or objects
+fr $1 contient des valeurs simples, des choix, des dates ou des objets
+en "of" is only for List and Set
+fr "of" ne sert que pour Liste et Ensemble
+en "new File" takes the path of the file, like new File("notes.txt")
+fr "nouveau Fichier" prend le chemin du fichier, comme nouveau Fichier("notes.txt")
+en "new Folder" takes the path of the folder, like new Folder("docs")
+fr "nouveau Dossier" prend le chemin du dossier, comme nouveau Dossier("docs")
+en "new $1" takes the path of the $2, like new $3("$4")
+fr "nouveau $1" prend le chemin du $2, comme nouveau $3("$4")
+en "new Document" takes no value: add the fields afterwards, like "doc.name = …"
+fr "nouveau Document" ne prend pas de valeur : ajoute les champs ensuite, comme "doc.nom = …"
+en "new $1" is written $2
+fr "nouveau $1" s'écrit $2
+en "$1" cannot be used between $2 and $3
+fr "$1" ne s'utilise pas entre $2 et $3
+en "as $1" writes a whole number, found $2
+fr "comme $1" écrit un nombre entier, trouvé $2
+en cannot convert $1 into $2
+fr impossible de convertir $1 en $2
+en "has" shares an object; for $1, write "….$2 = …"
+fr "has" partage un objet ; pour $1, écris "….$2 = …"
+en a document holds numbers, texts, true or false, lists of them, and other documents, not $1
+fr un document contient des nombres, des textes, vrai ou faux, des listes de ceux-ci, et d'autres documents, pas $1
+en "$1" has no parameter "$2" (parameters: $3)
+fr "$1" n'a pas de paramètre "$2" (paramètres : $3)
+en "$1" takes $2 value$3, but it receives more
+fr "$1" prend $2 valeur$3, mais il en reçoit plus
+en the parameter "$1" of "$2" is given twice
+fr le paramètre "$1" de "$2" est donné deux fois
+en "$1" needs a value for "$2"
+fr "$1" a besoin d'une valeur pour "$2"
+en "$1" is a variable, not a function
+fr "$1" est une variable, pas une fonction
+en unknown function "$1"$2
+fr fonction "$1" inconnue$2
+en the parameter "$1" of "$2" is written "&$3": give a variable with "&", like "$4(&x)"
+fr le paramètre "$1" de "$2" s'écrit "&$3" : donne une variable avec "&", comme "$4(&x)"
+en the parameter "$1" is written "&$2": give a variable with "&"
+fr le paramètre "$1" s'écrit "&$2" : donne une variable avec "&"
+en "$1" does not change "$2": remove the "&"
+fr "$1" ne change pas "$2" : enlève le "&"
+en unknown variable "$1"
+fr variable "$1" inconnue
+en "$1" cannot be changed, so it cannot be given with "&"
+fr "$1" ne peut pas être changé, il ne peut donc pas être donné avec "&"
+en "$1" can be locked: it cannot be given with "&"
+fr "$1" peut être verrouillé : il ne peut pas être donné avec "&"
+en "$1" calls itself before giving a simple result: put the simple case first, like "if n <= 1: return 1"
+fr "$1" s'appelle lui-même avant de donner un résultat simple : mets le cas simple en premier, comme "si n <= 1 : rends 1"
+en a text alone does nothing: write show "…" to display it (a description is only allowed as the first line of a function)
+fr un texte seul ne fait rien : écris montre "…" pour l'afficher (une description n'est permise que sur la première ligne d'une fonction)
+en "$1" says it gives $2, but gives $3 value(s)
+fr "$1" dit qu'il donne $2, mais il donne $3 valeur(s)
+en "$1" says it gives $2, but never gives a value with "return"
+fr "$1" dit qu'il donne $2, mais il ne donne jamais de valeur avec "return"
+en "$1" says it gives $2, but its "return" gives $3 (line $4)
+fr "$1" dit qu'il donne $2, mais son "return" donne $3 (ligne $4)
+en "create" prepares the object, it does not give a value
+fr "create" prépare l'objet, il ne donne pas de valeur
+en "$1" does not always give a value: some paths end without "return"
+fr "$1" ne donne pas toujours une valeur : certains chemins finissent sans "return"
+en cannot work out what "$1" gives: make every "return" give the same kind of value
+fr impossible de savoir ce que donne "$1" : fais que chaque "return" donne la même sorte de valeur
+en "$1" cannot work with no value: $2
+fr "$1" ne peut pas marcher sans valeur : $2
+en "$1" cannot work with $2: $3
+fr "$1" ne peut pas marcher avec $2 : $3
+en "$1" is $2, not an action or a function
+fr "$1" est $2, pas une action ni une fonction
+en "$1" can hold actions that take $2 and $3 values: they must take the same number
+fr "$1" peut contenir des actions qui prennent $2 et $3 valeurs : elles doivent en prendre le même nombre
+en the actions held by "$1" do not give the same number of values
+fr les actions contenues dans "$1" ne donnent pas le même nombre de valeurs
+en the actions held by "$1" give $2 and $3
+fr les actions contenues dans "$1" donnent $2 et $3
+en "$1" is a function: write "$2(…)" to use it
+fr "$1" est une fonction : écris "$2(…)" pour l'utiliser
+en an action cannot be shown: run it with "do_it"
+fr une action ne se montre pas : lance-la avec "do_it"
+en "as table" shows an array (or a List) as a table, found $1
+fr "comme grille" montre un tableau (ou une Liste) en grille, trouvé $1
+en unknown color "$1" (colors: $2)
+fr couleur "$1" inconnue (couleurs : $2)
+en "round" works on a whole or decimal number, but "$1" is $2
+fr "round" marche sur un nombre entier ou décimal, mais "$1" est $2
+en "$1" is $2: it has no digits after the dot to round
+fr "$1" est $2 : il n'a pas de chiffres après le point à arrondir
+en "shuffle" works on an array or a List, found $1
+fr "shuffle" marche sur un tableau ou une Liste, trouvé $1
+en "wait" needs a duration, like "wait 2 seconds", found $1
+fr "wait" a besoin d'une durée, comme "attends 2 secondes", trouvé $1
+en "swap" works on variables or on single positions of an array, like tab[1]
+fr "swap" marche sur des variables ou sur des positions d'un tableau, comme tab[1]
+en "swap" works on two variables, or two positions of an array
+fr "swap" marche sur deux variables, ou deux positions d'un tableau
+en "swap" needs two values of the same type, found $1 and $2
+fr "swap" a besoin de deux valeurs du même type, trouvé $1 et $2
+en "convert" changes the type of a variable: it cannot be used inside an if, a loop or a try_it (use a new variable with "as")
+fr "convert" change le type d'une variable : il ne s'utilise pas dans un si, une boucle ou un essaie (utilise une nouvelle variable avec "comme")
+en "$1" cannot be converted
+fr "$1" ne peut pas être converti
+en "convert" works on a variable
+fr "convert" marche sur une variable
+en "$1" cannot change, so nothing can be linked to it
+fr "$1" ne peut pas changer, donc rien ne peut lui être lié
+en "$1" holds an object: share it with "$2 has $3" (no "&")
+fr "$1" contient un objet : partage-le avec "$2 a $3" (sans "&")
+en "&" links a simple value (a number, a text…); a list is shared by giving it to a function with "&"
+fr "&" lie une valeur simple (un nombre, un texte…) ; une liste se partage en la donnant à une fonction avec "&"
+en "$1" can be locked: nothing can be linked to it
+fr "$1" peut être verrouillé : rien ne peut lui être lié
+en a function cannot change the variables of the program
+fr une fonction ne peut pas changer les variables du programme
+en "$1" already exists (line $2): a link is made when the variable is created, like "b = &a"
+fr "$1" existe déjà (ligne $2) : un lien se fait quand la variable est créée, comme "b = &a"
+en "$1" is $2, it cannot be linked to $3
+fr "$1" est $2, il ne peut pas être lié à $3
+en "$1" has no value yet
+fr "$1" n'a pas encore de valeur
+en "$1" is not linked: it was made with "=" (a link is made with "$2 = &other")
+fr "$1" n'est pas lié : il a été fait avec "=" (un lien se fait avec "$2 = &autre")
+en "$1" is a constant: it never changes anyway
+fr "$1" est une constante : elle ne change jamais de toute façon
+en "$1" works on a timer ("every"), a reaction ("when") or a task ("in_background"), found $2
+fr "$1" marche sur une minuterie ("every"), une réaction ("when") ou une tâche ("in_background"), trouvé $2
+en "wait until" needs a condition (true or false), found $1
+fr "attends jusqu_à" a besoin d'une condition (vrai ou faux), trouvé $1
+en "bof" is the header of the file
+fr "bof" est l'en-tête du fichier
+en "bof" knows $1 and "authorize", not "$2"
+fr "bof" connaît $1 et "authorize", pas "$2"
+en "$1" is written as a plain text, like $2 = "…"
+fr "$1" s'écrit comme un texte simple, comme $2 = "…"
+en "use" is written at the top level of the file, outside any block
+fr "use" s'écrit au premier niveau du fichier, hors de tout bloc
+en an action cannot be given to a program
+fr une action ne peut pas être donnée à un programme
+en cannot find "$1" (next to this file)
+fr impossible de trouver "$1" (à côté de ce fichier)
+en cannot find "$1" (next to $2)
+fr impossible de trouver "$1" (à côté de $2)
+en an action cannot be shown
+fr une action ne se montre pas
+en "put … in" writes in a File, or in a map with "at": put value in ages at key, found $1
+fr "mets … dans" écrit dans un Fichier, ou dans un dictionnaire avec "en" : mets valeur dans âges en clé, trouvé $1
+en "put … in" writes in a File, found $1
+fr "mets … dans" écrit dans un Fichier, trouvé $1
+en "take … from" reads a variable or a field: put the value in a variable first
+fr "extrais … depuis" lit une variable ou un champ : mets d'abord la valeur dans une variable
+en "take … from" reads the fields of an object, the keys of a map or a document, found $1
+fr "extrais … depuis" lit les champs d'un objet, les clés d'un dictionnaire ou d'un document, trouvé $1
+en "take … from" reads a map whose keys are texts, found $1
+fr "extrais … depuis" lit un dictionnaire dont les clés sont des textes, trouvé $1
+en "$1" holds an object: share it with "has", like "….$2 has …"
+fr "$1" contient un objet : partage-le avec "has", comme "….$2 a …"
+en a $1 is defined at the top level of the program
+fr $1 se définit au premier niveau du programme
+en an ability is defined at the top level of the program
+fr une capacité se définit au premier niveau du programme
+en a choice is defined at the top level of the program
+fr un choix se définit au premier niveau du programme
+en "$1 = …" needs a function that gives $2 values
+fr "$1 = …" a besoin d'une fonction qui donne $2 valeurs
+en "$1" gives $2 values, but $3 names receive them
+fr "$1" donne $2 valeurs, mais $3 noms les reçoivent
+en "$1" holds an object: declare it alone ("$2 is $3"), then share an object with "has"
+fr "$1" contient un objet : déclare-le seul ("$2 est $3"), puis partage un objet avec "has"
+en the condition of an "if" must be true or false, found $1 (write for example: $2)
+fr la condition d'un "if" doit être vraie ou fausse, trouvé $1 (écris par exemple : $2)
+en "repeat" needs a whole number of times, found $1
+fr "repeat" a besoin d'un nombre entier de fois, trouvé $1
+en the condition of "$1" must be true or false, found $2
+fr la condition de "$1" doit être vraie ou fausse, trouvé $2
+en "$1" can only be used inside a loop (repeat, while, for_each)
+fr "$1" ne s'utilise que dans une boucle (répète, tant_que, pour_chaque)
+en a function is defined at the top level of the program, not inside a block or another function
+fr une fonction se définit au premier niveau du programme, pas dans un bloc ou une autre fonction
+en "return" can only be used inside a function
+fr "return" ne s'utilise que dans une fonction
+en a "to_do" action does not give a value: write "return" alone
+fr une action "to_do" ne donne pas de valeur : écris "return" seul
+en "$1" gives $2 value(s) here, but $3 at line $4
+fr "$1" donne $2 valeur(s) ici, mais $3 à la ligne $4
+en "$1" gives $2 here, but $3 at line $4
+fr "$1" donne $2 ici, mais $3 à la ligne $4
+en "do_it" needs an action made with "to_do", found $1
+fr "do_it" a besoin d'une action faite avec "to_do", trouvé $1
+en a text alone does nothing: write show "…" to display it (to describe a function, put the text on the first line inside it)
+fr un texte seul ne fait rien : écris montre "…" pour l'afficher (pour décrire une fonction, mets le texte sur sa première ligne)
+en "$1" needs a text, found $2 (write the value inside a text: "… {x}")
+fr "$1" a besoin d'un texte, trouvé $2 (écris la valeur dans un texte : "… {x}")
+en "check" needs a condition (true or false), found $1
+fr "check" a besoin d'une condition (vrai ou faux), trouvé $1
+en the message of "check" must be a text
+fr le message de "check" doit être un texte
+en "retry" can only be used inside "if_wrong"
+fr "retry" ne s'utilise que dans "if_wrong"
+en "retry" needs a whole number of times, found $1
+fr "retry" a besoin d'un nombre entier de fois, trouvé $1
+en a test is written at the top level of the program, not inside a block
+fr un test s'écrit au premier niveau du programme, pas dans un bloc
+en "$1" already exists and is not a text variable: choose another name for the problem
+fr "$1" existe déjà et n'est pas une variable texte : choisis un autre nom pour le problème
+en the name of a test is a plain text, without "{…}"
+fr le nom d'un test est un texte simple, sans "{…}"
+en a range goes from a number to a number, found $1
+fr une plage va d'un nombre à un nombre, trouvé $1
+en a range goes through whole or decimal numbers, not exact ones
+fr une plage parcourt des nombres entiers ou décimaux, pas des nombres exacts
+en "$1" already exists (line $2): choose another name for the counter of the "for_each"
+fr "$1" existe déjà (ligne $2) : choisis un autre nom pour le compteur du "for_each"
+en the value looked at is $1, it cannot be compared with $2
+fr la valeur regardée est $1, elle ne peut pas être comparée avec $2
+en a range "a to b" only works with numbers, but the value looked at is $1
+fr une plage "a à b" ne marche qu'avec des nombres, mais la valeur regardée est $1
+en the function "$1" is already defined (line $2)
+fr la fonction "$1" est déjà définie (ligne $2)
+en the parameter "$1" appears twice
+fr le paramètre "$1" apparaît deux fois
+en "&$1" cannot have a default value: it must receive a variable
+fr "&$1" ne peut pas avoir de valeur par défaut : il doit recevoir une variable
+en parameters with a default value come after the others
+fr les paramètres avec une valeur par défaut viennent après les autres
+en $1 needs the permission "$2": write "authorize $3" before (a program has no access to the system by default)
+fr $1 a besoin de la permission "$2" : écris "autorise $3" avant (un programme n'a pas accès au système par défaut)
+en unknown permission "$1" (permissions: $2)
+fr permission "$1" inconnue (permissions : $2)
+en these files use each other in a loop: $1
+fr ces fichiers s'utilisent les uns les autres en boucle : $1
+en the name of a used file must be usable as a name, like "math.parag" (it becomes "math."), not "$1"
+fr le nom d'un fichier utilisé doit pouvoir servir de nom, comme "math.parag" (il devient "math."), pas "$1"
+en cannot find "$1"
+fr impossible de trouver "$1"
+en $1.parag has no function or constant "$2"
+fr $1.parag n'a pas de fonction ni de constante "$2"
+en these programs launch each other in a loop: $1
+fr ces programmes se lancent les uns les autres en boucle : $1
+# warnings
+en "pause" (line $1) stops the program and waits for commands: remove it when the program is ready
+fr "pause" (ligne $1) arrête le programme et attend des commandes : enlève-le quand le programme est prêt
+en the timer at line $1 has no name, so nothing can stop it: the program will never end (keep it with "clock has every …", then "stop clock")
+fr la minuterie de la ligne $1 n'a pas de nom, donc rien ne peut l'arrêter : le programme ne finira jamais (garde-la avec "horloge a tous_les …", puis "arrête horloge")
+en "$1" can be anything (line $2): check its type with "is" before using it
+fr "$1" peut être n'importe quoi (ligne $2) : vérifie son type avec "is" avant de l'utiliser
+en the function "$1" (line $2) is never used, so it is not checked nor compiled
+fr la fonction "$1" (ligne $2) n'est jamais utilisée, elle n'est donc ni vérifiée ni compilée
+# parts of messages, written by the compiler
+en  (did you mean "$1"?)
+fr  (voulais-tu dire "$1" ?)
+en the end of the file
+fr la fin du fichier
+en the end of the line
+fr la fin de la ligne
+en the number $1
+fr le nombre $1
+en the letter $1
+fr la lettre $1
+en the function $1
+fr la fonction $1
+en a constant
+fr une constante
+en a parameter
+fr un paramètre
+en a variable
+fr une variable
+en declared
+fr déclaré
+en a "depending_on"
+fr un "depending_on"
+en a block
+fr un bloc
+en a "try_it"
+fr un "try_it"
+en an "if"
+fr un "if"
+en a position
+fr une position
+en the number of digits of "round"
+fr le nombre de chiffres de "round"
+en the number of digits of "rounded of"
+fr le nombre de chiffres de "arrondi de"
+en the number of items to keep
+fr le nombre d'éléments à garder
+en the number of items of "$1"
+fr le nombre d'éléments de "$1"
+en the position of "add … at"
+fr la position de "ajoute … en"
+en the separator of "join"
+fr le séparateur de "join"
+en the separator of "split"
+fr le séparateur de "split"
+en the "$1" at line $2
+fr le "$1" de la ligne $2
+en the program
+fr le programme
+en an action
+fr une action
+en the test "$1"
+fr le test "$1"
+en "add … to" a file
+fr "ajoute … à" un fichier
+en "put … in" a file
+fr "mets … dans" un fichier
+en "all $1 under"
+fr "tous $1 sous"
+en "$1 of"
+fr "$1 de"
+en this value
+fr cette valeur
+en these actions
+fr ces actions
+en this action
+fr cette action
+en the action
+fr l'action
+en the rule
+fr la règle
+en this
+fr ceci
+en none
+fr aucun
+en a comparison
+fr une comparaison
+en answer == "yes"
+fr réponse == "oui"
+en if $1 != nothing do … end
+fr si $1 != rien faire … fin
+en if $1 is $2 do … end
+fr si $1 est $2 faire … fin

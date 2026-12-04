@@ -63,4 +63,4 @@ bin/paragraph-native build shop.parag --target linux
 
 **Écriture** : `paragraph --version`
 
-Affiche la version : `Paragraph 1.7`.
+Affiche la version : `Paragraph 1.9`.

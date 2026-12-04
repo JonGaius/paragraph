@@ -1,0 +1,48 @@
+bof langue = "fr" fin
+# en français, le programme parle français aussi quand il tourne #
+prêt = vrai
+montre prêt
+montre "prêt : {prêt}"
+montre non prêt
+montre [vrai, faux]
+montre "vrai" comme booléen
+trouvé = sûr premier de [1, 2] où il > 5
+montre trouvé
+montre "trouvé : {trouvé}"
+
+d = nouveau Date(2026, 12, 4)
+montre d
+montre d.weekday
+moment = nouveau DateHeure("2026-07-14 09:30")
+montre moment
+
+notes = [12, 7]
+essaie faire
+  montre notes[5]
+si_erreur avec problème faire
+  montre problème
+fin
+essaie faire
+  zéro = 0
+  montre 3 / zéro
+si_erreur avec problème faire
+  montre problème
+fin
+essaie faire
+  montre "abc" comme entier
+si_erreur avec problème faire
+  montre problème
+fin
+essaie faire
+  vides est tableau de entier = []
+  montre premier de vides
+si_erreur avec problème faire
+  montre problème
+fin
+essaie faire
+  vérifie 1 > 2
+si_erreur avec problème faire
+  montre problème
+fin
+hum "attention, {prêt}"
+montre "fin"

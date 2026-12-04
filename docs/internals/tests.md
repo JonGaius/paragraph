@@ -15,6 +15,7 @@ npm test
 | `tests/checker.test.js` | Variables, constantes, types déduits, et les erreurs de sens |
 | `tests/programs.test.js` | Des programmes complets, compilés en natif et lancés pour de vrai |
 | `tests/docs.test.js` | Chaque exemple du guide « Apprendre » : il doit afficher exactement ce que la doc annonce |
+| `tests/french.test.js` | Les messages en français : chaque phrase de `src/french-messages.txt`, chaque erreur des programmes de test, un programme en français |
 | `tests/native.test.js` | Les mêmes programmes complets, avec la commande faite par le compilateur en Paragraph (`bin/paragraph-native`) |
 
 ## Vérifier la forme d'un arbre
