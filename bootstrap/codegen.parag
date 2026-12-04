@@ -271,6 +271,11 @@ this is class Generator with :
   task_entries is array of text = [],
   # launch "other.parag": the other program is compiled now, its labels marked with a prefix (C1_, C2_…) #
   prefix is text = "",
+  # paragraph test: main runs the "test" blocks instead of the program #
+  test_mode is bool = false,
+  # launch name (a name computed while the program runs): the command that compiles and runs it #
+  launch_runner is text = "node",
+  launch_cli is text = "paragraph",
   chain is array of text = [],
   children is array of text = [],
   callables is array of text = [],
@@ -3345,8 +3350,6 @@ this is class Generator with :
           if not (p.kind == "#text" and p.value == ""): add p to pieces
         end
       end
-      if path_node.kind != "Text" or size of pieces != 1 or pieces[1].kind != "#text": my not_yet("launch with a computed name")
-      written = pieces[1].value
       # the arguments: $args of the launched program, as texts #
       args_slot = my hidden_slot()
       my call_runtime("pg_array_new", 0)
@@ -3356,6 +3359,18 @@ this is class Generator with :
         my give_text_of(arg)
         my call_runtime("pg_array_push", 2)
       end
+      if path_node.kind != "Text" or size of pieces != 1 or pieces[1].kind != "#text" do
+        # a computed name: the runtime asks the paragraph command to compile and run it #
+        my give_value(path_node)
+        my give_slot(args_slot)
+        my give_address(my text_label(my checker.folder))
+        my give_address(my text_label(my launch_runner))
+        my give_address(my text_label(my launch_cli))
+        my give_context(path_node, "the program")
+        my call_runtime("pg_launch", 6)
+        return
+      end
+      written = pieces[1].value
       entry = my launch_child(written, path_node)
       my emit("lea rax, [rip + {entry}]")
       my push_rax()
@@ -4276,6 +4291,66 @@ this is class Generator with :
     return "_pg_{child_prefix}main"
   end
 
+  #
+    paragraph test: main keeps only the header and the constants, then runs each "test" in a try_it;
+    the runtime counts what passed and gives the exit code (1 if a test failed)
+  #
+  define run_tests with body to_do
+    tests is array of Node = []
+    for_each n in body.kids do
+      if n.kind == "Bof": my statement(n)
+      if n.kind == "Constant" do
+        my check_no_variables(n.field("expression"), n)
+        my statement(n)
+      end
+      if n.kind == "Test": add n to tests
+    end
+    labels is array of text = []
+    for_each t in tests do
+      words is array of text = []
+      for_each part in t.field("name").field("parts").kids: add part.value to words
+      label = my new_label("test")
+      add label to labels
+      failed = my new_label("test_failed")
+      next = my new_label("test_next")
+      name = my message_label(assembler_text(join words with ""))
+      my call_c("_pg_try_enter")
+      my emit("mov rdi, rax")
+      my call_c("_setjmp")
+      my emit("test eax, eax")
+      my emit("jne {failed}")
+      my call_c(label)
+      my call_c("_pg_try_leave")
+      my emit("lea rdi, [rip + {name}]")
+      my call_c("_pg_test_passed")
+      my emit("jmp {next}")
+      my place(failed)
+      my emit("lea rdi, [rip + {name}]")
+      my call_c("_pg_test_failed")
+      my place(next)
+    end
+    my call_c("_pg_test_summary")
+    my finish_routine("_main", true, 0)
+    k = 0
+    for_each t in tests do
+      k = k + 1
+      my start_routine()
+      my block(t.field("body"))
+      my finish_routine(labels[k], false, 0)
+    end
+  end
+
+  # the constants that the tests use are made without the program: they cannot read its variables #
+  define check_no_variables with e, constant to_do
+    if e.kind == "Variable" do
+      name = e.field("name").value
+      if not (my constant_names contains name) do
+        oops "{constant.line}:{constant.column}: the constant {quote}{constant.field("name").value}{quote} uses variables of the program, so the tests cannot use it"
+      end
+    end
+    for_each k in e.kids: my check_no_variables(k, constant)
+  end
+
   # the variables watched by a "when … changes" (written in the main program) #
   define find_watched with n to_do
     if n.kind == "When": add n.field("target").field("name").value to my watched
@@ -4325,9 +4400,9 @@ this is class Generator with :
       end
     end
     for_each l in my lines: add l to my routines
-    if is_main: add "    call _pg_run_timers" to my routines
+    if is_main and not my test_mode: add "    call _pg_run_timers" to my routines
     add "{my return_label}:" to my routines
-    if is_main: add "    xor eax, eax" to my routines
+    if is_main and not my test_mode: add "    xor eax, eax" to my routines
     add "    mov rsp, rbp" to my routines
     add "    pop rbp" to my routines
     add "    ret" to my routines
@@ -4336,12 +4411,16 @@ this is class Generator with :
   define generate with root gives text to_do
     my main_file = my file_name
     my start_routine()
-    my find_watched(root.field("body"))
-    my in_main = true
-    my block(root.field("body"))
-    my in_main = false
-    my finish_routine("_main", true, 0)
-    for_each l in my task_lines: add l to my routines
+    if my test_mode do
+      my run_tests(root.field("body"))
+    else do
+      my find_watched(root.field("body"))
+      my in_main = true
+      my block(root.field("body"))
+      my in_main = false
+      my finish_routine("_main", true, 0)
+      for_each l in my task_lines: add l to my routines
+    end
     done_count = 0
     while done_count < size of my queue do
       done_count = done_count + 1
@@ -4458,6 +4537,70 @@ close_class
   The assembly of a program, or what stops it: "error line:column: message" (the checker found a
   mistake) or "skip NOT YET: …" (this version of the generator does not know a part of it).
 #
+#
+  What the paragraph command needs: the assembly (or the errors: "error line:column: message", one per
+  line; or "skip NOT YET: …"), and the warnings of the checker.
+    mode: "" (a program), "test" (its tests), "linux" (the assembly for Linux x86-64)
+    runner, cli: the command that "launch name" uses for a name computed while the program runs
+#
+public define compile_source with source, folder, file_name, prelude, mode, runner, cli gives text, array of text to_do
+  checker has new Checker
+  checker.folder = folder
+  checker.prelude = prelude
+  result = ""
+  warnings is array of text = []
+  try_it do
+    root has parse(source)
+    lines = checker.check_program(root)
+    if size of lines > 0 and lines[1] starts_with "error " do
+      result = join lines with "{newline}"
+    else do
+      for_each l in lines do
+        if l starts_with "warning: ": add l[10 to size of l] to warnings
+      end
+      g has new Generator(checker, file_name)
+      first_file is array of text = [resolve_path(folder, file_name)]
+      g.chain = first_file
+      g.test_mode = mode == "test"
+      g.launch_runner = runner
+      g.launch_cli = cli
+      result = g.generate(root)
+      if mode == "linux": result = for_linux(result)
+    end
+  if_wrong with problem do
+    if problem starts_with "NOT YET": result = "skip {problem}"
+    if not (problem starts_with "NOT YET"): result = "error {problem}"
+  end
+  return result, warnings
+end
+
+#
+  The same assembly for Linux x86-64: the C functions have no "_" in front of their name and are called
+  through the PLT, main is "main", and the stack is marked as not executable.
+#
+define for_linux with assembly gives text to_do
+  out is array of text = []
+  for_each line in split assembly by "{newline}" do
+    if line contains ".asciz" do
+      add line to out
+    but if line == ".globl _main" do
+      add ".globl main" to out
+    but if line == "_main:" do
+      add "main:" to out
+    but if line starts_with "    call _" and not (line starts_with "    call _pg_C") do
+      name = line[11 to size of line]
+      if name == "setjmp" do
+        add "    call _setjmp@PLT" to out
+      else do
+        add "    call {name}@PLT" to out
+      end
+    else do
+      add line to out
+    end
+  end
+  return join out with "{newline}" + "{newline}.section .note.GNU-stack,{quote}{quote},@progbits{newline}"
+end
+
 public define generate_source with source, folder, file_name, prelude = "" gives text to_do
   checker has new Checker
   checker.folder = folder

@@ -15,6 +15,7 @@ npm test
 | `tests/checker.test.js` | Variables, constantes, types déduits, et les erreurs de sens |
 | `tests/programs.test.js` | Des programmes complets, compilés en natif et lancés pour de vrai |
 | `tests/docs.test.js` | Chaque exemple du guide « Apprendre » : il doit afficher exactement ce que la doc annonce |
+| `tests/native.test.js` | Les mêmes programmes complets, avec la commande faite par le compilateur en Paragraph (`bin/paragraph-native`) |
 
 ## Vérifier la forme d'un arbre
 
@@ -105,4 +106,4 @@ Le test compile le programme en assembleur, le transforme en exécutable avec `c
 npm run test:linux
 ```
 
-`tests/linux.mjs` compile chaque programme de `tests/fixtures` avec `--target linux`, puis lance un conteneur Docker (image `gcc:13`) qui compile le runtime, assemble chaque programme et le lance deux fois : normalement, puis en collectant à chaque réservation (`PG_GC_STRESS=1`). La sortie doit être exactement celle attendue sur Mac. Il faut que Docker tourne.
+`tests/linux.mjs` compile chaque programme de `tests/fixtures` avec `--target linux`, puis lance un conteneur Docker (image `gcc:13`) qui compile le runtime, assemble chaque programme et le lance deux fois : normalement, puis en collectant à chaque réservation (`PG_GC_STRESS=1`). La sortie doit être exactement celle attendue sur Mac. Il faut que Docker tourne. Avec `npm run test:linux -- --native`, les programmes sont compilés par le compilateur écrit en Paragraph.

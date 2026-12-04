@@ -48,6 +48,17 @@ Le shell : on tape du Paragraph ligne par ligne, et chaque ligne s'exécute auss
 
 Arrête le programme à cet endroit et attend des commandes : taper un nom (`x`, `p.name`, `tab[2]`) affiche sa valeur, `:vars` liste les variables, `:resume` continue, `:end_it` termine. Le compilateur rappelle de le retirer quand le programme est prêt.
 
+## paragraph-native (le compilateur écrit en Paragraph)
+
+**Écriture** : `bin/paragraph-native fichier.parag` · `bin/paragraph-native build fichier.parag` · `asm`, `test`, `help`, `--target linux`
+
+La même commande, sans Node : le compilateur écrit en Paragraph (`bootstrap/paragraph.parag`) vérifie le programme et écrit l'assembleur, puis clang fabrique le programme. Les messages, les erreurs et les avertissements sont les mêmes. Le compilateur est fabriqué une seule fois, dans `bootstrap/build/` : la première fois par le compilateur en JavaScript (Node est alors nécessaire), ensuite par lui-même quand ses sources changent. Pas de shell (`paragraph-native shell` renvoie à `paragraph`).
+
+```sh
+bin/paragraph-native examples/shop.parag
+bin/paragraph-native build shop.parag --target linux
+```
+
 ## paragraph --version
 
 **Écriture** : `paragraph --version`

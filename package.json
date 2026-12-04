@@ -4,7 +4,8 @@
   "description": "Paragraph: a programming language that reads like a book, compiled to x86-64 assembly.",
   "type": "module",
   "bin": {
-    "paragraph": "./bin/paragraph.js"
+    "paragraph": "./bin/paragraph.js",
+    "paragraph-native": "./bin/paragraph-native"
   },
   "scripts": {
     "test": "node --test \"tests/**/*.test.js\"",

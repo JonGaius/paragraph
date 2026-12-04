@@ -493,3 +493,37 @@ public define tokenize with source to_do
   end
   return tokens
 end
+
+#
+An error message for a French program: the words of Paragraph between quotes are given in French
+("expected {quote}do{quote}" becomes "expected {quote}faire{quote}"), like frenchMessage in the compiler.
+#
+public define french_message with message to_do
+  french_of is map of text to text = {}
+  for_each word in keys of FRENCH do
+    if ["nouvelle", "ma", "mes", "année", "années"] contains word: skip
+    french_of[FRENCH[word]] = word
+  end
+  pieces = split message by "{quote}"
+  out = pieces[1]
+  if size of pieces > 1 do
+    for_each k in 2 to size of pieces do
+      piece = pieces[k]
+      # an even piece is inside quotes when a quote closes it #
+      if k mod 2 == 0 and k < size of pieces and piece != "" and not (piece contains " ") and french_of contains piece: piece = french_of[piece]
+      out = out + "{quote}" + piece
+    end
+  end
+  return out
+end
+
+# Is this program written in French (bof langue = "fr" fin)? #
+public define is_french with source gives bool to_do
+  french = false
+  try_it do
+    french = language_of(tokenize(source)) == "fr"
+  if_wrong do
+    french = false
+  end
+  return french
+end

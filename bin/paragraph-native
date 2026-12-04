@@ -1,0 +1,151 @@
+#!/bin/sh
+# The paragraph command without Node (macOS x86-64, or Rosetta): the compiler written in Paragraph
+# (bootstrap/paragraph.parag) writes the assembly, then clang makes the program.
+#
+#   paragraph-native <file.parag> [args…]            compile and run (like "launch")
+#   paragraph-native launch <file.parag> [args…]     compile and run (the program finds args in $args)
+#   paragraph-native build <file.parag> [-o name]    compile to a native program (also writes name.s)
+#   paragraph-native build <file.parag> --target linux   write name.s and the runtime, to build on Linux
+#   paragraph-native asm <file.parag>                print the generated assembly
+#   paragraph-native help <file.parag> [function]    describe the functions of a program
+#   paragraph-native test <file.parag>               run the "test" blocks of a program
+#
+# The compiler is made once, in bootstrap/build/: by itself when it is already there, else by the
+# compiler in JavaScript (Node is then needed this one time). It is made again when bootstrap/ changes.
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+self="$root/bin/paragraph-native"
+compiler="$root/bootstrap/build/paragraph"
+prelude="$root/src/library/core.parag"
+runtime="$root/src/runtime/paragraph_runtime.c"
+work=$(mktemp -d "${TMPDIR:-/tmp}/paragraph-native-XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+usage() {
+  cat <<'END'
+Paragraph 1.7 (the compiler written in Paragraph)
+
+Usage:
+  paragraph-native <file.parag> [args…]            compile and run (like "launch")
+  paragraph-native launch <file.parag> [args…]     compile and run (the program finds args in $args)
+  paragraph-native build <file.parag> [-o name]    compile to a native program (also writes name.s)
+  paragraph-native build <file.parag> --target linux   write name.s and the runtime, to build on Linux
+  paragraph-native asm <file.parag>                print the generated assembly
+  paragraph-native help <file.parag> [function]    describe the functions of a program
+  paragraph-native test <file.parag>               run the "test" blocks of a program
+END
+}
+
+# assembly + runtime → program
+assemble() {
+  clang -arch x86_64 -O1 "$1" "$runtime" -o "$2" || { echo "clang failed" >&2; exit 1; }
+}
+
+# the compiler in Paragraph, made (again) when it is missing or older than its sources
+need_compiler() {
+  if [ -x "$compiler" ] && [ -z "$(find "$root/bootstrap" -name '*.parag' -newer "$compiler" | head -n 1)" ]; then
+    return
+  fi
+  mkdir -p "$root/bootstrap/build"
+  if [ -x "$compiler" ]; then
+    echo "making the compiler in Paragraph again (with itself)…" >&2
+    "$compiler" asm "$root/bootstrap/paragraph.parag" "$work/compiler.s" "$prelude" /bin/sh "$self" >&2
+  fi
+  if [ -f "$work/compiler.s" ]; then
+    assemble "$work/compiler.s" "$work/compiler"
+  elif command -v node >/dev/null 2>&1; then
+    echo "making the compiler in Paragraph (once, with the compiler in JavaScript)…" >&2
+    node "$root/bin/paragraph.js" build "$root/bootstrap/paragraph.parag" -o "$work/compiler" >/dev/null || exit 1
+  else
+    echo "the compiler in Paragraph is not made yet, and Node is needed to make it the first time" >&2
+    exit 1
+  fi
+  mv "$work/compiler" "$compiler"
+}
+
+# compile MODE FILE OUTPUT: the warnings and the errors go to the error output; OUTPUT exists if it worked
+compile() {
+  case "$2" in
+    /*) file="$2" ;;
+    *) file="$PWD/$2" ;;
+  esac
+  rm -f "$3"
+  "$compiler" "$1" "$file" "$3" "$prelude" /bin/sh "$self" >&2
+  [ -f "$3" ] || exit 1
+}
+
+command="$1"
+case "$command" in
+  *.parag) command=launch ;;
+  "") usage; exit 0 ;;
+  --version|-v) echo "Paragraph 1.7"; exit 0 ;;
+  help|--help) [ -z "$2" ] && { usage; exit 0; } ; shift ;;
+  shell) echo "the shell needs Node: use bin/paragraph.js" >&2; exit 1 ;;
+  *) shift ;;
+esac
+file="$1"
+if [ -z "$file" ]; then
+  echo "Missing file name." >&2
+  echo >&2
+  usage >&2
+  exit 1
+fi
+shift
+if [ ! -r "$file" ]; then
+  echo "Cannot read \"$file\"." >&2
+  exit 1
+fi
+need_compiler
+
+case "$command" in
+  launch)
+    compile asm "$file" "$work/program.s"
+    assemble "$work/program.s" "$work/program"
+    "$work/program" "$@"
+    exit $?
+    ;;
+  test)
+    compile test "$file" "$work/program.s"
+    assemble "$work/program.s" "$work/program"
+    "$work/program"
+    exit $?
+    ;;
+  asm)
+    compile asm "$file" "$work/program.s"
+    cat "$work/program.s"
+    ;;
+  help)
+    "$compiler" help "$file" - "$prelude" /bin/sh "$self" "$@"
+    ;;
+  build)
+    output=$(basename "$file" .parag)
+    target=mac
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -o) output="$2"; shift ;;
+        --target) target="$2"; shift ;;
+      esac
+      shift
+    done
+    case "$target" in
+      linux)
+        compile linux "$file" "$output.s"
+        cp "$runtime" paragraph_runtime.c
+        echo "Wrote $output.s and paragraph_runtime.c for Linux x86-64. On Linux, build with:"
+        echo "  cc -no-pie $output.s paragraph_runtime.c -o $output -lm"
+        ;;
+      mac)
+        compile asm "$file" "$output.s"
+        assemble "$output.s" "$output"
+        echo "Built ./$output (assembly in $output.s)"
+        ;;
+      *) echo "unknown target \"$target\" (targets: mac, linux)" >&2; exit 1 ;;
+    esac
+    ;;
+  *)
+    echo "Unknown command \"$command\"." >&2
+    echo >&2
+    usage >&2
+    exit 1
+    ;;
+esac

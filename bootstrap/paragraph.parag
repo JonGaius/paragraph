@@ -1,0 +1,157 @@
+#
+  The paragraph command, written in Paragraph: what bin/paragraph-native asks of the compiler in
+  Paragraph. It reads the program, checks it, writes its assembly, and shows the warnings and the
+  errors like the compiler in JavaScript (the script then runs clang, and the program).
+
+    paragraph.parag COMMAND FILE OUTPUT PRELUDE RUNNER CLI [NAME]
+      COMMAND  asm (a program), test (its "test" blocks), linux (the assembly for Linux x86-64),
+               help (describe the program and its functions: NAME for only one)
+      FILE     the program (its folder is where "use" and "launch" look for files)
+      OUTPUT   where to write the assembly: nothing is written when the program has an error
+      PRELUDE  the standard library (src/library/core.parag)
+      RUNNER, CLI   what "launch name" runs for a name computed while the program runs
+
+  What it shows (warnings, errors) goes to the error output: the script redirects it.
+#
+bof
+  authorize files, system
+end
+use compile_source from "codegen.parag"
+use parse from "parser.parag"
+use french_message, is_french from "lexer.parag"
+
+if size of $args < 6 do
+  show "give: COMMAND FILE OUTPUT PRELUDE RUNNER CLI (bin/paragraph-native gives them)"
+  quit
+end
+command = $args[1]
+file = $args[2]
+output = $args[3]
+prelude = $args[4]
+runner = $args[5]
+cli = $args[6]
+
+name = last of split file by "/"
+folder = "."
+if file contains "/": folder = file[1 to size of file - size of name - 1]
+if folder == "": folder = "/"
+
+source = ""
+found = true
+try_it do
+  source = read new File(file)
+if_wrong do
+  found = false
+end
+if not found do
+  show "Cannot read {quote}{file}{quote}."
+  quit
+end
+
+# ---------- help: the header and the functions of the program ---------- #
+
+# a text written in the program, without the values inside it #
+define plain_text with n gives text to_do
+  words = ""
+  if n.kind != "Text": return words
+  for_each part in n.field("parts").kids do
+    if part.kind == "#text": words = words + part.value
+  end
+  return words
+end
+
+if command == "help" do
+  wanted = ""
+  if size of $args >= 7: wanted = $args[7]
+  root has parse(source)
+  body = root.field("body").kids
+  if size of body > 0 and body[1].kind == "Bof" and wanted == "" do
+    header has body[1]
+    title = name
+    version = ""
+    author = ""
+    description = ""
+    for_each f in header.field("fields").kids do
+      key = f.field("name").value
+      value = plain_text(f.field("value"))
+      if key == "name": title = value
+      if key == "version": version = value
+      if key == "author": author = value
+      if key == "description": description = value
+    end
+    if version != "": title = "{title} {version}"
+    if author != "": title = "{title} by {author}"
+    show title
+    if description != "": show description
+    permissions is array of text = []
+    for_each p in header.field("permissions").kids: add p.field("name").value to permissions
+    if size of permissions > 0: show "Asks for: {join permissions with ", "}"
+    show ""
+  end
+  count = 0
+  for_each d in body do
+    if d.kind != "Define": skip
+    function_name = d.field("name").value
+    if wanted != "" and function_name != wanted: skip
+    count = count + 1
+    params is array of text = []
+    for_each p in d.field("params").kids do
+      written = p.field("name").value
+      if p.field("byRef").value == "true": written = "&" + written
+      if p.field("defaultValue").kind != "#null": written = written + " = …"
+      add written to params
+    end
+    signature = function_name
+    if size of params > 0: signature = "{function_name} with {join params with ", "}"
+    inside = d.field("body").kids
+    if size of inside > 0 and inside[1].kind == "Description" do
+      show "{signature} — {plain_text(inside[1].field("text"))}"
+    else do
+      show signature
+    end
+  end
+  if count == 0 and wanted != "": show "No function {quote}{wanted}{quote} in {name}."
+  if count == 0 and wanted == "": show "No function in {name}."
+  quit
+end
+
+# ---------- asm, test, linux: the assembly ---------- #
+
+mode = ""
+if command == "test": mode = "test"
+if command == "linux": mode = "linux"
+result, warnings = compile_source(source, folder, name, prelude, mode, runner, cli)
+
+if result starts_with "skip " do
+  show "the compiler in Paragraph cannot compile this program yet: {result[6 to size of result]}"
+  quit
+end
+
+# error 2:6: unknown variable "y"  →  Error at main.parag, line 2, column 6: … then the line and a ^ #
+if result starts_with "error " do
+  french = is_french(source)
+  source_lines = split source by "{newline}"
+  errors = split result by "{newline}"
+  for_each e in errors do
+    rest = e[7 to size of e]
+    colon = position of ": " in rest
+    place = split rest[1 to colon - 1] by ":"
+    line = place[1] as int
+    column = place[2] as int
+    message = rest[colon + 2 to size of rest]
+    if french: message = french_message(message)
+    shown_line = ""
+    if line >= 1 and line <= size of source_lines: shown_line = source_lines[line]
+    if size of shown_line > 0 and code of shown_line[size of shown_line] == 13: shown_line = shown_line[1 to size of shown_line - 1]
+    caret = ""
+    while size of caret < column - 1: caret = caret + " "
+    show "Error at {name}, line {line}, column {column}: {message}"
+    show "  {shown_line}"
+    show "  {caret}^"
+  end
+  if size of errors > 1: show "{size of errors} errors"
+  quit
+end
+
+for_each w in warnings: show "hum: {w}" in yellow
+put result in new File(output)

@@ -1,6 +1,8 @@
 // Runs every tests/fixtures program on a real Linux x86-64, with Docker (npm run test:linux).
 // Each program is compiled here with --target linux; the container (image gcc:13) compiles the runtime,
 // links each program, runs it (once normally, once collecting at every allocation) and compares its output.
+// With --native (npm run test:linux -- --native), the programs are compiled by the compiler written in
+// Paragraph instead (bin/paragraph-native build --target linux).
 
 import { readdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, basename } from 'node:path';
@@ -10,11 +12,20 @@ import { compile, RUNTIME_PATH } from '../src/index.js';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
 const work = mkdtempSync(join(tmpdir(), 'paragraph-linux-'));
+const native = process.argv.includes('--native');
 let built = 0;
 for (const file of readdirSync(fixtures).filter((f) => f.endsWith('.parag')).sort()) {
   const name = basename(file, '.parag');
   if (!existsSync(join(fixtures, `${name}.out`))) continue;
-  writeFileSync(join(work, `${name}.s`), compile(readFileSync(join(fixtures, file), 'utf8'), { file, dir: fixtures, target: 'linux' }));
+  if (native) {
+    const made = spawnSync(join(import.meta.dirname, '..', 'bin', 'paragraph-native'), ['build', join(fixtures, file), '-o', name, '--target', 'linux'], { cwd: work, encoding: 'utf8' });
+    if (made.status !== 0) {
+      console.log(`not compiled: ${file}\n${made.stderr}`);
+      continue;
+    }
+  } else {
+    writeFileSync(join(work, `${name}.s`), compile(readFileSync(join(fixtures, file), 'utf8'), { file, dir: fixtures, target: 'linux' }));
+  }
   copyFileSync(join(fixtures, `${name}.out`), join(work, `${name}.expected`));
   built++;
 }

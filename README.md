@@ -37,6 +37,7 @@ paragraph                                    # le shell : Paragraph ligne par li
 paragraph build f.parag --target linux       # pour Linux x86-64
 npm test                                     # les tests (macOS Intel)
 npm run test:linux                           # les mêmes, sous Linux (Docker)
+bin/paragraph-native examples/shop.parag     # le compilateur écrit en Paragraph, sans Node
 ```
 
 ## Documentation
