@@ -12,8 +12,10 @@
   comparisons, and, or, not, show, if, while, repeat, for_each, end_here, skip, functions (one version
   each) and return, arrays and maps (their words, verbs and "where"), classes, choices and unique
   objects, actions, try_it, nothing and unions, files, percentages, ~, !, random, round, swap, convert,
-  take, show with a style, List and Set, dates and durations, documents. For anything else (tasks,
-  timers, other number types…), it says "NOT YET" and writes nothing.
+  take, show with a style, List and Set, dates and durations, documents, every type of number
+  (tinyint… unsigned int and float are doubles, checked or rounded when stored; bigint, unsigned bigint
+  and exact are 64-bit integers). For anything else (tasks, timers, unsafe…), it says "NOT YET" and
+  writes nothing.
 #
 use check_source from "checker.parag"
 use parse from "parser.parag"
@@ -60,6 +62,42 @@ define is_map_type with t gives bool: return t starts_with "map of " and not (t 
 define is_collection_type with t gives bool: return is_array_type(t) or is_map_type(t)
 define is_words_type with t gives bool: return t == "text" or t == "letter"
 define is_path_type with t gives bool: return t == "File" or t == "Folder"
+# tinyint, smallint, unsigned int… and float: doubles, checked or rounded when stored #
+# the numbers kept as 64-bit integers, and their kind for the runtime #
+define is_wide_type with t gives bool: return t == "bigint" or t == "unsigned bigint" or t == "exact"
+define wide_kind with t gives int to_do
+  if t == "bigint": return 5
+  if t == "unsigned bigint": return 6
+  return 7
+end
+OVERFLOW is always "the result is too big for a bigint (beyond 9223372036854775807)"
+
+# a number written with a dot, as a count of millionths: "19.99" → "19990000" #
+define millionths with written gives text to_do
+  sign = ""
+  digits = written
+  if digits starts_with "-" do
+    sign = "-"
+    digits = digits[2 to size of digits]
+  end
+  if digits contains "_": digits = join split digits by "_" with ""
+  whole_part = digits
+  fraction = ""
+  if digits contains "." do
+    parts = split digits by "."
+    whole_part = parts[1]
+    fraction = parts[2]
+  end
+  while size of fraction < 6: fraction = fraction + "0"
+  joined = whole_part + fraction
+  while size of joined > 1 and joined starts_with "0": joined = joined[2 to size of joined]
+  if joined == "0": return "0"
+  return sign + joined
+end
+
+define is_number_type with t gives bool: return WHOLE_TYPES contains t or t == "decimal" or t == "float" or t == "exact"
+define is_small_number with t gives bool: return ["tinyint", "smallint", "unsigned tinyint", "unsigned smallint", "unsigned int", "float"] contains t
+WHOLE_TYPES is always ["tinyint", "smallint", "int", "bigint", "unsigned tinyint", "unsigned smallint", "unsigned int", "unsigned bigint"]
 define is_moment_type with t gives bool: return t == "Date" or t == "Time" or t == "DateTime"
 # an action (to_do) or a function used as a value; several kinds are written "action#1|function#f" #
 define is_callable_type with t gives bool: return t starts_with "action#" or t starts_with "function#"
@@ -204,6 +242,8 @@ this is class Generator with :
   # the types this version can work with: simple ones, objects of classes, arrays and maps of them #
   define can_use with t gives bool to_do
     if SIMPLE_TYPES contains t: return true
+    # the whole numbers that fit in a double, and float (rounded when stored) #
+    if is_small_number(t) or is_wide_type(t): return true
     if is_callable_type(t): return true
     if is_union_type(t) do
       for_each part in union_parts(t) do
@@ -218,7 +258,8 @@ this is class Generator with :
     if is_map_type(t) do
       if key_end(t) == 0: return false
       if key_type(t) == "?": return true
-      return SIMPLE_TYPES contains key_type(t) and my can_use(value_type(t))
+      keys_ok = SIMPLE_TYPES contains key_type(t) or is_small_number(key_type(t)) or is_wide_type(key_type(t))
+      return keys_ok and my can_use(value_type(t))
     end
     if my checker.is_class(t): return true
     if my checker.is_ability(t): return true
@@ -313,6 +354,125 @@ this is class Generator with :
   end
 
   define where_text with n gives text: return "Error at {my file_name}, line {n.line}, column {n.column}: "
+
+  # a conditional jump to a runtime error (an overflow…) #
+  define jump_error with condition, n, what to_do
+    error_label = my new_label("error")
+    where_label = my message_label(assembler_text(my where_text(n)))
+    what_label = my message_label(assembler_text(what))
+    add "{error_label}:" to my error_lines
+    add "    lea rdi, [rip + {where_label}]" to my error_lines
+    add "    lea rsi, [rip + {what_label}]" to my error_lines
+    add "    jmp L_raise" to my error_lines
+    my emit("{condition} {error_label}")
+  end
+
+  # xmm0 holds a wide number: make it an ordinary number (an exact: its real value) #
+  define wide_to_double with t to_do
+    if t == "unsigned bigint" do
+      my emit("movq rdi, xmm0")
+      my call_c("_pg_u64_to_double")
+      my emit("movq xmm0, rax")
+      return
+    end
+    my emit("movq rax, xmm0")
+    my emit("cvtsi2sd xmm0, rax")
+    if t == "exact": my emit("divsd xmm0, qword ptr [rip + {my number_label("1000000")}]")
+  end
+
+  # one side of a calculation (xmm0 or xmm1) holds a wide number: make it an ordinary number #
+  define side_to_double with register, t to_do
+    my emit("sub rsp, 16")
+    my depth = my depth + 2
+    if register == "xmm0" do
+      my emit("movsd qword ptr [rsp], xmm1")
+      my wide_to_double(t)
+      my emit("movsd xmm1, qword ptr [rsp]")
+    else do
+      my emit("movsd qword ptr [rsp], xmm0")
+      my emit("movapd xmm0, xmm1")
+      my wide_to_double(t)
+      my emit("movapd xmm1, xmm0")
+      my emit("movsd xmm0, qword ptr [rsp]")
+    end
+    my emit("add rsp, 16")
+    my depth = my depth - 2
+  end
+
+  # the wide value of one side of a calculation, in a register (in millionths if scale) #
+  define wide_operand with register_xmm, t, register, scale, n to_do
+    if is_wide_type(t) do
+      my emit("movq {register}, {register_xmm}")
+      if t == "unsigned bigint" do
+        my emit("test {register}, {register}")
+        my jump_error("js", n, "this unsigned bigint is too big for a calculation (beyond 9223372036854775807)")
+      end
+    else do
+      my emit("cvttsd2si {register}, {register_xmm}")
+    end
+    if scale and t != "exact" do
+      my emit("imul {register}, {register}, 1000000")
+      my jump_error("jo", n, OVERFLOW)
+    end
+  end
+
+  # a calculation with a wide number, with integer instructions: left in xmm0, right in xmm1 #
+  define wide_binary with n, operator, lt, rt to_do
+    is_exact = lt == "exact" or rt == "exact"
+    tests = {"<": "setl", ">": "setg", "<=": "setle", ">=": "setge", "==": "sete", "!=": "setne"}
+    if tests contains operator do
+      my wide_operand("xmm0", lt, "rax", is_exact, n)
+      my wide_operand("xmm1", rt, "rcx", is_exact, n)
+      my emit("cmp rax, rcx")
+      my emit("{tests[operator]} al")
+      my emit("movzx eax, al")
+      my emit("cvtsi2sd xmm0, eax")
+      return
+    end
+    if operator == "*" and lt == "exact" and rt == "exact" do
+      my emit("movq rdi, xmm0")
+      my emit("movq rsi, xmm1")
+      my emit("lea rdx, [rip + {my context(n, "the value")}]")
+      my call_c("_pg_exact_mul")
+      my emit("movq xmm0, rax")
+      return
+    end
+    if operator == "/" do
+      my wide_operand("xmm0", lt, "rdi", lt != "exact", n)
+      my wide_operand("xmm1", rt, "rsi", false, n)
+      my emit("lea rdx, [rip + {my context(n, "the value")}]")
+      if rt == "exact" do
+        my call_c("_pg_exact_div")
+      else do
+        my call_c("_pg_exact_div_whole")
+      end
+      my emit("movq xmm0, rax")
+      return
+    end
+    if operator == "^" do
+      my wide_operand("xmm0", lt, "rdi", false, n)
+      my wide_operand("xmm1", rt, "rsi", false, n)
+      my emit("lea rdx, [rip + {my context(n, "the value")}]")
+      my call_c("_pg_wide_pow")
+      my emit("movq xmm0, rax")
+      return
+    end
+    scale = is_exact and operator != "*"
+    my wide_operand("xmm0", lt, "rax", scale, n)
+    my wide_operand("xmm1", rt, "rcx", scale, n)
+    if operator == "+": my emit("add rax, rcx")
+    if operator == "-": my emit("sub rax, rcx")
+    if operator == "*": my emit("imul rax, rcx")
+    if operator == "mod" do
+      my emit("test rcx, rcx")
+      my jump_error("je", n, "cannot use {quote}mod{quote} with zero")
+      my emit("cqo")
+      my emit("idiv rcx")
+      my emit("mov rax, rdx")
+    end
+    if operator != "mod": my jump_error("jo", n, OVERFLOW)
+    my emit("movq xmm0, rax")
+  end
 
   # jumps to a runtime error if xmm1 is zero #
   define fail_if_zero with n, what to_do
@@ -419,6 +579,10 @@ this is class Generator with :
     if t == "DateTime": line = "    .quad 13, 0, 0"
     if t == "Duration": line = "    .quad 14, 0, 0"
     if t == "Document": line = "    .quad 10, 0, 0"
+    if t == "float": line = "    .quad 16, 0, 0"
+    if t == "bigint": line = "    .quad 24, 0, 0"
+    if t == "unsigned bigint": line = "    .quad 25, 0, 0"
+    if t == "exact": line = "    .quad 15, 0, 0"
     if is_callable_type(t): line = "    .quad 26, 0, 0"
     if is_array_type(t) do
       array_kind = 5
@@ -491,6 +655,7 @@ this is class Generator with :
   define kind_of with t gives int to_do
     if my checker.is_choice(t) or is_moment_type(t) or t == "Duration": return 0
     if is_path_type(t): return 1
+    if is_wide_type(t): return wide_kind(t)
     return kind_number(t)
   end
   define give_context with n, name: my give_address(my context(n, name))
@@ -559,7 +724,43 @@ this is class Generator with :
   # what the generated code does before storing a value (a whole number must fit…) #
   define before_store with n to_do
     if n.store == "": return
-    if n.store == "wide": my not_yet("a wide number")
+    if n.store starts_with "wide:" do
+      # a wide number met by an ordinary one (as toWide, wideTo and fromWide in the compiler) #
+      target = n.store[6 to size of n.store]
+      t = n.vtype
+      if is_wide_type(target) and not is_wide_type(t) do
+        my emit("movq rax, xmm0")
+        my push_rax()
+        my give_raw("{wide_kind(target)}")
+        my give_context(n, "the value")
+        my call_runtime("pg_double_to_wide", 3)
+        my emit("movq xmm0, rax")
+        return
+      end
+      if is_wide_type(target) do
+        my emit("movq rax, xmm0")
+        my push_rax()
+        my give_raw("{wide_kind(t)}")
+        my give_raw("{wide_kind(target)}")
+        my give_context(n, "the value")
+        my call_runtime("pg_wide_convert", 4)
+        my emit("movq xmm0, rax")
+        return
+      end
+      my wide_to_double(t)
+      if target == "float" do
+        my emit("cvtsd2ss xmm0, xmm0")
+        my emit("cvtss2sd xmm0, xmm0")
+      end
+      if WHOLE_TYPES contains target do
+        my emit("movq rdi, xmm0")
+        my emit("mov rsi, {position of target in WHOLE_TYPES - 1}")
+        my emit("lea rdx, [rip + {my context(n, "the value")}]")
+        my call_c("_pg_check_whole")
+        my emit("movq xmm0, rax")
+      end
+      return
+    end
     if n.store == "float" do
       my emit("cvtsd2ss xmm0, xmm0")
       my emit("cvtss2sd xmm0, xmm0")
@@ -586,6 +787,25 @@ this is class Generator with :
       my emit("movq rax, xmm0")
       my emit("movsd xmm0, qword ptr [rax + 8]")
     end
+    if n.wide starts_with "to:" do
+      # a double becomes a wide number (an int added to a list of bigint) #
+      my emit("movq rax, xmm0")
+      my push_rax()
+      my give_raw("{wide_kind(n.wide[4 to size of n.wide])}")
+      my give_context(n, "the value")
+      my call_runtime("pg_double_to_wide", 3)
+      my emit("movq xmm0, rax")
+    end
+    if n.wide starts_with "wide:" do
+      my emit("movq rax, xmm0")
+      my push_rax()
+      my give_raw("{wide_kind(n.vtype)}")
+      my give_raw("{wide_kind(n.wide[6 to size of n.wide])}")
+      my give_context(n, "the value")
+      my call_runtime("pg_wide_convert", 4)
+      my emit("movq xmm0, rax")
+    end
+    if n.wide == "double": my wide_to_double(n.vtype)
     if n.box != "" do
       my emit("movq rdi, xmm0")
       my emit("lea rsi, [rip + {my description(n.box)}]")
@@ -711,6 +931,15 @@ this is class Generator with :
         my give_address(my text_label(name))
         my call_runtime("pg_system_env", 1)
       end
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Number" and (n.value == "exact" or n.value == "wide" or n.vtype == "bigint" or n.vtype == "unsigned bigint") do
+      # kept exactly, as a 64-bit integer (an exact number: in millionths) #
+      written = n.field("raw").value
+      if written contains "_": written = join split written by "_" with ""
+      if n.value == "exact": written = millionths(written)
+      my emit("movabs rax, {written}")
       my emit("movq xmm0, rax")
       return
     end
@@ -842,6 +1071,14 @@ this is class Generator with :
         return
       end
       if operator != "-" and operator != "not": my not_yet("the operator {operator}")
+      if operator == "-" and is_wide_type(n.vtype) do
+        my expression(n.field("operand"))
+        my emit("movq rax, xmm0")
+        my emit("neg rax")
+        my jump_error("jo", n, OVERFLOW)
+        my emit("movq xmm0, rax")
+        return
+      end
       my expression(n.field("operand"))
       my emit("movapd xmm1, xmm0")
       if operator == "not" do
@@ -978,6 +1215,71 @@ this is class Generator with :
   end
 
   # value as type: "12" as int, 3.7 as int, 65 as letter, x as text #
+  # a conversion into or from a wide number (as the compiler does) #
+  define wide_conversion with n, value, from, to to_do
+    base = n.field("targetType").value
+    if base == "hex" or base == "binary" do
+      my expression(value)
+      my wide_to_double(from)
+      my emit("movq rax, xmm0")
+      my push_rax()
+      if base == "hex" do
+        my give_raw("16")
+      else do
+        my give_raw("2")
+      end
+      my give_context(n, "the value")
+      my call_runtime("pg_base_text", 3)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if is_wide_type(to) do
+      my give_value(value)
+      if is_words_type(from) do
+        my give_raw("{wide_kind(to)}")
+        my give_context(n, "the value")
+        my call_runtime("pg_text_to_wide", 3)
+      but if is_wide_type(from) do
+        my give_raw("{wide_kind(from)}")
+        my give_raw("{wide_kind(to)}")
+        my give_context(n, "the value")
+        my call_runtime("pg_wide_convert", 4)
+      else do
+        my give_raw("{wide_kind(to)}")
+        my give_context(n, "the value")
+        my call_runtime("pg_double_to_wide", 3)
+      end
+      my emit("movq xmm0, rax")
+      return
+    end
+    # from a wide number to an ordinary one #
+    my expression(value)
+    if from == "exact" and WHOLE_TYPES contains to do
+      # keep the whole part #
+      my emit("movq rax, xmm0")
+      my push_rax()
+      my give_raw("7")
+      my give_raw("5")
+      my give_context(n, "the value")
+      my call_runtime("pg_wide_convert", 4)
+      my emit("movq xmm0, rax")
+      my wide_to_double("bigint")
+    else do
+      my wide_to_double(from)
+    end
+    if to == "float" do
+      my emit("cvtsd2ss xmm0, xmm0")
+      my emit("cvtss2sd xmm0, xmm0")
+    end
+    if WHOLE_TYPES contains to and (to != "int" or from == "exact" or WHOLE_TYPES contains from) do
+      my emit("movq rdi, xmm0")
+      my emit("mov rsi, {position of to in WHOLE_TYPES - 1}")
+      my emit("lea rdx, [rip + {my context(n, "the value")}]")
+      my call_c("_pg_check_whole")
+      my emit("movq xmm0, rax")
+    end
+  end
+
   define conversion with n to_do
     value has n.field("value")
     from = value.vtype
@@ -985,6 +1287,10 @@ this is class Generator with :
     if to == "": to = n.field("targetType").value
     if not my can_use(from): my not_yet("a conversion from {from}")
     base = n.field("targetType").value
+    if (is_wide_type(from) or is_wide_type(to)) and from != to and to != "text" and from != "Document" do
+      my wide_conversion(n, value, from, to)
+      return
+    end
     if base == "hex" or base == "binary" do
       my give_value(value)
       if base == "hex" do
@@ -997,8 +1303,42 @@ this is class Generator with :
       my emit("movq xmm0, rax")
       return
     end
-    if from == to or to == "decimal" and (from == "int" or from == "decimal") do
+    if from == to or to == "decimal" and (from == "int" or from == "decimal" or is_small_number(from)) do
       my expression(value)
+      return
+    end
+    if to == "float" do
+      # rounded to float precision (from a text: read as a number first) #
+      if is_words_type(from) do
+        my give_value(value)
+        my give_raw("0")
+        my give_context(n, "the value")
+        my call_runtime("pg_text_as_number", 3)
+        my emit("movq xmm0, rax")
+      else do
+        my expression(value)
+      end
+      my emit("cvtsd2ss xmm0, xmm0")
+      my emit("cvtss2sd xmm0, xmm0")
+      return
+    end
+    if WHOLE_TYPES contains to and to != "bigint" and to != "unsigned bigint" and (to != "int" or is_small_number(from) and from != "float") do
+      # a whole number that must fit: the whole part, then pg_check_whole #
+      if is_words_type(from) do
+        my give_value(value)
+        my give_raw("1")
+        my give_context(n, "the value")
+        my call_runtime("pg_text_as_number", 3)
+        my emit("movq xmm0, rax")
+      else do
+        my expression(value)
+        if not (WHOLE_TYPES contains from): my emit("roundsd xmm0, xmm0, 3")
+      end
+      my emit("movq rdi, xmm0")
+      my emit("mov rsi, {position of to in WHOLE_TYPES - 1}")
+      my emit("lea rdx, [rip + {my context(n, "the value")}]")
+      my call_c("_pg_check_whole")
+      my emit("movq xmm0, rax")
       return
     end
     if to == "text" do
@@ -1409,6 +1749,17 @@ this is class Generator with :
         my emit("roundsd xmm0, xmm0, 2")
       end
       return
+    but if word == "abs" and is_wide_type(t) do
+      positive = my new_label("abs_positive")
+      my expression(holder)
+      my emit("movq rax, xmm0")
+      my emit("test rax, rax")
+      my emit("jns {positive}")
+      my emit("neg rax")
+      my jump_error("jo", n, OVERFLOW)
+      my place(positive)
+      my emit("movq xmm0, rax")
+      return
     but if word == "abs" do
       my expression(holder)
       my emit("movsd xmm1, qword ptr [rip + {my number_label("-0.0")}]")
@@ -1562,6 +1913,17 @@ this is class Generator with :
       my emit("movq rax, xmm0")
       return
     end
+    if t == "float" do
+      my emit("movq rdi, xmm0")
+      my call_c("_pg_float_text")
+      return
+    end
+    if is_wide_type(t) do
+      my emit("movq rdi, xmm0")
+      my emit("mov rsi, {wide_kind(t)}")
+      my call_c("_pg_wide_text")
+      return
+    end
     if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) or is_moment_type(t) or t == "Duration" or t == "Document" do
       my emit("movq rdi, xmm0")
       my emit("lea rsi, [rip + {my description(t)}]")
@@ -1636,6 +1998,29 @@ this is class Generator with :
       return
     end
     if is_union_type(left_type) or is_union_type(right_type): my not_yet("the operator {operator} on a union")
+    if (is_wide_type(left_type) or is_wide_type(right_type)) and is_number_type(left_type) and is_number_type(right_type) do
+      if n.field("percent_of").value == "true" and left_type == "exact" do
+        # price - 10%: the runtime keeps the millionths exact #
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        if operator == "+" do
+          my emit("mov rdx, 1")
+        else do
+          my emit("mov rdx, 0")
+        end
+        my call_c("_pg_exact_percent")
+        my emit("movq xmm0, rax")
+        return
+      end
+      integers = (WHOLE_TYPES contains left_type or left_type == "exact") and (WHOLE_TYPES contains right_type or right_type == "exact")
+      wide_result = is_wide_type(n.vtype) or NUMBER_TESTS contains operator
+      if integers and wide_result and n.field("percent_of").value != "true" and operator != "~" do
+        my wide_binary(n, operator, left_type, right_type)
+        return
+      end
+      if is_wide_type(left_type): my side_to_double("xmm0", left_type)
+      if is_wide_type(right_type) and n.field("right").kind != "Percent": my side_to_double("xmm1", right_type)
+    end
     if left_type == "Document" do
       my emit("movq rdi, xmm0")
       my emit("movq rsi, xmm1")
@@ -2431,6 +2816,12 @@ this is class Generator with :
         my call_c("_puts")
         return
       end
+      if t == "float" or is_wide_type(t) do
+        my as_text(t)
+        my emit("mov rdi, rax")
+        my call_c("_puts")
+        return
+      end
       if t == "bool" do
         my emit("xorpd xmm1, xmm1")
         my emit("ucomisd xmm0, xmm1")
@@ -2653,6 +3044,10 @@ this is class Generator with :
       my give_context(n, name)
       my call_runtime("pg_round_to", 3)
       my emit("movq xmm0, rax")
+      if my type_of(name) == "float" do
+        my emit("cvtsd2ss xmm0, xmm0")
+        my emit("cvtss2sd xmm0, xmm0")
+      end
       my emit("movsd {my place_of(name)}, xmm0")
       return
     end

@@ -1008,6 +1008,7 @@ this is class Checker with :
       operand has n.field("operand")
       t = my value(operand)
       if not is_whole(t): my fail("the factorial {quote}!{quote} needs a whole number, found {article(t)}", operand)
+      my plain_number(operand)
       return "int"
     end
     if kind == "Variable": return my variable(n)
@@ -1089,6 +1090,7 @@ this is class Checker with :
       for_each role in ["from", "to"] do
         t = my value(n.field(role))
         if not is_whole(t): my fail("{quote}random a to b{quote} needs whole numbers, found {article(t)}", n.field(role))
+        my plain_number(n.field(role))
       end
       return "int"
     end
@@ -1187,6 +1189,7 @@ this is class Checker with :
       amount has n.field("amount")
       t = my value(amount)
       if not is_number(t): my fail("{quote}{n.field("unitName").value}{quote} comes after a number, found {article(t)}", amount)
+      my plain_number(amount)
       return "Duration"
     end
     if kind == "Each": return my each_becomes(n)
@@ -1405,8 +1408,10 @@ this is class Checker with :
     if op == "contains" do
       if is_array(left) do
         if my unify(element_of(left), right) == "": my fail("{article(left)} cannot contain {article(right)}", n)
+        my coerce(right_node, element_of(left))
       but if is_map(left) do
         if my unify(map_key(left), right) == "": my fail("the keys of {article(left)} are not {article(right)}s", n)
+        my coerce(right_node, map_key(left))
       but if is_text(left) do
         if not is_text(right): my fail("a text contains a text or a letter, not {article(right)}", n)
       else do
@@ -1504,6 +1509,8 @@ this is class Checker with :
       if merged == "": my fail("all the items of an array have the same type: found {article(item)} and {article(t)}", element)
       item = merged
     end
+    # [1, 10000000000]: 1 becomes a bigint too #
+    for_each element in n.field("items").kids: my coerce(element, item)
     return "array of {wrap(item)}"
   end
 
@@ -1531,7 +1538,17 @@ this is class Checker with :
       key = mk
       val = mv
     end
-    if n.value != "" and is_map(n.value) and is_union(map_value(n.value)): return n.value
+    if n.value != "" and is_map(n.value) and is_union(map_value(n.value)) do
+      for_each entry in n.field("entries").kids do
+        my coerce(entry.field("key"), map_key(n.value))
+        my coerce(entry.field("value"), map_value(n.value))
+      end
+      return n.value
+    end
+    for_each entry in n.field("entries").kids do
+      my coerce(entry.field("key"), key)
+      my coerce(entry.field("value"), val)
+    end
     return "map of {key} to {wrap(val)}"
   end
 
@@ -2093,6 +2110,7 @@ this is class Checker with :
   define whole_number with n, what to_do
     t = my value(n)
     if not is_whole(t): my fail("{what} must be a whole number, found {article(t)}", n)
+    my plain_number(n)
   end
 
   # a "where" condition: "it" stands for each item #
@@ -2162,6 +2180,7 @@ this is class Checker with :
       what = my value(n.field("value"))
       if not is_array(spot) or is_set(spot): my fail("{quote}{name} of … in{quote} works on an array or a List, found {article(spot)}", n.field("arg"))
       if my unify(element_of(spot), what) == "": my fail("{article(spot)} cannot contain {article(what)}", n.field("value"))
+      my coerce(n.field("value"), element_of(spot))
       return element_of(spot)
     end
     if name == "position" do
@@ -2169,6 +2188,7 @@ this is class Checker with :
       what = my value(n.field("value"))
       if is_array(spot) do
         if my unify(element_of(spot), what) == "": my fail("{article(spot)} cannot contain {article(what)}", n.field("value"))
+        my coerce(n.field("value"), element_of(spot))
       but if is_text(spot) do
         if not is_text(what): my fail("a position in a text is looked for with a text or a letter, not {article(what)}", n.field("value"))
       else do
@@ -2193,6 +2213,7 @@ this is class Checker with :
     if name == "count": my fail("{quote}count of{quote} needs {quote}where{quote}, like {quote}count of tab where it > 10{quote} (to count every item, use {quote}size of{quote})", n)
     if name == "rounded" do
       if not is_number(t) or t == "exact": my fail("{quote}rounded of{quote} needs a whole or decimal number, found {article(t)}", arg)
+      my plain_number(arg)
       if n.field("digits").kind != "#null" do
         my whole_number(n.field("digits"), "the number of digits of {quote}rounded of{quote}")
         return "decimal"
@@ -2201,6 +2222,7 @@ this is class Checker with :
     end
     if name == "floor" or name == "ceil" do
       if not is_number(t) or t == "exact": my fail("{quote}{name} of{quote} needs a whole or decimal number, found {article(t)}", arg)
+      my plain_number(arg)
       return "int"
     end
     if name == "abs" do
@@ -2209,6 +2231,7 @@ this is class Checker with :
     end
     if name == "root" do
       if not is_number(t) or t == "exact": my fail("{quote}root of{quote} needs a whole or decimal number, found {article(t)}", arg)
+      my plain_number(arg)
       return "decimal"
     end
     if name == "code" do
@@ -2311,6 +2334,7 @@ this is class Checker with :
       if part.kind != "#null" do
         p = my value(part)
         if not is_whole(p): my fail("a position must be a whole number, found {article(p)}", part)
+        my plain_number(part)
       end
     end
     ranged = n.field("to").kind != "#null"
@@ -2341,6 +2365,8 @@ this is class Checker with :
         return
       end
       if my member_for(target, t) == "": my fail("{quote}{name}{quote} can be {article(target)}, not {article(t)}", n)
+      # an int into "bigint or nothing": a wide number #
+      my coerce(n, my member_for(target, t))
       if is_boxed(target): n.box = my member_for(target, t)
       return
     end
@@ -2360,7 +2386,10 @@ this is class Checker with :
           my make_literal(n, "exact")
           return
         end
-        if is_whole(t): return
+        if is_whole(t) do
+          n.store = "wide:exact"
+          return
+        end
         my fail("{quote}{name}{quote} is exact: a {t} must be converted first, with {quote}as exact{quote}", n)
       end
       if t == "exact": my fail("{quote}{name}{quote} is {target}: an exact number must be converted first, with {quote}as {target}{quote}", n)
@@ -2376,7 +2405,7 @@ this is class Checker with :
         end
         # the generated code checks that the value fits (as the compiler does) #
         if is_wide(target) or is_wide(t) do
-          n.store = "wide"
+          if target != t: n.store = "wide:{target}"
           return
         end
         if t == target and n.kind == "Variable": return
@@ -2384,6 +2413,10 @@ this is class Checker with :
         mode = "check"
         if my unsafe_depth > 0: mode = "wrap"
         n.store = "{mode}:{position of target in WHOLE - 1}"
+        return
+      end
+      if is_wide(t) and (target == "float" or target == "decimal") do
+        n.store = "wide:{target}"
         return
       end
       if target == "float" and t != "float": n.store = "float"
@@ -2789,6 +2822,7 @@ this is class Checker with :
     ok = ["int", "decimal", "text", "letter", "bool", "Document"] contains t or is_number(t) or is_moment(t) or t == "Duration" or is_path(t) or my is_choice(t)
     if not ok and is_array(t) and is_simple(element_of(t)): ok = true
     if not ok: my fail("a document holds numbers, texts, true or false, lists of them, and other documents, not {article(t)}", e)
+    if is_number(t): my plain_number(e)
   end
 
   define new_built_in with n gives text to_do
@@ -2811,6 +2845,7 @@ this is class Checker with :
       end
       if item != "?" and not my item_type(item): my fail("a {name} contains simple values, choices, dates or objects", n)
       if is_collection(item): my fail("a {name} contains simple values or objects; for arrays of arrays, write {quote}array of {item}{quote}", n)
+      for_each arg in args.kids: my coerce(arg.field("value"), item)
       return "{name} of {wrap(item)}"
     end
     if is_path(name) do
@@ -2827,6 +2862,7 @@ this is class Checker with :
     if size of args.kids > 0 and of_type.kind != "#null": my fail("{quote}of{quote} is only for List and Set", n)
     types is array of text = []
     for_each arg in args.kids: add my value(arg.field("value")) to types
+    for_each arg in args.kids: my plain_number(arg.field("value"))
     shapes is array of text = []
     for_each t in types do
       shape = t
@@ -3077,9 +3113,10 @@ this is class Checker with :
       n.kids = empty_kids
       n.kind = "Number"
       n.set_flag("isDecimal", false)
-      if how == "wide": n.set_text("raw", raw)
+      n.set_text("raw", raw)
     end
     if how == "exact": n.value = "exact"
+    if how == "wide": n.value = "wide"
   end
 
   # a value goes where a number type is expected: a decimal cannot become a wide number as it is #
@@ -3106,7 +3143,39 @@ this is class Checker with :
       n.value = "exact"
       return
     end
-    if is_wide(target) and not is_wide(n.vtype) and not is_whole(n.vtype): my fail("{article(n.vtype)} cannot go where {article(target)} is expected: convert it with {quote}as {target}{quote}", n)
+    if is_wide(target) and not is_wide(n.vtype) do
+      if not is_whole(n.vtype): my fail("{article(n.vtype)} cannot go where {article(target)} is expected: convert it with {quote}as {target}{quote}", n)
+      n.wide = "to:{target}"
+    but if not is_wide(target) and is_wide(n.vtype) do
+      n.wide = "double"
+    but if is_wide(target) and is_wide(n.vtype) do
+      n.wide = "wide:{target}"
+    end
+  end
+
+  define coerce_returns with list, results to_do
+    for_each n in list.kids do
+      if n.kind == "Return" do
+        k = 0
+        for_each v in n.field("values").kids do
+          k = k + 1
+          if k <= size of results: my coerce(v, results[k])
+        end
+      end
+      if n.kind != "Define" and n.kind != "Action" do
+        for_each role in ["body", "elseBody", "wrongBody", "goodBody", "anywayBody", "otherwiseBody"] do
+          if n.field(role).kind == "#list": my coerce_returns(n.field(role), results)
+        end
+        if n.field("branches").kind == "#list" do
+          for_each b in n.field("branches").kids: my coerce_returns(b.field("body"), results)
+        end
+      end
+    end
+  end
+
+  # a wide number used where an ordinary number is expected (a position, a duration…) #
+  define plain_number with n to_do
+    if is_wide(n.vtype): n.wide = "double"
   end
 
   # ---------- blocks ---------- #
@@ -3674,6 +3743,7 @@ this is class Checker with :
 
   define check_depending with n to_do
     subject = my value(n.field("subject"))
+    my plain_number(n.field("subject"))
     bodies is array of Node = []
     for_each b in n.field("branches").kids do
       for_each option in b.field("choices").kids do
@@ -3681,11 +3751,13 @@ this is class Checker with :
         if one.kind != "#null" do
           t = my value(one)
           if my unify(subject, t) == "": my fail("the value looked at is {article(subject)}, it cannot be compared with {article(t)}", one)
+          my plain_number(one)
         else do
           if not is_number(subject): my fail("a range {quote}a to b{quote} only works with numbers, but the value looked at is {article(subject)}", option.field("from"))
           for_each role in ["from", "to"] do
             t = my value(option.field(role))
             if not is_number(t): my fail("a range goes from a number to a number, found {article(t)}", option.field(role))
+            my plain_number(option.field(role))
           end
         end
       end
@@ -3752,6 +3824,8 @@ this is class Checker with :
         r = my value(n.field("reference"))
         if my unify(element_of(t), v) != element_of(t): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
         if my unify(element_of(t), r) == "": my fail("{article(t)} cannot contain {article(r)}", n.field("reference"))
+        my coerce(n.field("value"), element_of(t))
+        my coerce(n.field("reference"), element_of(t))
         return
       end
       if t == "File" do
@@ -3796,6 +3870,7 @@ this is class Checker with :
         wrong = v != item
       end
       if wrong and not my subtype(v, item): my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(v)}", n.field("value"))
+      my coerce(n.field("value"), item)
       if at_node.kind != "#null": my whole_number(at_node, "the position of {quote}add … at{quote}")
       return
     end
@@ -3804,6 +3879,7 @@ this is class Checker with :
         if n.field("all").value == "true": my fail("a map has each key once: write {quote}remove key from map{quote}", n)
         k = my value(n.field("value"))
         if my unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("value"))
+        my coerce(n.field("value"), map_key(t))
         return
       end
       if not is_array(t): my fail(not_for, target)
@@ -3827,6 +3903,8 @@ this is class Checker with :
       b = my value(n.field("to"))
       if my unify(item, a) == "": my fail("{article(t)} cannot contain {article(a)}", n.field("from"))
       if my unify(item, b) != item: my fail("{quote}{name}{quote} is {article(t)}, it cannot receive {article(b)}", n.field("to"))
+      my coerce(n.field("from"), item)
+      my coerce(n.field("to"), item)
       return
     end
     if kind == "Put" do
@@ -3839,6 +3917,7 @@ this is class Checker with :
       v = my value(n.field("value"))
       if my unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("key"))
       if my unify(map_value(t), v) != map_value(t): my fail("the values of {article(t)} are not {article(v)}s", n.field("value"))
+      my coerce(n.field("key"), map_key(t))
       my coerce(n.field("value"), map_value(t))
       return
     end
@@ -3848,6 +3927,8 @@ this is class Checker with :
         v = my value(n.field("value"))
         if my unify(map_key(t), k) == "": my fail("the keys of {article(t)} are not {article(k)}s", n.field("index"))
         if my unify(map_value(t), v) != map_value(t): my fail("the values of {article(t)} are not {article(v)}s", n.field("value"))
+        my coerce(n.field("index"), map_key(t))
+        my coerce(n.field("value"), map_value(t))
         return
       end
       if not is_array(t): my fail(not_for, target)
@@ -4291,6 +4372,8 @@ this is class Checker with :
       else do
         sp.return_types = results
         sp.checking = false
+        # return 1 here, return a bigint there: every "return" gives the same kind of number #
+        my coerce_returns(body, results)
         return sp
       end
     end

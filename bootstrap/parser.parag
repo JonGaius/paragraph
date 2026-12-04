@@ -52,6 +52,9 @@ this is class Node with :
   box is text = "",
   # a boxed variable read where its type is known: the value inside the box #
   unbox is bool = false,
+  # a wide number met by an ordinary one (written by the checker): "to:bigint" (a double becomes wide),
+    "wide:exact" (bigint ↔ unsigned bigint ↔ exact), "double" (a wide number becomes a double) #
+  wide is text = "",
   # the values of a call, one per parameter (named ones in place, default ones added) #
   resolved is array of Node = [],
 
