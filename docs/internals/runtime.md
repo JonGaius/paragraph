@@ -143,7 +143,11 @@ En `unsafe`, `pg_wrap_whole` remplace `pg_check_whole` : le nombre est ramené d
 
 ## La mémoire : le ramasse-miettes (v0.14)
 
-Toutes les réservations du runtime passent par `gc_alloc` (des macros remplacent `malloc`, `calloc`, `realloc` et `asprintf` dans tout le fichier) ; les textes fabriqués par le code généré passent par `pg_asprintf`. Chaque bloc a un petit en-tête (taille, marque, « texte sans adresse dedans ») et son adresse est rangée dans une table de hachage.
+Toutes les réservations du runtime passent par `gc_alloc` (des macros remplacent `malloc`, `calloc`, `realloc` et `asprintf` dans tout le fichier) ; les textes fabriqués par le code généré passent par `pg_asprintf`. Chaque bloc a un petit en-tête de 16 octets (taille, marque, « texte sans adresse dedans »).
+
+Depuis la v1.8, les **petits blocs** (jusqu'à 512 octets) vivent dans des **pages** de 256 Ko, alignées sur 256 Ko : une page n'a qu'une taille de place (32, 48, 64… 528 octets, en-tête compris). Réserver un bloc, c'est prendre la tête de la liste des places libres de sa taille, ou la prochaine place jamais utilisée de la page ouverte pour cette taille. Pour savoir si un mot est l'adresse d'un bloc, on efface ses bits bas (l'adresse de sa page), on cherche la page dans une petite table, et la place se calcule par une division. Les **gros blocs** sont réservés un par un (`malloc`) et rangés dans une table de hachage, comme avant. `realloc` garde le même bloc quand la nouvelle taille tient dans sa place.
+
+Avant, chaque bloc passait par `malloc` et `free`, et la pile était comparée à tous les blocs : le compilateur en Paragraph passait les trois quarts de son temps dans la mémoire. Avec les pages, il se compile environ trois fois plus vite.
 
 Quand assez de mémoire a été réservée depuis la dernière fois (8 Mo, ou deux fois ce qui a survécu), `gc_collect` :
 
@@ -151,7 +155,7 @@ Quand assez de mémoire a été réservée depuis la dernière fois (8 Mo, ou de
    - la **pile**, de la fonction en cours jusqu'au cadre de `main` (donné à `pg_start`), avec les registres que `setjmp` y a recopiés. Un mot qui pointe au début, à l'intérieur ou juste après un bloc compte ;
    - le segment **`__DATA`** du programme : les constantes Paragraph et les variables du runtime (`try_it` en attente, minuteurs, dernier message d'erreur) ;
    - le **contenu** de chaque bloc marqué (sauf les textes), mot par mot : là, seule l'adresse de début compte ;
-2. **libère** les blocs non marqués.
+2. **libère** les blocs non marqués : une place de page retourne dans la liste de sa taille, un gros bloc est rendu par `free`.
 
 C'est un ramasse-miettes **conservatif** : il ne sait pas si un mot est un nombre ou une adresse. Un nombre qui ressemble par hasard à une adresse garde un bloc pour rien, mais un bloc utilisé n'est jamais libéré.
 

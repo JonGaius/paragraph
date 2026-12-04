@@ -125,7 +125,7 @@ Le compilateur est fabriqué une fois dans `bootstrap/build/` : la première foi
 
 ## Le point fixe (v1.8)
 
-Le compilateur en Paragraph met environ **9 secondes** à se compiler (6 secondes pour le compilateur en JavaScript). Il en mettait 90 au début de la v1.8 ; ce qui l'a accéléré, trouvé avec `sample` (le profileur de macOS) :
+Le compilateur en Paragraph met environ **3 secondes** à se compiler (6 secondes pour le compilateur en JavaScript). Il en mettait 90 au début de la v1.8 ; ce qui l'a accéléré, trouvé avec `sample` (le profileur de macOS) :
 
 | Cause | Correction |
 |---|---|
@@ -133,21 +133,20 @@ Le compilateur en Paragraph met environ **9 secondes** à se compiler (6 seconde
 | `for_each x in my liste` copiait la liste à chaque tour de recherche (`find_class`, `find`…) | pas de copie quand le corps ne peut pas changer de tableau (voir [le générateur](./codegen#for-each-x-in-tab)) |
 | le générateur recalculait le nom de chaque version de fonction, pour chaque appel | calculé une fois, et les versions gardées en mémoire |
 | le vérificateur créait un nœud « rien trouvé » à chaque recherche ratée, et une liste des ancêtres à chaque test de sous-type | un seul nœud partagé ; les parents parcourus un par un |
-
-Ce qui reste coûte surtout le ramasse-miettes et `malloc` (un bloc par valeur) : un allocateur plus rapide dans le runtime serait le prochain pas.
+| le ramasse-miettes et `malloc` prenaient les trois quarts du temps : un `malloc` et un `free` par bloc, et la pile comparée à chaque bloc à chaque collecte | les petits blocs vivent dans des pages, une taille de place par page, avec des listes de places libres (voir [le runtime](./runtime#la-memoire-le-ramasse-miettes-v0-14)) : de 9 à 3 secondes |
 
 ```sh
-npm run test:self     # environ 1 minute, sous macOS
+npm run test:self     # environ 30 secondes, sous macOS
 ```
 
 ```text
 stage 0: the compiler in JavaScript compiles compile.parag… 6 s
-stage 1: compile.parag compiles itself… 10 s
-stage 2: the compiler made by stage 1 compiles compile.parag… 9 s
-ok: stage 1 and stage 2 are the same (211136 lines of assembly)
+stage 1: compile.parag compiles itself… 4 s
+stage 2: the compiler made by stage 1 compiles compile.parag… 3 s
+ok: stage 1 and stage 2 are the same (246516 lines of assembly)
 tokens.parag, compiled by stage 0 and by stage 1… 0 s
-tree.parag, compiled by stage 0 and by stage 1… 4 s
-types.parag, compiled by stage 0 and by stage 1… 15 s
+tree.parag, compiled by stage 0 and by stage 1… 1 s
+types.parag, compiled by stage 0 and by stage 1… 4 s
 ok: the compiler in Paragraph compiles itself
 ```
 

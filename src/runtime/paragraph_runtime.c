@@ -6,7 +6,8 @@
 //   - a text or a letter: the address of a C string (UTF-8, ended by a zero byte);
 //   - an array or a map: the address of a PgArray / PgMap.
 // Memory (v0.14): every block is reserved through the garbage collector below (gc_alloc), which frees
-// the blocks that the program cannot reach any more.
+// the blocks that the program cannot reach any more. Since v1.8, the small blocks live in pages, one size
+// of place per page, taken from a free list.
 //
 // Functions that can fail receive a "ctx": the text "Error at <file>, line L, column C: ",
 // followed by a zero byte and the name of the value concerned ("tab"), for the message.
@@ -34,26 +35,47 @@
 #include <mach-o/ldsyms.h>
 #endif
 
-// ---------- memory: a conservative garbage collector (v0.14) ----------
+// ---------- memory: a conservative garbage collector (v0.14, pages since v1.8) ----------
 //
-// Every block has a small header (its size, a mark) and is listed in a hash table of addresses.
+// Every block has a small header (its size, a mark). The small blocks (up to 512 bytes) live in pages of
+// 256 KB, one size of place per page (32, 48, 64… 528 bytes with the header): a free place is kept in a
+// list for its size, so reserving one is taking the head of a list. A page is aligned on 256 KB: the page
+// of an address is found by clearing its low bits, then looked for in a small table of the pages.
+// The bigger blocks are reserved one by one (malloc) and listed in a hash table of addresses.
 // When enough memory was reserved since the last time, the collector:
 //   1. MARKS every block reachable from the roots: the stack of the program (from main down to here),
 //      the registers (saved on the stack by setjmp), and the data segment (constants of the program,
 //      variables of this runtime). Inside a marked block, every 64-bit word is looked at too;
-//   2. SWEEPS: the blocks that were not marked are freed.
-// "Conservative": any 64-bit word that points into a block (its start, or inside it: a C loop may only keep
-// a pointer that moves along a text) counts as a reference, even if it is really a number. At worst a block is kept for nothing; a block in use is never freed.
+//   2. SWEEPS: the blocks that were not marked are freed (a small one goes back to the list of its size).
+// "Conservative": any 64-bit word that points to a block counts as a reference, even if it is really a
+// number (on the stack, a word that points inside a block counts too: a C loop may only keep a pointer
+// that moves along a text). At worst a block is kept for nothing; a block in use is never freed.
 // PG_GC_STRESS=1 in the environment collects at every allocation (to test the collector);
 // PG_GC_REPORT=1 prints what it did when the program ends.
 
 typedef struct GcHeader {
   size_t size;
   uint32_t mark;
-  uint32_t atomic;        // a text: no address inside, nothing to look at
+  uint32_t atomic;        // 1: a text, no address inside, nothing to look at; 2: a free place of a page
 } GcHeader;
 
-static uintptr_t *gc_table = NULL;   // addresses of the blocks (0 = empty place)
+enum { GC_FREE = 2 };
+#define GC_PAGE ((uintptr_t)256 * 1024)
+#define GC_PAGE_START 64                 // the page header, then the places
+#define GC_CLASSES 32                    // places of 32, 48 … 528 bytes (16 bytes of header, then the block)
+
+typedef struct GcPage {
+  size_t place;            // the size of a place, header included
+  size_t count;            // how many places the page has
+  size_t used;             // places given out at least once (the next ones were never used)
+} GcPage;
+
+static uintptr_t *gc_pages = NULL;    // the pages (0 = empty place in this hash table)
+static size_t gc_pages_capacity = 0, gc_pages_count = 0;
+static GcPage *gc_open[GC_CLASSES + 1];   // the page of each size that still has never-used places
+static void *gc_free_list[GC_CLASSES + 1];
+
+static uintptr_t *gc_table = NULL;   // addresses of the big blocks (0 = empty place)
 static size_t gc_capacity = 0, gc_count = 0;
 static size_t gc_since = 0;          // bytes reserved since the last collection
 static size_t gc_threshold = 8u << 20;
@@ -79,30 +101,55 @@ static void gc_put(uintptr_t *table, size_t capacity, uintptr_t p) {
   table[i] = p;
 }
 
-static void gc_insert(uintptr_t p) {
-  if ((gc_count + 1) * 2 > gc_capacity) {
-    size_t capacity = gc_capacity ? gc_capacity * 2 : 1024;
-    uintptr_t *table = calloc(capacity, sizeof(uintptr_t));
-    if (!table) gc_out_of_memory();
-    for (size_t i = 0; i < gc_capacity; i++) if (gc_table[i]) gc_put(table, capacity, gc_table[i]);
-    free(gc_table);
-    gc_table = table;
-    gc_capacity = capacity;
+static int gc_in(const uintptr_t *table, size_t capacity, uintptr_t p) {
+  if (!capacity) return 0;
+  size_t i = gc_hash(p) & (capacity - 1);
+  while (table[i]) {
+    if (table[i] == p) return 1;
+    i = (i + 1) & (capacity - 1);
   }
-  gc_put(gc_table, gc_capacity, p);
-  gc_count++;
+  return 0;
+}
+
+/** Adds p to a hash table, made twice bigger when it is half full. */
+static void gc_add(uintptr_t **table, size_t *capacity, size_t *count, uintptr_t p) {
+  if ((*count + 1) * 2 > *capacity) {
+    size_t bigger = *capacity ? *capacity * 2 : 1024;
+    uintptr_t *made = calloc(bigger, sizeof(uintptr_t));
+    if (!made) gc_out_of_memory();
+    for (size_t i = 0; i < *capacity; i++) if ((*table)[i]) gc_put(made, bigger, (*table)[i]);
+    free(*table);
+    *table = made;
+    *capacity = bigger;
+  }
+  gc_put(*table, *capacity, p);
+  (*count)++;
 }
 
 static GcHeader *gc_header(uintptr_t p) { return (GcHeader *)p - 1; }
 
+/** The page that holds this address, or NULL. */
+static GcPage *gc_page_of(uintptr_t p) {
+  uintptr_t base = p & ~(GC_PAGE - 1);
+  return gc_in(gc_pages, gc_pages_capacity, base) ? (GcPage *)base : NULL;
+}
+
+/** The block of a page whose place holds the address p (its start, or inside it), or 0. */
+static uintptr_t gc_place_at(GcPage *page, uintptr_t p) {
+  uintptr_t first = (uintptr_t)page + GC_PAGE_START;
+  if (p < first) return 0;
+  size_t k = (size_t)(p - first) / page->place;
+  if (k >= page->used) return 0;
+  uintptr_t block = first + k * page->place + sizeof(GcHeader);
+  return gc_header(block)->atomic == GC_FREE ? 0 : block;
+}
+
+/** The exact start of a block (a word inside a block or in the data segment). */
 static int gc_contains(uintptr_t p) {
-  if (!gc_capacity || (p & 15) != 0) return 0; // blocks are aligned on 16 bytes
-  size_t i = gc_hash(p) & (gc_capacity - 1);
-  while (gc_table[i]) {
-    if (gc_table[i] == p) return 1;
-    i = (i + 1) & (gc_capacity - 1);
-  }
-  return 0;
+  if ((p & 15) != 0) return 0; // blocks are aligned on 16 bytes
+  GcPage *page = gc_page_of(p);
+  if (page) return gc_place_at(page, p) == p;
+  return gc_in(gc_table, gc_capacity, p);
 }
 
 static int gc_address_order(const void *x, const void *y) {
@@ -128,10 +175,22 @@ static void gc_mark_word(uintptr_t w) {
   if (gc_contains(w)) gc_mark_block(w);
 }
 
+/** The block that a word of the stack points to: its start, inside it, or just after it; or 0. */
+static uintptr_t gc_stack_block(uintptr_t w) {
+  for (int back = 0; back <= 1; back++) { // w, then the byte before it (a pointer just after a block)
+    GcPage *page = gc_page_of(w - back);
+    if (!page) continue;
+    uintptr_t block = gc_place_at(page, w - back);
+    if (block && w >= block && w <= block + gc_header(block)->size) return block;
+  }
+  return 0;
+}
+
 /**
  * The words of the stack: a C loop may only keep a pointer that moves along a text, so a word that points
- * INSIDE a block (or just after it) counts too. The words are sorted (there are few), then each block
- * looks for one of them between its start and its end.
+ * INSIDE a block (or just after it) counts too. In a page, the place of the word says the block. For the
+ * big blocks, the other words are sorted (there are few), then each block looks for one of them between
+ * its start and its end.
  */
 static void gc_mark_stack(const char *from, const char *to) {
   uintptr_t start = ((uintptr_t)from + 7) & ~(uintptr_t)7;
@@ -139,18 +198,26 @@ static void gc_mark_stack(const char *from, const char *to) {
   uintptr_t *words = malloc(count * sizeof(uintptr_t));
   if (!words) gc_out_of_memory();
   size_t n = 0;
-  for (const char *p = (const char *)start; p + 8 <= to; p += 8) memcpy(&words[n++], p, 8);
-  qsort(words, n, sizeof(uintptr_t), gc_address_order);
-  for (size_t i = 0; i < gc_capacity; i++) {
-    uintptr_t block = gc_table[i];
-    if (!block) continue;
-    size_t lo = 0, hi = n; // the first word >= block
-    while (lo < hi) {
-      size_t mid = (lo + hi) / 2;
-      if (words[mid] < block) lo = mid + 1;
-      else hi = mid;
+  for (const char *p = (const char *)start; p + 8 <= to; p += 8) {
+    uintptr_t w;
+    memcpy(&w, p, 8);
+    uintptr_t block = gc_stack_block(w);
+    if (block) gc_mark_block(block);
+    else words[n++] = w;
+  }
+  if (gc_count) {
+    qsort(words, n, sizeof(uintptr_t), gc_address_order);
+    for (size_t i = 0; i < gc_capacity; i++) {
+      uintptr_t block = gc_table[i];
+      if (!block) continue;
+      size_t lo = 0, hi = n; // the first word >= block
+      while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (words[mid] < block) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo < n && words[lo] <= block + gc_header(block)->size) gc_mark_block(block);
     }
-    if (lo < n && words[lo] <= block + gc_header(block)->size) gc_mark_block(block);
   }
   free(words);
 }
@@ -213,30 +280,76 @@ static void gc_collect(void) {
     gc_mark_range((const char *)p, (const char *)p + gc_header(p)->size);
   }
   // sweep: keep the marked blocks, free the others
-  uintptr_t *table = calloc(gc_capacity, sizeof(uintptr_t));
-  if (!table) gc_out_of_memory();
   size_t kept = 0, live = 0;
-  for (size_t i = 0; i < gc_capacity; i++) {
-    uintptr_t p = gc_table[i];
-    if (!p) continue;
-    GcHeader *h = gc_header(p);
-    if (h->mark) {
-      h->mark = 0;
-      gc_put(table, gc_capacity, p);
-      kept++;
-      live += h->size;
-    } else {
-      gc_freed += h->size;
-      free(h);
+  for (int c = 1; c <= GC_CLASSES; c++) gc_free_list[c] = NULL;
+  for (size_t i = 0; i < gc_pages_capacity; i++) {
+    if (!gc_pages[i]) continue;
+    GcPage *page = (GcPage *)gc_pages[i];
+    int c = (int)(page->place / 16) - 1;
+    uintptr_t first = (uintptr_t)page + GC_PAGE_START;
+    for (size_t k = 0; k < page->used; k++) {
+      GcHeader *h = (GcHeader *)(first + k * page->place);
+      if (h->atomic != GC_FREE && h->mark) {
+        h->mark = 0;
+        kept++;
+        live += h->size;
+        continue;
+      }
+      if (h->atomic != GC_FREE) {
+        gc_freed += h->size;
+        h->atomic = GC_FREE;
+      }
+      *(void **)(h + 1) = gc_free_list[c];
+      gc_free_list[c] = h + 1;
     }
   }
-  free(gc_table);
-  gc_table = table;
-  gc_count = kept;
-  gc_kept = kept;
+  size_t big = 0;
+  if (gc_capacity) {
+    uintptr_t *table = calloc(gc_capacity, sizeof(uintptr_t));
+    if (!table) gc_out_of_memory();
+    for (size_t i = 0; i < gc_capacity; i++) {
+      uintptr_t p = gc_table[i];
+      if (!p) continue;
+      GcHeader *h = gc_header(p);
+      if (h->mark) {
+        h->mark = 0;
+        gc_put(table, gc_capacity, p);
+        big++;
+        live += h->size;
+      } else {
+        gc_freed += h->size;
+        free(h);
+      }
+    }
+    free(gc_table);
+    gc_table = table;
+  }
+  gc_count = big;
+  gc_kept = kept + big;
   gc_since = 0;
   gc_collections++;
   gc_threshold = live * 2 > (8u << 20) ? live * 2 : (8u << 20);
+}
+
+/** A place of a page, for a block of this size class: from the free list, or never used yet. */
+static GcHeader *gc_take_place(int c) {
+  void *p = gc_free_list[c];
+  if (p) {
+    gc_free_list[c] = *(void **)p;
+    return gc_header((uintptr_t)p);
+  }
+  GcPage *page = gc_open[c];
+  if (!page || page->used == page->count) {
+    void *memory = NULL;
+    if (posix_memalign(&memory, GC_PAGE, GC_PAGE) != 0) gc_out_of_memory();
+    page = memory;
+    page->place = (size_t)(c + 1) * 16;
+    page->count = (GC_PAGE - GC_PAGE_START) / page->place;
+    page->used = 0;
+    gc_add(&gc_pages, &gc_pages_capacity, &gc_pages_count, (uintptr_t)page);
+    gc_open[c] = page;
+  }
+  return (GcHeader *)((uintptr_t)page + GC_PAGE_START + page->used++ * page->place);
 }
 
 static void *gc_alloc(size_t size, int atomic) {
@@ -244,13 +357,18 @@ static void *gc_alloc(size_t size, int atomic) {
     if (gc_stress < 0) gc_stress = getenv("PG_GC_STRESS") != NULL;
     if (gc_stress || gc_since > gc_threshold) gc_collect();
   }
-  GcHeader *h = malloc(sizeof(GcHeader) + (size ? size : 1));
-  if (!h) gc_out_of_memory();
+  GcHeader *h;
+  if (size <= GC_CLASSES * 16) {
+    h = gc_take_place(size ? (int)((size + 15) / 16) : 1);
+  } else {
+    h = malloc(sizeof(GcHeader) + size);
+    if (!h) gc_out_of_memory();
+    gc_add(&gc_table, &gc_capacity, &gc_count, (uintptr_t)(h + 1));
+  }
   h->size = size;
   h->mark = 0;
   h->atomic = (uint32_t)atomic;
   gc_since += size;
-  gc_insert((uintptr_t)(h + 1));
   return h + 1;
 }
 
@@ -263,6 +381,11 @@ static void *gc_calloc(size_t count, size_t size) {
 static void *gc_realloc(void *old, size_t size) {
   if (!old) return gc_alloc(size, 0);
   GcHeader *h = gc_header((uintptr_t)old);
+  // still room in its place of a page: the same block, longer
+  if (h->size <= GC_CLASSES * 16 && size <= GC_CLASSES * 16 && (size + 15) / 16 <= (h->size + 15) / 16 && size) {
+    h->size = size;
+    return old;
+  }
   void *p = gc_alloc(size, (int)h->atomic); // the old block is freed by a later collection
   memcpy(p, old, h->size < size ? h->size : size);
   return p;
