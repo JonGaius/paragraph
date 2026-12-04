@@ -12,8 +12,8 @@
   comparisons, and, or, not, show, if, while, repeat, for_each, end_here, skip, functions (one version
   each) and return, arrays and maps (their words, verbs and "where"), classes, choices and unique
   objects, actions, try_it, nothing and unions, files, percentages, ~, !, random, round, swap, convert,
-  take, show with a style. For anything else (dates, List, Document, tasks, other number types…), it
-  says "NOT YET" and writes nothing.
+  take, show with a style, List and Set, dates and durations, documents. For anything else (tasks,
+  timers, other number types…), it says "NOT YET" and writes nothing.
 #
 use check_source from "checker.parag"
 use parse from "parser.parag"
@@ -22,7 +22,11 @@ use parse from "parser.parag"
 # the colors of "show … in red", in the order of pg_show_styled (1 red … 8 gray) #
 COLORS is always ["red", "green", "yellow", "blue", "magenta", "cyan", "white", "gray"]
 
-SIMPLE_TYPES is always ["int", "decimal", "bool", "text", "letter", "File", "Folder"]
+SIMPLE_TYPES is always ["int", "decimal", "bool", "text", "letter", "File", "Folder", "Date", "Time", "DateTime", "Duration", "Document"]
+
+# the fields of the dates: their number for pg_moment_field (the same as the compiler) #
+MOMENT_FIELDS is always {"year": 0, "month": 1, "day": 2, "weekday": 3, "hour": 4, "minute": 5, "second": 6, "date": 7, "time": 8}
+DURATION_FIELDS is always {"milliseconds": 0, "seconds": 1, "minutes": 2, "hours": 3, "days": 4, "weeks": 5, "months": 6, "years": 7}
 
 # the instruction that keeps the answer of a comparison of numbers #
 NUMBER_TESTS is always {"<": "setb", ">": "seta", "<=": "setbe", ">=": "setae", "==": "sete", "!=": "setne"}
@@ -48,11 +52,15 @@ define nothing_node gives Node: return new Node("#null")
 # ---------- types ---------- #
 
 # (a union like "array of int or nothing" is not an array) #
-define is_array_type with t gives bool: return t starts_with "array of " and not (t contains " or " and size of union_parts(t) > 1)
+define is_array_type with t gives bool: return (t starts_with "array of " or t starts_with "List of " or t starts_with "Set of ") and not (t contains " or " and size of union_parts(t) > 1)
+# a List or a Set: a runtime array, shared with "has" (v0.10) #
+define is_list_type with t gives bool: return t starts_with "List of "
+define is_set_type with t gives bool: return t starts_with "Set of "
 define is_map_type with t gives bool: return t starts_with "map of " and not (t contains " or " and size of union_parts(t) > 1)
 define is_collection_type with t gives bool: return is_array_type(t) or is_map_type(t)
 define is_words_type with t gives bool: return t == "text" or t == "letter"
 define is_path_type with t gives bool: return t == "File" or t == "Folder"
+define is_moment_type with t gives bool: return t == "Date" or t == "Time" or t == "DateTime"
 # an action (to_do) or a function used as a value; several kinds are written "action#1|function#f" #
 define is_callable_type with t gives bool: return t starts_with "action#" or t starts_with "function#"
 
@@ -62,7 +70,7 @@ define without_parentheses with t gives text to_do
   return t
 end
 
-define element_type with t gives text: return without_parentheses(t[10 to size of t])
+define element_type with t gives text: return without_parentheses(t[position of " of " in t + 4 to size of t])
 
 # the place of " to " that separates the key from the value, outside parentheses #
 define key_end with t gives int to_do
@@ -406,8 +414,18 @@ this is class Generator with :
     if t == "bool": line = "    .quad 3, 0, 0"
     if t == "File": line = "    .quad 17, 0, 0"
     if t == "Folder": line = "    .quad 18, 0, 0"
+    if t == "Date": line = "    .quad 11, 0, 0"
+    if t == "Time": line = "    .quad 12, 0, 0"
+    if t == "DateTime": line = "    .quad 13, 0, 0"
+    if t == "Duration": line = "    .quad 14, 0, 0"
+    if t == "Document": line = "    .quad 10, 0, 0"
     if is_callable_type(t): line = "    .quad 26, 0, 0"
-    if is_array_type(t): line = "    .quad 5, {my description(element_type(t))}, 0"
+    if is_array_type(t) do
+      array_kind = 5
+      if is_list_type(t): array_kind = 8
+      if is_set_type(t): array_kind = 9
+      line = "    .quad {array_kind}, {my description(element_type(t))}, 0"
+    end
     if is_map_type(t): line = "    .quad 6, {my description(key_type(t))}, {my description(value_type(t))}"
     if my checker.is_class(t) and not is_union_type(t): line = "    .quad 7, {my class_description(t)}, 0"
     if my checker.is_ability(t): line = "    .quad 7, 0, 0"
@@ -466,8 +484,14 @@ this is class Generator with :
     if is_collection_type(t) do
       my give_address(my description(t))
     else do
-      my give_raw("{kind_number(t)}")
+      my give_raw("{my kind_of(t)}")
     end
+  end
+  # the kind of a simple value, for the runtime (as kindFor in the compiler): 0 a number, 1 a text, 4 raw bits #
+  define kind_of with t gives int to_do
+    if my checker.is_choice(t) or is_moment_type(t) or t == "Duration": return 0
+    if is_path_type(t): return 1
+    return kind_number(t)
   end
   define give_context with n, name: my give_address(my context(n, name))
   # any value, written as a text #
@@ -653,7 +677,12 @@ this is class Generator with :
     end
     if kind == "Under" do
       what = n.field("what").value
-      if what == "keys": my not_yet("all keys under")
+      if what == "keys" do
+        my give_value(n.field("arg"))
+        my call_runtime("pg_doc_all_keys", 1)
+        my emit("movq xmm0, rax")
+        return
+      end
       my need(n, "files", "the folder")
       my give_value(n.field("arg"))
       if what == "files" do
@@ -689,6 +718,28 @@ this is class Generator with :
       written = n.field("raw").value
       if written contains "_": written = join split written by "_" with ""
       my emit("movsd xmm0, qword ptr [rip + {my number_label(written)}]")
+      return
+    end
+    if kind == "Duration" do
+      # 2 hours #
+      my give_value(n.field("amount"))
+      my give_raw(n.field("unit").value)
+      my call_runtime("pg_duration_unit", 2)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Between" do
+      # days between a and b #
+      my give_value(n.field("from"))
+      my give_value(n.field("to"))
+      my give_raw(n.field("unit").value)
+      if n.field("from").vtype == "Date" do
+        my give_raw("1")
+      else do
+        my give_raw("0")
+      end
+      my call_runtime("pg_between", 4)
+      my emit("movq xmm0, rax")
       return
     end
     if kind == "ChoiceValue" do
@@ -770,6 +821,16 @@ this is class Generator with :
         inside = n.field("operand").vtype
         my expression(n.field("operand"))
         my emit("movq rdi, xmm0")
+        if inside == "Document" do
+          my call_c("_pg_doc_size")
+          my emit("movq xmm0, rax")
+          my emit("xorpd xmm1, xmm1")
+          my emit("ucomisd xmm0, xmm1")
+          my emit("sete al")
+          my emit("movzx eax, al")
+          my emit("cvtsi2sd xmm0, eax")
+          return
+        end
         if is_map_type(inside) do
           my call_c("_pg_map_is_empty")
         but if is_words_type(inside) do
@@ -839,6 +900,29 @@ this is class Generator with :
     end
     if kind == "Field" do
       holder has n.field("object")
+      if is_moment_type(holder.vtype) do
+        # d.year, t.hour, dt.date… #
+        moment_kind = 0
+        if holder.vtype == "Time": moment_kind = 1
+        if holder.vtype == "DateTime": moment_kind = 2
+        my give_value(holder)
+        my give_raw("{MOMENT_FIELDS[n.field("field").value]}")
+        my give_raw("{moment_kind}")
+        my call_runtime("pg_moment_field", 3)
+        my emit("movq xmm0, rax")
+        return
+      end
+      if holder.vtype == "Document" do
+        my document_child(n, false)
+        return
+      end
+      if holder.vtype == "Duration" do
+        my give_value(holder)
+        my give_raw("{DURATION_FIELDS[n.field("field").value]}")
+        my call_runtime("pg_duration_field", 2)
+        my emit("movq xmm0, rax")
+        return
+      end
       if not my is_object_type(holder.vtype): my not_yet("a field of {holder.vtype}")
       index = my field_index(holder.vtype, n.field("field").value)
       my expression(holder)
@@ -930,6 +1014,32 @@ this is class Generator with :
       return
     end
     my give_value(value)
+    if from == "Document" and (to == "int" or to == "decimal" or to == "bool") do
+      if to == "int": my give_raw("4")
+      if to == "decimal": my give_raw("0")
+      if to == "bool": my give_raw("3")
+      my give_context(n, "the value")
+      my call_runtime("pg_doc_as", 3)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if from == "Document" and (is_moment_type(to) or to == "Duration") do
+      # the document holds a text, like "2026-11-30": read it like a text #
+      my give_raw("1")
+      my give_context(n, "the value")
+      my call_runtime("pg_doc_as", 3)
+      my push_rax()
+      my give_context(n, "the value")
+      my call_runtime("pg_{lower of to}_parse", 2)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if to == "Document" do
+      my give_context(n, "the value")
+      my call_runtime("pg_doc_parse", 2)
+      my emit("movq xmm0, rax")
+      return
+    end
     if to == "int" or to == "decimal" do
       if to == "int" do
         my give_raw("1")
@@ -947,6 +1057,17 @@ this is class Generator with :
     but if to == "letter" do
       my give_context(n, "the value")
       my call_runtime("pg_letter_from_code", 2)
+    but if (is_moment_type(to) or to == "Duration") and is_words_type(from) do
+      my give_context(n, "the value")
+      my call_runtime("pg_{lower of to}_parse", 2)
+    but if from == "DateTime" and (to == "Date" or to == "Time") do
+      if to == "Date" do
+        my give_raw("7")
+      else do
+        my give_raw("8")
+      end
+      my give_raw("2")
+      my call_runtime("pg_moment_field", 3)
     else do
       my not_yet("a conversion into {to}")
     end
@@ -1161,7 +1282,9 @@ this is class Generator with :
     counted = n.field("count").kind != "#null"
     if word == "size" do
       my give_value(holder)
-      if is_map_type(t) do
+      if t == "Document" do
+        my call_runtime("pg_doc_size", 1)
+      but if is_map_type(t) do
         my call_runtime("pg_map_size", 1)
       but if is_words_type(t) do
         my call_runtime("pg_text_size", 1)
@@ -1226,6 +1349,9 @@ this is class Generator with :
       else do
         my call_runtime("pg_array_copy", 1)
       end
+    but if word == "keys" and t == "Document" do
+      my give_value(holder)
+      my call_runtime("pg_doc_keys", 1)
     but if word == "keys" or word == "values" do
       my give_value(holder)
       my call_runtime("pg_map_{word}", 1)
@@ -1436,7 +1562,7 @@ this is class Generator with :
       my emit("movq rax, xmm0")
       return
     end
-    if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) do
+    if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) or is_moment_type(t) or t == "Duration" or t == "Document" do
       my emit("movq rdi, xmm0")
       my emit("lea rsi, [rip + {my description(t)}]")
       my call_c("_pg_value_to_text")
@@ -1510,6 +1636,28 @@ this is class Generator with :
       return
     end
     if is_union_type(left_type) or is_union_type(right_type): my not_yet("the operator {operator} on a union")
+    if left_type == "Document" do
+      my emit("movq rdi, xmm0")
+      my emit("movq rsi, xmm1")
+      if operator == "contains" do
+        my call_c("_pg_doc_contains")
+        my emit("movq xmm0, rax")
+        return
+      end
+      my emit("lea rdx, [rip + {my description("Document")}]")
+      my call_c("_pg_value_equal")
+      my emit("movq xmm0, rax")
+      if operator == "!=" do
+        my emit("movapd xmm1, xmm0")
+        my emit("movsd xmm0, qword ptr [rip + {my number_label("1")}]")
+        my emit("subsd xmm0, xmm1")
+      end
+      return
+    end
+    if is_moment_type(left_type) or is_moment_type(right_type) or left_type == "Duration" or right_type == "Duration" do
+      my time_operator(n, operator, left_type, right_type)
+      return
+    end
     if is_collection_type(left_type) do
       if operator == "contains" do
         my emit("movq rdi, xmm0")
@@ -1644,11 +1792,70 @@ this is class Generator with :
     my not_yet("the operator {operator}")
   end
 
+  # dates and durations: the two sides are in xmm0 and xmm1 (as timeArithmetic in the compiler) #
+  define time_operator with n, operator, left_type, right_type to_do
+    if NUMBER_TESTS contains operator do
+      if left_type == "Duration" do
+        my emit("movq rdi, xmm0")
+        my emit("movq rsi, xmm1")
+        my call_c("_pg_duration_compare")
+        my emit("movq xmm0, rax")
+        my emit("xorpd xmm1, xmm1")
+      end
+      my emit("ucomisd xmm0, xmm1")
+      my emit("{NUMBER_TESTS[operator]} al")
+      my emit("movzx eax, al")
+      my emit("cvtsi2sd xmm0, eax")
+      return
+    end
+    my emit("movq rdi, xmm0")
+    my emit("movq rsi, xmm1")
+    if operator == "*" do
+      if left_type != "Duration": my emit("xchg rdi, rsi")
+      my call_c("_pg_duration_scale")
+    but if left_type == "Duration" and right_type == "Duration" do
+      if operator == "-" do
+        my emit("mov rdx, 1")
+      else do
+        my emit("mov rdx, 0")
+      end
+      my call_c("_pg_duration_add")
+    but if left_type == right_type do
+      # two moments: the time between them #
+      if left_type == "Date" do
+        my emit("mov rdx, 1")
+      else do
+        my emit("mov rdx, 0")
+      end
+      my call_c("_pg_moment_diff")
+    else do
+      moment = left_type
+      if left_type == "Duration" do
+        moment = right_type
+        my emit("xchg rdi, rsi")
+      end
+      if operator == "-" do
+        my emit("mov rdx, 1")
+      else do
+        my emit("mov rdx, 0")
+      end
+      if moment == "Date" do
+        my emit("lea rcx, [rip + {my context(n, "date")}]")
+        my call_c("_pg_date_add")
+      but if moment == "Time" do
+        my call_c("_pg_time_add")
+      else do
+        my call_c("_pg_datetime_add")
+      end
+    end
+    my emit("movq xmm0, rax")
+  end
+
   define kind_into_rdx with t to_do
     if is_collection_type(t) do
       my emit("lea rdx, [rip + {my description(t)}]")
     else do
-      my emit("mov rdx, {kind_number(t)}")
+      my emit("mov rdx, {my kind_of(t)}")
     end
   end
 
@@ -1973,8 +2180,122 @@ this is class Generator with :
   end
 
   # new Person(…): reserve the fields, give each one its value, then run "create" if there is one #
+  # doc.a.b: a part of a document; when a value is written in it, the missing levels are made #
+  define document_child with n, make to_do
+    holder has n.field("object")
+    if make and holder.kind == "Field" and holder.field("object").vtype == "Document" do
+      my document_child(holder, true)
+      my emit("movq rax, xmm0")
+      my push_rax()
+    else do
+      my give_value(holder)
+    end
+    my give_address(my text_label(n.field("field").value))
+    if make do
+      my give_raw("1")
+    else do
+      my give_raw("0")
+    end
+    my give_context(n, n.field("field").value)
+    my call_runtime("pg_doc_child", 4)
+    my emit("movq xmm0, rax")
+  end
+
+  # doc.a.b = value: the value becomes a leaf of the document (kind: 0 number, 1 text, 2 letter, 3 bool, 5 document, 6 list) #
+  define document_set with n to_do
+    target has n.field("target")
+    holder has target.field("object")
+    value has n.field("expression")
+    t = value.vtype
+    if holder.kind == "Field" and holder.field("object").vtype == "Document" do
+      my document_child(holder, true)
+      my emit("movq rax, xmm0")
+      my push_rax()
+    else do
+      my give_value(holder)
+    end
+    my give_address(my text_label(target.field("field").value))
+    leaf_kind = 0
+    aux = 0
+    if t == "Date" or t == "DateTime" do
+      leaf_kind = 1
+      my give_value(value)
+      if t == "DateTime" do
+        my give_raw("1")
+      else do
+        my give_raw("0")
+      end
+      my call_runtime("pg_moment_iso", 2)
+      my push_rax()
+    but if t == "Time" or t == "Duration" or is_path_type(t) or my checker.is_choice(t) do
+      leaf_kind = 1
+      my give_text_of(value)
+    else do
+      if is_words_type(t): leaf_kind = 1
+      if t == "letter": leaf_kind = 2
+      if t == "bool": leaf_kind = 3
+      if t == "Document": leaf_kind = 5
+      if is_array_type(t) do
+        leaf_kind = 6
+        aux = my kind_of(element_type(t))
+      end
+      my give_value(value)
+    end
+    my give_raw("{leaf_kind}")
+    my give_raw("{aux}")
+    my give_context(target, target.field("field").value)
+    my call_runtime("pg_doc_set", 6)
+  end
+
+  # new Date(2026, 11, 29), new Date("2026-11-29"), new Time(14, 30), new DateTime(d, t), new Duration("2h") #
+  define new_moment with n, class_name to_do
+    args = n.field("args").kids
+    if is_words_type(args[1].field("value").vtype) do
+      my give_value(args[1].field("value"))
+      my give_context(n, class_name)
+      my call_runtime("pg_{lower of class_name}_parse", 2)
+    but if class_name == "DateTime" do
+      my give_value(args[1].field("value"))
+      my give_value(args[2].field("value"))
+      my call_runtime("pg_datetime_new", 2)
+    else do
+      for_each a in args: my give_value(a.field("value"))
+      if size of args == 2: my give_number("0")
+      my give_context(n, class_name)
+      my call_runtime("pg_{lower of class_name}_new", 4)
+    end
+    my emit("movq xmm0, rax")
+  end
+
   define new_object with n to_do
     class_name = n.field("className").value
+    if is_list_type(n.vtype) or is_set_type(n.vtype) do
+      # new List of int(1, 2): an array of the runtime; a Set skips the values it has #
+      temporary = my hidden_slot()
+      my call_runtime("pg_array_new", 0)
+      my emit("mov {my slot_text(temporary)}, rax")
+      for_each arg in n.field("args").kids do
+        my give_slot(temporary)
+        my give_value(arg.field("value"))
+        if is_set_type(n.vtype) do
+          my give_kind(element_type(n.vtype))
+          my call_runtime("pg_set_add", 3)
+        else do
+          my call_runtime("pg_array_push", 2)
+        end
+      end
+      my emit("movsd xmm0, {my slot_text(temporary)}")
+      return
+    end
+    if is_moment_type(class_name) or class_name == "Duration" do
+      my new_moment(n, class_name)
+      return
+    end
+    if class_name == "Document" do
+      my call_runtime("pg_doc_new", 0)
+      my emit("movq xmm0, rax")
+      return
+    end
     if is_path_type(class_name) do
       my give_value(n.field("args").kids[1].field("value"))
       my call_runtime("pg_path_new", 1)
@@ -2104,7 +2425,7 @@ this is class Generator with :
         my call_c("_puts")
         return
       end
-      if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) do
+      if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) or is_moment_type(t) or t == "Duration" or t == "Document" do
         my as_text(t)
         my emit("mov rdi, rax")
         my call_c("_puts")
@@ -2279,6 +2600,10 @@ this is class Generator with :
     if kind == "FieldAssign" do
       target has n.field("target")
       holder has target.field("object")
+      if holder.vtype == "Document" do
+        my document_set(n)
+        return
+      end
       if not my is_object_type(holder.vtype): my not_yet("a field of {holder.vtype}")
       index = my field_index(holder.vtype, target.field("field").value)
       value has n.field("expression")
@@ -2541,7 +2866,19 @@ this is class Generator with :
       if is_array_type(value.vtype) and not (is_collection_type(element_type(t)) and value.vtype == element_type(t)) do
         my give_slot_of(spot)
         my give_value(value)
-        my call_runtime("pg_array_extend", 2)
+        if is_set_type(t) do
+          my give_kind(element_type(t))
+          my call_runtime("pg_set_extend", 3)
+        else do
+          my call_runtime("pg_array_extend", 2)
+        end
+        return
+      end
+      if is_set_type(t) do
+        my give_slot_of(spot)
+        my give_value(value)
+        my give_kind(element_type(t))
+        my call_runtime("pg_set_add", 3)
         return
       end
       my give_slot_of(spot)

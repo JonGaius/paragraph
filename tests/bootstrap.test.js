@@ -224,5 +224,5 @@ test('bootstrap generator: the programs it compiles', () => {
   }
   console.log(`# the generator in Paragraph compiles ${compiled} of ${programs.length} programs`);
   assert.equal(wrong.length, 0, `${wrong.length} programs differ:\n${wrong.slice(0, 25).join('\n')}`);
-  assert.ok(compiled >= 335, `only ${compiled} programs compiled`);
+  assert.ok(compiled >= 365, `only ${compiled} programs compiled`);
 });
