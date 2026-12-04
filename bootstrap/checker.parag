@@ -1353,6 +1353,7 @@ this is class Checker with :
     # price - 10% #
     if my is_percent(right_node) and (op == "+" or op == "-") do
       if not is_number(left): my fail("{quote}{op} …%{quote} needs a number on the left, found {article(left)}", left_node)
+      n.set_flag("percent_of", true)
       if is_whole(left): return "decimal"
       return left
     end
@@ -3404,6 +3405,7 @@ this is class Checker with :
         no_args is array of Node = []
         made.set_list("args", no_args)
         my new_object(made, true)
+        n.attach("made", made)
         unique has new Symbol(n.field("name").value, "object", n.field("name").value, n.line, n.column)
         unique.global = true
         add unique to my globals
