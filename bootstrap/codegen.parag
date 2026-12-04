@@ -14,10 +14,11 @@
   objects, actions, try_it, nothing and unions, files, percentages, ~, !, random, round, swap, convert,
   take, show with a style, List and Set, dates and durations, documents, every type of number
   (tinyint… unsigned int and float are doubles, checked or rounded when stored; bigint, unsigned bigint
-  and exact are 64-bit integers). For anything else (tasks, timers, unsafe…), it says "NOT YET" and
-  writes nothing.
+  and exact are 64-bit integers), timers and reactions (routines on the frame of main), tasks, wait,
+  ask, pause, launch (the other program compiled with this one), unsafe and addresses, links and locks.
+  For anything else, it says "NOT YET" and writes nothing.
 #
-use check_source from "checker.parag"
+use check_source, resolve_path, dirname_of, basename_of from "checker.parag"
 use parse from "parser.parag"
 
 # the types of value this version can work with #
@@ -40,6 +41,27 @@ TEXT_TESTS is always {"<": "setl", ">": "setg", "<=": "setle", ">=": "setge", "=
 CHANGING_NODES is always ["Call", "MethodCall", "CallValue", "CallStatement", "DoIt", "New", "Cut", "Add", "Remove", "RemovePick", "Replace", "Put", "IndexAssign", "Clear", "Reverse", "Sort", "Truncate", "Shuffle", "Swap", "Round", "MultiAssign", "Wait", "WaitUntil", "WaitFor", "Task", "BackgroundStatement", "Launch", "Pause", "Unsafe", "Link", "Test", "When", "Every"]
 
 # can these instructions change an array? (only through a verb, t[i] = …, cut, a call, a wait…) #
+# a timer, a reaction or a task: an address the runtime knows #
+define is_background_type with t gives bool: return t == "Timer" or t == "Reaction" or t == "Task" or t starts_with "Task of "
+
+# the labels of a launched program: L_… becomes L_C1_… (not inside a longer word) #
+define with_prefix with line, prefix gives text to_do
+  pieces = split line by "L_"
+  out = pieces[1]
+  if size of pieces > 1 do
+    for_each k in 2 to size of pieces do
+      before = ""
+      if size of out > 0: before = out[size of out]
+      if before >= "a" and before <= "z" or before >= "A" and before <= "Z" or before >= "0" and before <= "9" or before == "_" do
+        out = out + "L_" + pieces[k]
+      else do
+        out = out + "L_" + prefix + pieces[k]
+      end
+    end
+  end
+  return out
+end
+
 define can_change_arrays with n gives bool to_do
   if CHANGING_NODES contains n.kind: return true
   for_each k in n.kids do
@@ -180,7 +202,8 @@ define is_nested with t gives bool to_do
 end
 
 # a collection read from somewhere (a variable, an item, a field): "=" must copy it #
-define reads_collection with n gives bool: return is_collection_type(n.vtype) and ["Variable", "Index", "Field"] contains n.kind
+# (a List or a Set is shared, like an object: never copied) #
+define reads_collection with n gives bool: return is_collection_type(n.vtype) and not is_list_type(n.vtype) and not is_set_type(n.vtype) and ["Variable", "Index", "Field"] contains n.kind
 
 # a text written for the assembler: the special characters as \octal #
 define assembler_text with words gives text: return "{quote}{escaped(words)}{quote}"
@@ -234,6 +257,22 @@ this is class Generator with :
   class_lines is array of text = [],
   path_node is Node = new Node("#null"),
   refs is array of text = [],
+  # b = &a: the variables made as links, and the case each one keeps for "unlink" #
+  link_names is array of text = [],
+  link_slots is array of int = [],
+  # how many "unsafe" blocks are around the code being written (whole numbers wrap around there) #
+  unsafe_depth is int = 0,
+  # timers and reactions: their routines (written apart, on the frame of main), the watched variables #
+  task_lines is array of text = [],
+  task_count is int = 0,
+  watched is array of text = [],
+  in_main is bool = false,
+  # the routines run by tasks (in_background): each one gets an entry with the C convention #
+  task_entries is array of text = [],
+  # launch "other.parag": the other program is compiled now, its labels marked with a prefix (C1_, C2_…) #
+  prefix is text = "",
+  chain is array of text = [],
+  children is array of text = [],
   callables is array of text = [],
   value_functions is array of text = [],
 
@@ -241,7 +280,8 @@ this is class Generator with :
 
   # the types this version can work with: simple ones, objects of classes, arrays and maps of them #
   define can_use with t gives bool to_do
-    if SIMPLE_TYPES contains t: return true
+    if SIMPLE_TYPES contains t or t == "address" or t == "Timer" or t == "Reaction" or t == "Task": return true
+    if t starts_with "Task of ": return my can_use(t[9 to size of t])
     # the whole numbers that fit in a double, and float (rounded when stored) #
     if is_small_number(t) or is_wide_type(t): return true
     if is_callable_type(t): return true
@@ -412,7 +452,7 @@ this is class Generator with :
     end
     if scale and t != "exact" do
       my emit("imul {register}, {register}, 1000000")
-      my jump_error("jo", n, OVERFLOW)
+      if my unsafe_depth == 0: my jump_error("jo", n, OVERFLOW)
     end
   end
 
@@ -470,7 +510,7 @@ this is class Generator with :
       my emit("idiv rcx")
       my emit("mov rax, rdx")
     end
-    if operator != "mod": my jump_error("jo", n, OVERFLOW)
+    if operator != "mod" and my unsafe_depth == 0: my jump_error("jo", n, OVERFLOW)
     my emit("movq xmm0, rax")
   end
 
@@ -539,6 +579,44 @@ this is class Generator with :
     return slot
   end
 
+  # a "when … changes" may watch this variable: a case of main, or a "&" that may point to one #
+  define is_watched with name gives bool to_do
+    if size of my watched == 0: return false
+    if my refs contains name: return true
+    return my in_main and my watched contains name
+  end
+
+  # writes xmm0 into a variable; a watched one tells the runtime, with the old value (xmm0 kept) #
+  define put_variable with name to_do
+    spot = my place_of_new(name)
+    if my is_watched(name) do
+      my address_of(name)
+      my emit("mov rdx, qword ptr [rax]")
+      my emit("movsd qword ptr [rax], xmm0")
+      my notify()
+      return
+    end
+    my emit("movsd {spot}, xmm0")
+  end
+
+  # pg_notify(address in rax, old value in rdx), keeping xmm0 #
+  define notify to_do
+    my emit("mov rdi, rax")
+    my emit("mov rsi, rdx")
+    my push_xmm0()
+    my call_c("_pg_notify")
+    my emit("movsd xmm0, qword ptr [rsp]")
+    my emit("add rsp, 8")
+    my depth = my depth - 1
+  end
+
+  # an object, or the array that holds a changed item, tells the reactions #
+  define notify_object with owner to_do
+    if size of my watched == 0: return
+    my give_value(owner)
+    my call_runtime("pg_notify_object", 1)
+  end
+
   # the type a variable has now (as the last value given to it) #
   define note_type with name, t to_do
     if t == "" or t contains "?": return
@@ -584,6 +662,9 @@ this is class Generator with :
     if t == "unsigned bigint": line = "    .quad 25, 0, 0"
     if t == "exact": line = "    .quad 15, 0, 0"
     if is_callable_type(t): line = "    .quad 26, 0, 0"
+    if t == "Timer": line = "    .quad 19, 0, 0"
+    if t == "Reaction": line = "    .quad 20, 0, 0"
+    if t == "Task" or t starts_with "Task of ": line = "    .quad 27, 0, 0"
     if is_array_type(t) do
       array_kind = 5
       if is_list_type(t): array_kind = 8
@@ -980,6 +1061,50 @@ this is class Generator with :
       end
       return
     end
+    if kind == "Ask" do
+      my give_value(n.field("prompt"))
+      my call_runtime("pg_ask", 1)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "LinkTest" do
+      operand has n.field("operand")
+      name = operand.field("name").value
+      to has n.field("to")
+      if my link_names contains name do
+        my emit("mov rax, {my slot_text(my slots[position of name in my names])}")
+        if to.kind != "#null" do
+          my emit("push rax")
+          my address_of(to.field("name").value)
+          my emit("mov rdx, rax")
+          my emit("pop rax")
+          my emit("cmp rax, rdx")
+          my emit("sete al")
+        else do
+          own = my link_slots[position of name in my link_names]
+          my emit("lea rdx, [rbp - {8 * (own + 1)}]")
+          my emit("cmp rax, rdx")
+          my emit("setne al")
+        end
+      but if my checker.is_shared(operand.vtype) and to.kind != "#null" do
+        my expression(operand)
+        my emit("movq rdx, xmm0")
+        my emit("push rdx")
+        my depth = my depth + 1
+        my expression(to)
+        my emit("pop rdx")
+        my depth = my depth - 1
+        my emit("movq rax, xmm0")
+        my emit("cmp rax, rdx")
+        my emit("sete al")
+      else do
+        my emit("xorpd xmm0, xmm0")
+        return
+      end
+      my emit("movzx eax, al")
+      my emit("cvtsi2sd xmm0, eax")
+      return
+    end
     if kind == "Factorial" do
       my give_value(n.field("operand"))
       my give_context(n, "the value")
@@ -1068,6 +1193,18 @@ this is class Generator with :
           my call_c("_pg_array_is_empty")
         end
         my emit("movq xmm0, rax")
+        return
+      end
+      if operator == "@" do
+        operand has n.field("operand")
+        if operand.kind == "Variable" and not my is_object_type(operand.vtype) do
+          # unsafe: where the variable itself lives #
+          my address_of(operand.field("name").value)
+          my emit("movq xmm0, rax")
+          return
+        end
+        # the address is already the value of the object #
+        my expression(operand)
         return
       end
       if operator != "-" and operator != "not": my not_yet("the operator {operator}")
@@ -1211,6 +1348,67 @@ this is class Generator with :
       my library(n)
       return
     end
+    if kind == "Task" do
+      # in_background: the runtime runs the routine of the action on a stack of its own #
+      action has n.field("action")
+      m = action.vtype
+      f has new Fn("", new Node("#none"))
+      if m starts_with "action#" do
+        f has my checker.find_action(m[8 to size of m] as int).fn
+      else do
+        f has my checker.function_value(m[10 to size of m])
+      end
+      label = my routine_for(f, my spec_of(f, ""))
+      if not (my task_entries contains label): add label to my task_entries
+      my emit("lea rax, [rip + L_bg_{position of label in my task_entries}]")
+      my push_rax()
+      my give_value(action)
+      my call_runtime("pg_task_new", 2)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "WaitFor" do
+      task has n.field("task")
+      shown = "the task"
+      if task.kind == "Variable": shown = task.field("name").value
+      my give_value(task)
+      my give_context(n, shown)
+      my call_runtime("pg_task_wait", 2)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "TaskDone" do
+      my give_value(n.field("operand"))
+      my call_runtime("pg_task_done", 1)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "When" do
+      name = n.field("target").field("name").value
+      t = my type_of(name)
+      watch = 2
+      if t == "text" or t == "letter": watch = 1
+      if is_number_type(t) or t == "bool" or my checker.is_choice(t) or is_moment_type(t): watch = 0
+      label = my task_routine(n)
+      my address_of(name)
+      my push_rax()
+      my emit("lea rax, [rip + {label}]")
+      my push_rax()
+      my give_raw("{watch}")
+      my call_runtime("pg_reaction_new", 3)
+      my emit("movq xmm0, rax")
+      return
+    end
+    if kind == "Every" do
+      label = my task_routine(n)
+      my give_value(n.field("interval"))
+      my emit("lea rax, [rip + {label}]")
+      my push_rax()
+      my give_context(n.field("interval"), "every")
+      my call_runtime("pg_timer_new", 3)
+      my emit("movq xmm0, rax")
+      return
+    end
     my not_yet(kind)
   end
 
@@ -1275,7 +1473,7 @@ this is class Generator with :
       my emit("movq rdi, xmm0")
       my emit("mov rsi, {position of to in WHOLE_TYPES - 1}")
       my emit("lea rdx, [rip + {my context(n, "the value")}]")
-      my call_c("_pg_check_whole")
+      my check_whole()
       my emit("movq xmm0, rax")
     end
   end
@@ -1337,7 +1535,7 @@ this is class Generator with :
       my emit("movq rdi, xmm0")
       my emit("mov rsi, {position of to in WHOLE_TYPES - 1}")
       my emit("lea rdx, [rip + {my context(n, "the value")}]")
-      my call_c("_pg_check_whole")
+      my check_whole()
       my emit("movq xmm0, rax")
       return
     end
@@ -1908,7 +2106,21 @@ this is class Generator with :
   end
 
   # the value of xmm0 as a text, in rax #
+  # inside "unsafe" a whole number that does not fit goes around, instead of failing #
+  define check_whole to_do
+    if my unsafe_depth > 0 do
+      my call_c("_pg_wrap_whole")
+    else do
+      my call_c("_pg_check_whole")
+    end
+  end
+
   define as_text with t to_do
+    if t == "address" do
+      my emit("movq rdi, xmm0")
+      my call_c("_pg_address_text")
+      return
+    end
     if t == "text" or t == "letter" do
       my emit("movq rax, xmm0")
       return
@@ -1924,7 +2136,7 @@ this is class Generator with :
       my call_c("_pg_wide_text")
       return
     end
-    if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) or is_moment_type(t) or t == "Duration" or t == "Document" do
+    if is_collection_type(t) or my is_object_type(t) or is_union_type(t) or is_path_type(t) or my checker.is_choice(t) or is_moment_type(t) or t == "Duration" or t == "Document" or is_background_type(t) do
       my emit("movq rdi, xmm0")
       my emit("lea rsi, [rip + {my description(t)}]")
       my call_c("_pg_value_to_text")
@@ -1998,6 +2210,32 @@ this is class Generator with :
       return
     end
     if is_union_type(left_type) or is_union_type(right_type): my not_yet("the operator {operator} on a union")
+    if left_type == "address" or right_type == "address" do
+      if operator == "+" or operator == "-" do
+        # @x + 8: the address moves by a number of bytes (unsafe) #
+        my emit("movq rax, xmm0")
+        my emit("cvttsd2si rcx, xmm1")
+        if operator == "+" do
+          my emit("add rax, rcx")
+        else do
+          my emit("sub rax, rcx")
+        end
+        my emit("movq xmm0, rax")
+        return
+      end
+      # two addresses: the same place or not #
+      my emit("movq rax, xmm0")
+      my emit("movq rcx, xmm1")
+      my emit("cmp rax, rcx")
+      if operator == "==" do
+        my emit("sete al")
+      else do
+        my emit("setne al")
+      end
+      my emit("movzx eax, al")
+      my emit("cvtsi2sd xmm0, eax")
+      return
+    end
     if (is_wide_type(left_type) or is_wide_type(right_type)) and is_number_type(left_type) and is_number_type(right_type) do
       if n.field("percent_of").value == "true" and left_type == "exact" do
         # price - 10%: the runtime keeps the millionths exact #
@@ -2414,7 +2652,8 @@ this is class Generator with :
     my emit("mov qword ptr [rax], {n.value}")
     for_each k in 1 to count do
       my emit("movsd xmm0, {my place_of(info.capture_names[k])}")
-      if is_collection_type(info.capture_types[k]): my copy_value(info.capture_types[k])
+      kept = info.capture_types[k]
+      if is_collection_type(kept) and not is_list_type(kept) and not is_set_type(kept): my copy_value(kept)
       my emit("mov rax, {my slot_text(env)}")
       my emit("movsd qword ptr [rax + {8 * k}], xmm0")
     end
@@ -2763,15 +3002,31 @@ this is class Generator with :
     for_each s in list.kids: my statement(s)
   end
 
+  # "lock name" somewhere: before changing name, the runtime checks that it is not locked (xmm0 kept) #
+  define check_unlocked with name, n to_do
+    if not (my checker.lock_names contains name) or my refs contains name: return
+    # a name met for the first time is not locked yet #
+    if not (my names contains name) and not (my constant_names contains name): return
+    my push_xmm0()
+    my address_of(name)
+    my push_rax()
+    my give_context(n, name)
+    my call_runtime("pg_check_unlocked", 2)
+    my emit("movsd xmm0, qword ptr [rsp]")
+    my emit("add rsp, 8")
+    my depth = my depth - 1
+  end
+
   define store with name, value to_do
     my copied_value(value)
     my before_store(value)
+    my check_unlocked(name, value)
     if my constant_names contains name and not (my names contains name) do
       my emit("movsd {my place_of(name)}, xmm0")
       my note_type(name, value.vtype)
       return
     end
-    my emit("movsd {my place_of_new(name)}, xmm0")
+    my put_variable(name)
     my note_type(name, value.vtype)
   end
 
@@ -2816,7 +3071,7 @@ this is class Generator with :
         my call_c("_puts")
         return
       end
-      if t == "float" or is_wide_type(t) do
+      if t == "float" or is_wide_type(t) or is_background_type(t) or t == "address" do
         my as_text(t)
         my emit("mov rdi, rax")
         my call_c("_puts")
@@ -2959,6 +3214,22 @@ this is class Generator with :
     end
     if ["Add", "Remove", "RemovePick", "Replace", "Put", "IndexAssign", "Clear", "Reverse", "Sort", "Truncate", "Shuffle"] contains kind do
       my change_collection(n)
+      if size of my watched > 0 do
+        path has n.field("target").field("path")
+        if path.kind == "Field" do
+          # add … to shelf.books, grid[2][1] = 5: the object or the array that holds it has changed #
+          my notify_object(path.field("object"))
+        but if path.kind == "Index" do
+          my notify_object(path.field("collection"))
+        else do
+          name = n.field("target").field("name").value
+          if my is_watched(name) do
+            my address_of(name)
+            my emit("mov rdx, qword ptr [rax]")
+            my notify()
+          end
+        end
+      end
       return
     end
     if kind == "ForEachItem" do
@@ -2976,15 +3247,23 @@ this is class Generator with :
       for_each w in n.field("names").kids do
         k = k + 1
         if not my can_use(call.vtypes[k]): my not_yet("a result of type {call.vtypes[k]}")
-        my emit("movsd {my place_of_new(w.value)}, xmm{k - 1}")
+        if k > 1: my emit("movapd xmm0, xmm{k - 1}")
+        my put_variable(w.value)
         my note_type(w.value, call.vtypes[k])
       end
       return
     end
     if kind == "HasAssign" do
       name = n.field("name").value
+      made = n.field("expression").kind
+      if made == "When" or made == "Every" do
+        # clock has every … do … stop clock end: the body may name its own timer #
+        my slot_of(name)
+        my note_type(name, n.field("expression").vtype)
+      end
       my expression(n.field("expression"))
-      my emit("movsd {my place_of_new(name)}, xmm0")
+      my check_unlocked(name, n)
+      my put_variable(name)
       my note_type(name, n.field("expression").vtype)
       return
     end
@@ -3005,15 +3284,186 @@ this is class Generator with :
       end
       my before_store(value)
       my push_xmm0()
+      if size of my checker.lock_names > 0 do
+        # an object may be locked: the runtime checks it before the change #
+        object_name = "the object"
+        if holder.kind == "Variable": object_name = holder.field("name").value
+        my give_value(holder)
+        my give_context(target, object_name)
+        my call_runtime("pg_object_check", 2)
+      end
       my expression(holder)
       my emit("movq rax, xmm0")
       my emit("movsd xmm0, qword ptr [rsp]")
       my emit("add rsp, 8")
       my depth = my depth - 1
       my emit("movsd qword ptr [rax + {8 * index}], xmm0")
+      my notify_object(holder)
       return
     end
     if kind == "AbilityDef" or kind == "ChoiceDef" or kind == "Test": return
+    if kind == "BackgroundStatement" do
+      my expression(n.field("task"))
+      return
+    end
+    if kind == "Pause" do
+      # a table of the variables: name, type, where (0 frame + offset, 1 global address, 2 "&" + offset) #
+      table = my new_label("pause")
+      rows is array of text = []
+      k = 0
+      for_each name in my names do
+        k = k + 1
+        t = my types[k]
+        if name starts_with "#" or t == "" or is_callable_type(t) or not my can_use(t): skip
+        place = "0"
+        if my refs contains name: place = "2"
+        add "    .quad {my text_label(name)}, {my description(t)}, {place}, {-8 * (my slots[k] + 1)}" to rows
+      end
+      k = 0
+      for_each name in my constant_names do
+        k = k + 1
+        t = my constant_types[k]
+        if my names contains name or t == "" or is_callable_type(t) or not my can_use(t): skip
+        add "    .quad {my text_label(name)}, {my description(t)}, 1, L_global_{k}" to rows
+      end
+      add "{table}:" to my class_lines
+      if size of rows == 0: add "    .quad 0" to my class_lines
+      for_each r in rows: add r to my class_lines
+      my give_address(table)
+      my give_raw("{size of rows}")
+      my emit("mov rax, rbp")
+      my push_rax()
+      my give_address(my text_label("paused at {my file_name}, line {n.line}"))
+      my call_runtime("pg_pause", 4)
+      return
+    end
+    if kind == "Launch" do
+      path_node has n.field("path")
+      pieces is array of Node = []
+      if path_node.kind == "Text" do
+        for_each p in path_node.field("parts").kids do
+          if not (p.kind == "#text" and p.value == ""): add p to pieces
+        end
+      end
+      if path_node.kind != "Text" or size of pieces != 1 or pieces[1].kind != "#text": my not_yet("launch with a computed name")
+      written = pieces[1].value
+      # the arguments: $args of the launched program, as texts #
+      args_slot = my hidden_slot()
+      my call_runtime("pg_array_new", 0)
+      my emit("mov {my slot_text(args_slot)}, rax")
+      for_each arg in n.field("args").kids do
+        my give_slot(args_slot)
+        my give_text_of(arg)
+        my call_runtime("pg_array_push", 2)
+      end
+      entry = my launch_child(written, path_node)
+      my emit("lea rax, [rip + {entry}]")
+      my push_rax()
+      my give_slot(args_slot)
+      my give_address(my text_label(written))
+      my give_context(path_node, "the program")
+      my call_runtime("pg_launch_embedded", 4)
+      return
+    end
+    if kind == "WaitForStatement" do
+      # wait for job: what the task gives (maybe nothing) is not kept #
+      task has n.field("wait").field("task")
+      shown = "the task"
+      if task.kind == "Variable": shown = task.field("name").value
+      my give_value(task)
+      my give_context(n.field("wait"), shown)
+      my call_runtime("pg_task_wait", 2)
+      return
+    end
+    if kind == "Control" do
+      # stop / pause / resume a timer, a reaction (pg_task_…) or a task (pg_job_…) #
+      target has n.field("target")
+      t = target.vtype
+      if t == "" and target.kind == "Variable": t = my type_of(target.field("name").value)
+      my give_value(target)
+      if t == "Timer" or t == "Reaction" do
+        my call_runtime("pg_task_{n.field("action").value}", 1)
+      else do
+        my call_runtime("pg_job_{n.field("action").value}", 1)
+      end
+      return
+    end
+    if kind == "Wait" do
+      my give_value(n.field("duration"))
+      my call_runtime("pg_wait", 1)
+      return
+    end
+    if kind == "WaitUntil" do
+      # the condition is computed again after each step of waiting (timers run then) #
+      top = my new_label("wait_until")
+      done = my new_label("wait_done")
+      my place(top)
+      my expression(n.field("condition"))
+      my emit("xorpd xmm1, xmm1")
+      my emit("ucomisd xmm0, xmm1")
+      my emit("jne {done}")
+      my give_context(n, "wait until")
+      my call_runtime("pg_wait_step", 1)
+      my emit("jmp {top}")
+      my place(done)
+      return
+    end
+    if kind == "Unsafe" do
+      my unsafe_depth = my unsafe_depth + 1
+      my block(n.field("body"))
+      my unsafe_depth = my unsafe_depth - 1
+      return
+    end
+    if kind == "Link" do
+      # b = &a: the case of b holds the address of a; b keeps a case of its own for "unlink" #
+      name = n.field("name").value
+      target_name = n.field("target").field("name").value
+      t = my type_of(target_name)
+      my address_of(target_name)
+      slot = my slot_of(name)
+      my emit("mov {my slot_text(slot)}, rax")
+      if not (my refs contains name): add name to my refs
+      add name to my link_names
+      add my hidden_slot() to my link_slots
+      my note_type(name, t)
+      return
+    end
+    if kind == "Unlink" do
+      name = n.field("target").field("name").value
+      if my link_names contains name do
+        # keep the value, in its own case, and point there #
+        own = my link_slots[position of name in my link_names]
+        my emit("movsd xmm0, {my place_of(name)}")
+        my emit("movsd {my slot_text(own)}, xmm0")
+        my emit("lea rax, [rbp - {8 * (own + 1)}]")
+        my emit("mov {my slot_text(my slots[position of name in my names])}, rax")
+      else do
+        my emit("mov rax, {my place_of(name)}")
+        my push_rax()
+        my call_runtime("pg_object_copy", 1)
+        my emit("movq xmm0, rax")
+        my emit("movsd {my place_of(name)}, xmm0")
+      end
+      return
+    end
+    if kind == "Lock" or kind == "Unlock" do
+      target has n.field("target")
+      on = "0"
+      if kind == "Lock": on = "1"
+      t = target.vtype
+      if t == "" and target.kind == "Variable": t = my type_of(target.field("name").value)
+      if my is_object_type(t) do
+        my give_value(target)
+        my give_raw(on)
+        my call_runtime("pg_object_lock", 2)
+      else do
+        my address_of(target.field("name").value)
+        my push_rax()
+        my give_raw(on)
+        my call_runtime("pg_lock_address", 2)
+      end
+      return
+    end
     if kind == "Take" do
       # take name, age from ana  →  name = ana.name, age = ana.age (the checker wrote the values) #
       k = 0
@@ -3471,7 +3921,7 @@ this is class Generator with :
     index = my hidden_slot()
     my expression(holder)
     # the loop goes through a copy, unless its body cannot change the array (v1.8) #
-    if words or not can_change_arrays(n.field("body")) do
+    if words or (size of my watched == 0 and not can_change_arrays(n.field("body"))) do
       my emit("movsd {my slot_text(snapshot)}, xmm0")
     else do
       my emit("movq rdi, xmm0")
@@ -3726,6 +4176,112 @@ this is class Generator with :
 
   # ---------- routines and the whole program ---------- #
 
+  #
+    The body of a "when" or an "every": a routine called by the runtime, working on the frame of main
+    (its variables keep their cases: the frame of main is made big enough, since main is finished after).
+  #
+  define task_routine with n gives text to_do
+    my task_count = my task_count + 1
+    label = "L_task_{my task_count}"
+    saved_lines = my lines
+    saved_depth = my depth
+    saved_tries = my try_depth
+    saved_return = my return_label
+    saved_ends = my loop_ends
+    saved_nexts = my loop_nexts
+    saved_loop_tries = my loop_tries
+    no_lines is array of text = []
+    my lines = no_lines
+    no_ends is array of text = []
+    my loop_ends = no_ends
+    no_nexts is array of text = []
+    my loop_nexts = no_nexts
+    no_loop_tries is array of int = []
+    my loop_tries = no_loop_tries
+    my depth = 0
+    my try_depth = 0
+    my return_label = my new_label("return")
+    my block(n.field("body"))
+    add "" to my task_lines
+    add "{label}:" to my task_lines
+    add "    push rbp" to my task_lines
+    add "    push r12" to my task_lines
+    add "    mov r12, rsp" to my task_lines
+    add "    sub rsp, 8" to my task_lines
+    add "    mov rbp, qword ptr [rip + L_main_rbp]" to my task_lines
+    for_each l in my lines: add l to my task_lines
+    add "{my return_label}:" to my task_lines
+    add "    mov rsp, r12" to my task_lines
+    add "    pop r12" to my task_lines
+    add "    pop rbp" to my task_lines
+    add "    ret" to my task_lines
+    my lines = saved_lines
+    my depth = saved_depth
+    my try_depth = saved_tries
+    my return_label = saved_return
+    my loop_ends = saved_ends
+    my loop_nexts = saved_nexts
+    my loop_tries = saved_loop_tries
+    return label
+  end
+
+  # launch "hello.parag": hello.parag is compiled now, and its assembly added to this one #
+  define launch_child with written, n gives text to_do
+    full = resolve_path(my checker.folder, written)
+    if my chain contains full do
+      shown is array of text = []
+      started = false
+      for_each c in my chain do
+        if c == full: started = true
+        if started: add basename_of(c) to shown
+      end
+      add basename_of(full) to shown
+      oops "{n.line}:{n.column}: these programs launch each other in a loop: {join shown with " → "}"
+    end
+    source = ""
+    found = true
+    try_it do
+      source = read new File(full)
+    if_wrong do
+      found = false
+    end
+    if not found: oops "{n.line}:{n.column}: cannot find {quote}{written}{quote} (next to {my main_file})"
+    child_prefix = "{my prefix}C{size of my children + 1}_"
+    other has new Checker
+    other.folder = dirname_of(full)
+    other.prelude = my checker.prelude
+    tree has parse(source)
+    found_lines = other.check_program(tree)
+    if size of found_lines > 0 and found_lines[1] starts_with "error " do
+      oops found_lines[1][7 to size of found_lines[1]]
+    end
+    g has new Generator(other, basename_of(full))
+    g.prefix = child_prefix
+    longer = my chain
+    add full to longer
+    g.chain = longer
+    lines_out is array of text = []
+    for_each l in split g.generate(tree) by "{newline}" do
+      if l == ".globl _main" do
+        add "" to lines_out
+      but if l == "_main:" do
+        add "_pg_{child_prefix}main:" to lines_out
+      but if l contains "L_" and not (l contains ".asciz") do
+        add with_prefix(l, child_prefix) to lines_out
+      else do
+        add l to lines_out
+      end
+    end
+    add join lines_out with "{newline}" to my children
+    return "_pg_{child_prefix}main"
+  end
+
+  # the variables watched by a "when … changes" (written in the main program) #
+  define find_watched with n to_do
+    if n.kind == "When": add n.field("target").field("name").value to my watched
+    for_each k in n.kids: my find_watched(k)
+  end
+
   # starts a routine: slot 0 is the scratch case where asprintf writes #
   define start_routine to_do
     no_lines is array of text = []
@@ -3738,6 +4294,10 @@ this is class Generator with :
     my types = no_types
     no_refs is array of text = []
     my refs = no_refs
+    no_links is array of text = []
+    my link_names = no_links
+    no_link_slots is array of int = []
+    my link_slots = no_link_slots
     my slot_count = 1
     my depth = 0
     my try_depth = 0
@@ -3776,8 +4336,12 @@ this is class Generator with :
   define generate with root gives text to_do
     my main_file = my file_name
     my start_routine()
+    my find_watched(root.field("body"))
+    my in_main = true
     my block(root.field("body"))
+    my in_main = false
     my finish_routine("_main", true, 0)
+    for_each l in my task_lines: add l to my routines
     done_count = 0
     while done_count < size of my queue do
       done_count = done_count + 1
@@ -3820,6 +4384,22 @@ this is class Generator with :
     end
     out is array of text = [".intel_syntax noprefix", ".globl _main", "", ".text"]
     for_each l in my routines: add l to out
+    # the entries of the tasks, with the C convention: the environment in rdi, given to the action #
+    k = 0
+    for_each label in my task_entries do
+      k = k + 1
+      add "" to out
+      add "L_bg_{k}:" to out
+      add "    push rbp" to out
+      add "    mov rbp, rsp" to out
+      add "    sub rsp, 8" to out
+      add "    push rdi" to out
+      add "    call {label}" to out
+      add "    add rsp, 16" to out
+      add "    movq rax, xmm0" to out
+      add "    pop rbp" to out
+      add "    ret" to out
+    end
     for_each l in my error_lines: add l to out
     add "L_raise:" to out
     add "    and rsp, -16" to out
@@ -3869,6 +4449,7 @@ this is class Generator with :
       add "L_msg_{k}:" to out
       add "    .asciz {m}" to out
     end
+    for_each child in my children: add child to out
     return join out with "{newline}" + "{newline}"
   end
 close_class
@@ -3889,6 +4470,8 @@ public define generate_source with source, folder, file_name, prelude = "" gives
       result = join lines with "{newline}"
     else do
       g has new Generator(checker, file_name)
+      first_file is array of text = [resolve_path(folder, file_name)]
+      g.chain = first_file
       result = g.generate(root)
     end
   if_wrong with problem do

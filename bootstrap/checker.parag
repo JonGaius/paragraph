@@ -388,7 +388,7 @@ this is class Loaded with :
   merged is bool = false
 close_class
 
-define dirname_of with path gives text to_do
+public define dirname_of with path gives text to_do
   if not (path contains "/"): return "."
   k = size of path
   while path[k] != "/": k = k - 1
@@ -396,7 +396,7 @@ define dirname_of with path gives text to_do
   return path[1 to k - 1]
 end
 
-define basename_of with path gives text to_do
+public define basename_of with path gives text to_do
   if not (path contains "/"): return path
   k = size of path
   while path[k] != "/": k = k - 1
@@ -405,7 +405,7 @@ define basename_of with path gives text to_do
 end
 
 # a path from a folder: "a/b" and "../c.parag" give "a/c.parag" #
-define resolve_path with folder, path gives text to_do
+public define resolve_path with folder, path gives text to_do
   whole = path
   if not (path starts_with "/"): whole = folder + "/" + path
   absolute = whole starts_with "/"
@@ -1193,6 +1193,11 @@ this is class Checker with :
       return "Duration"
     end
     if kind == "Each": return my each_becomes(n)
+    if kind == "Ask" do
+      t = my value(n.field("prompt"))
+      if not is_text(t): my fail("the question of {quote}ask{quote} is a text, found {article(t)}", n.field("prompt"))
+      return "text"
+    end
     return my not_yet(kind)
   end
 
